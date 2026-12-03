@@ -1,0 +1,238 @@
+//! Le résident avec un système simulé : enchaînement moteur → contrôleur → moteur.
+
+use std::collections::HashSet;
+
+use applinker_core::engine::{Millis, ProcessInfo, ProcessKey};
+use applinker_core::{App, AppId, Config, Folder, FolderId, LaunchTarget, Mode};
+use applinker_platform::shell::{Flow, ShellEvent, ShellHandler, System, TrayState};
+
+use super::{FORCE_AFTER_MS, Opener, Resident, SAFETY_NET_MS};
+use crate::strings::FR;
+
+const DOFUS: &str = r"C:\Games\Dofus.exe";
+const MAP: &str = r"C:\Tools\Map.exe";
+
+#[derive(Default)]
+struct Count(u32);
+impl Opener for Count {
+    fn open(&mut self) {
+        self.0 += 1;
+    }
+}
+
+/// Système simulé : enregistre les appels ; les lancements réussissent sauf `fail`.
+#[derive(Default)]
+struct Fake {
+    now: Millis,
+    next_pid: u32,
+    fail: bool,
+    running: Vec<ProcessInfo>,
+    launched: Vec<String>,
+    closed: Vec<(ProcessKey, Option<u32>)>,
+    names: HashSet<String>,
+    deadline: Option<Millis>,
+}
+
+impl System for Fake {
+    fn now(&self) -> Millis {
+        self.now
+    }
+    fn launch(
+        &mut self,
+        target: &LaunchTarget,
+        _minimized: bool,
+    ) -> Result<Option<ProcessInfo>, String> {
+        let LaunchTarget::Exe { exe, .. } = target else {
+            return Ok(None);
+        };
+        self.launched.push(exe.clone());
+        if self.fail {
+            return Err("introuvable".into());
+        }
+        self.next_pid += 4;
+        let info = ProcessInfo {
+            key: ProcessKey {
+                pid: self.next_pid,
+                created: self.now,
+            },
+            image: exe.clone(),
+        };
+        self.running.push(info.clone());
+        Ok(Some(info))
+    }
+    fn close(&mut self, process: &ProcessInfo, force_after_ms: Option<u32>) {
+        self.closed.push((process.key, force_after_ms));
+    }
+    fn snapshot(&mut self) -> Vec<ProcessInfo> {
+        self.running.clone()
+    }
+    fn set_watched_names(&mut self, names: HashSet<String>) {
+        self.names = names;
+    }
+    fn set_deadline(&mut self, at: Option<Millis>) {
+        self.deadline = at;
+    }
+}
+
+fn app(id: &str, exe: &str) -> App {
+    App::exe(id, exe)
+}
+
+fn config() -> Config {
+    Config {
+        apps: vec![
+            app("dofus", DOFUS),
+            app("map", MAP),
+            app("unused", r"C:\Unused.exe"),
+        ],
+        folders: vec![Folder {
+            id: FolderId("f".into()),
+            name: "Dofus".into(),
+            mode: Mode::Main,
+            main_app: Some(AppId("dofus".into())),
+            items: vec![AppId("dofus".into()), AppId("map".into())],
+            enabled: true,
+            close_policy: None,
+            close_scope: None,
+            close_delay_ms: None,
+        }],
+        ..Config::default()
+    }
+}
+
+fn resident(config: Config) -> Resident<Count> {
+    Resident::new(&FR, config, false, Count::default())
+}
+
+fn start(r: &mut Resident<Count>, sys: &mut Fake, image: &str) -> ProcessKey {
+    sys.next_pid += 4;
+    let info = ProcessInfo {
+        key: ProcessKey {
+            pid: sys.next_pid,
+            created: sys.now,
+        },
+        image: image.into(),
+    };
+    sys.running.push(info.clone());
+    r.on_event(ShellEvent::ProcessStarted(info.clone()), sys);
+    info.key
+}
+
+fn deliver_deadline(r: &mut Resident<Count>, sys: &mut Fake) {
+    if let Some(at) = sys.deadline {
+        sys.now = sys.now.max(at);
+        r.on_event(ShellEvent::Deadline, sys);
+    }
+}
+
+#[test]
+fn startup_watches_only_names_of_enabled_folders() {
+    let mut r = resident(config());
+    let mut sys = Fake::default();
+    r.on_event(ShellEvent::Reconcile { startup: true }, &mut sys);
+    let expected: HashSet<String> = ["dofus.exe", "map.exe"].map(String::from).into();
+    assert_eq!(sys.names, expected);
+    assert_eq!(
+        sys.deadline, None,
+        "aucune app sans fenêtre : aucun minuteur"
+    );
+}
+
+#[test]
+fn main_app_launches_then_closes_linked_app() {
+    let mut r = resident(config());
+    let mut sys = Fake::default();
+    let dofus = start(&mut r, &mut sys, DOFUS);
+    assert_eq!(sys.launched, [MAP]);
+    assert_eq!(
+        sys.deadline, None,
+        "le processus lancé a été reconnu tout de suite"
+    );
+    r.on_event(ShellEvent::ProcessExited(dofus), &mut sys);
+    assert_eq!(sys.deadline, Some(5_000));
+    deliver_deadline(&mut r, &mut sys);
+    let map = sys.running.iter().find(|p| p.image == MAP).map(|p| p.key);
+    assert_eq!(
+        sys.closed,
+        vec![(map.unwrap_or(ProcessKey { pid: 0, created: 0 }), None)]
+    );
+}
+
+#[test]
+fn force_kill_is_delayed_after_a_polite_close() {
+    let mut cfg = config();
+    cfg.apps[1].force_kill = true;
+    let mut r = resident(cfg);
+    let mut sys = Fake::default();
+    let dofus = start(&mut r, &mut sys, DOFUS);
+    r.on_event(ShellEvent::ProcessExited(dofus), &mut sys);
+    deliver_deadline(&mut r, &mut sys);
+    assert!(matches!(sys.closed[..], [(_, Some(FORCE_AFTER_MS))]));
+}
+
+#[test]
+fn failed_launch_is_retried_through_the_deadline() {
+    let mut r = resident(config());
+    let mut sys = Fake {
+        fail: true,
+        ..Fake::default()
+    };
+    start(&mut r, &mut sys, DOFUS);
+    for _ in 0..5 {
+        deliver_deadline(&mut r, &mut sys);
+    }
+    assert_eq!(sys.launched.len(), 3, "trois tentatives, pas une de plus");
+    assert_eq!(sys.deadline, None);
+}
+
+#[test]
+fn pause_shows_in_the_tray_and_blocks_triggers() {
+    let mut r = resident(config());
+    let mut sys = Fake::default();
+    assert_eq!(
+        r.on_event(ShellEvent::TogglePause, &mut sys),
+        Flow::Continue
+    );
+    assert_eq!(r.view().state, TrayState::Paused);
+    assert_eq!(r.view().toggle_label, "Reprendre");
+    start(&mut r, &mut sys, DOFUS);
+    assert!(sys.launched.is_empty());
+    r.on_event(ShellEvent::TogglePause, &mut sys);
+    assert_eq!(r.view().state, TrayState::Active);
+    assert!(sys.launched.is_empty(), "la reprise ne lance rien");
+}
+
+#[test]
+fn safety_net_only_when_an_app_starts_without_window() {
+    let mut cfg = config();
+    cfg.apps[1].starts_without_window = true;
+    let mut r = resident(cfg);
+    let mut sys = Fake::default();
+    r.on_event(ShellEvent::Reconcile { startup: true }, &mut sys);
+    assert_eq!(sys.deadline, Some(SAFETY_NET_MS));
+    sys.running.push(ProcessInfo {
+        key: ProcessKey { pid: 9, created: 1 },
+        image: DOFUS.into(),
+    });
+    deliver_deadline(&mut r, &mut sys);
+    assert_eq!(sys.deadline, Some(2 * SAFETY_NET_MS), "réarmé");
+    assert!(
+        sys.launched.is_empty(),
+        "un instantané ne lance jamais rien"
+    );
+}
+
+#[test]
+fn open_and_quit() {
+    let mut r = resident(config());
+    let mut sys = Fake::default();
+    r.on_event(ShellEvent::Open, &mut sys);
+    assert_eq!(r.opener.0, 1);
+    assert_eq!(r.on_event(ShellEvent::Quit, &mut sys), Flow::Exit);
+}
+
+#[test]
+fn unreadable_config_shows_error() {
+    let r = Resident::new(&FR, Config::default(), true, Count::default());
+    assert_eq!(r.view().state, TrayState::Error);
+}

@@ -3,9 +3,7 @@
 use applinker_core::engine::{
     Command, Engine, Event, FolderPhase, MAX_ATTEMPTS, Millis, Notice, ProcessInfo, ProcessKey,
 };
-use applinker_core::{
-    App, AppId, ClosePolicy, CloseScope, Config, Folder, FolderId, LaunchTarget, Mode,
-};
+use applinker_core::{App, AppId, ClosePolicy, CloseScope, Config, Folder, FolderId, Mode};
 
 const DOFUS: &str = r"C:\Games\Dofus\Dofus.exe";
 const MAP: &str = r"C:\Tools\MapTraveller\MapTraveller.exe";
@@ -13,22 +11,7 @@ const DISCORD_UPDATE: &str = r"C:\Discord\Update.exe";
 const DISCORD: &str = r"C:\Discord\app-1.0\Discord.exe";
 
 fn app(id: &str, exe: &str) -> App {
-    App {
-        id: AppId(id.into()),
-        name: id.into(),
-        launch: LaunchTarget::Exe {
-            exe: exe.into(),
-            args: vec![],
-            working_dir: None,
-        },
-        detect: vec![],
-        start_minimized: false,
-        launch_delay_ms: 0,
-        grace_ms: 30_000,
-        force_kill: false,
-        match_by_name: false,
-        starts_without_window: false,
-    }
+    App::exe(id, exe)
 }
 
 fn main_folder(id: &str, main: &str, items: &[&str]) -> Folder {

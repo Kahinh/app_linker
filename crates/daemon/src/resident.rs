@@ -1,8 +1,17 @@
-//! État du résident vu depuis la zone de notification.
+//! Le résident : relie la boucle de messages, le moteur de règles et le contrôleur de processus.
 
-use applinker_platform::shell::{Flow, ShellEvent, ShellHandler, TrayState, TrayView};
+use std::collections::{HashSet, VecDeque};
+
+use applinker_core::Config;
+use applinker_core::engine::{Command, Engine, Event, Millis, Notice, signature};
+use applinker_platform::shell::{Flow, ShellEvent, ShellHandler, System, TrayState, TrayView};
 
 use crate::strings::Strings;
+
+/// Délai entre `WM_CLOSE` et l'arrêt forcé, quand celui-ci est autorisé.
+pub const FORCE_AFTER_MS: u32 = 10_000;
+/// Période du filet de sécurité, actif seulement si une app peut démarrer sans fenêtre.
+pub const SAFETY_NET_MS: Millis = 60_000;
 
 /// Ouvre l'interface (ou ce qui en tient lieu).
 pub trait Opener {
@@ -11,29 +20,122 @@ pub trait Opener {
 
 pub struct Resident<O> {
     strings: &'static Strings,
-    paused: bool,
     config_unreadable: bool,
     opener: O,
+    engine: Engine,
+    /// Prochain instantané de sécurité, si une app surveillée peut démarrer sans fenêtre.
+    safety_net: Option<Millis>,
+    needs_safety_net: bool,
 }
 
 impl<O: Opener> Resident<O> {
-    pub fn new(strings: &'static Strings, config_unreadable: bool, opener: O) -> Self {
+    /// `config` doit avoir ses variables d'environnement développées.
+    pub fn new(
+        strings: &'static Strings,
+        config: Config,
+        config_unreadable: bool,
+        opener: O,
+    ) -> Self {
+        let needs_safety_net = enabled_apps(&config).any(|a| a.starts_without_window);
         Self {
             strings,
-            paused: false,
             config_unreadable,
             opener,
+            engine: Engine::new(config),
+            safety_net: None,
+            needs_safety_net,
         }
     }
 
     fn state(&self) -> TrayState {
         if self.config_unreadable {
             TrayState::Error
-        } else if self.paused {
+        } else if self.engine.is_paused() {
             TrayState::Paused
         } else {
             TrayState::Active
         }
+    }
+
+    /// Fait traiter `first` par le moteur et exécute ses commandes, dont les résultats
+    /// (lancé, échec, processus créé) sont réinjectés dans l'ordre.
+    fn run(&mut self, first: Event, system: &mut dyn System) {
+        let mut events = VecDeque::from([first]);
+        while let Some(event) = events.pop_front() {
+            for command in self.engine.handle(event, system.now()) {
+                self.execute(command, system, &mut events);
+            }
+        }
+    }
+
+    fn execute(&self, command: Command, system: &mut dyn System, events: &mut VecDeque<Event>) {
+        match command {
+            Command::Launch(id) => {
+                let Some(app) = self.engine.config().app(&id) else {
+                    return;
+                };
+                match system.launch(&app.launch, app.start_minimized) {
+                    Ok(created) => {
+                        events.push_back(Event::Launched(id));
+                        events.extend(created.map(Event::Started));
+                    }
+                    Err(reason) => events.push_back(Event::LaunchFailed { app: id, reason }),
+                }
+            }
+            Command::Close {
+                process,
+                app,
+                force,
+            } => {
+                log::info!("fermeture de « {} » ({})", app.0, process.key.pid);
+                system.close(&process, force.then_some(FORCE_AFTER_MS));
+            }
+            Command::Notify(notice) => self.notify(&notice),
+        }
+    }
+
+    /// En attendant les notifications (#30, V0.4), le journal.
+    fn notify(&self, notice: &Notice) {
+        let name = |id: &applinker_core::AppId| {
+            self.engine
+                .config()
+                .app(id)
+                .map_or_else(|| id.0.clone(), |a| a.name.clone())
+        };
+        match notice {
+            Notice::LaunchFailed { app, reason } => {
+                log::warn!("« {} » n'a pas pu être ouverte : {reason}", name(app))
+            }
+            Notice::NotDetected { app } => {
+                log::warn!("« {} » a été lancée mais n'a pas été détectée", name(app))
+            }
+        }
+    }
+
+    fn reconcile(&mut self, startup: bool, system: &mut dyn System) {
+        if startup {
+            system.set_watched_names(watched_names(self.engine.config()));
+        }
+        let processes = system.snapshot();
+        self.run(Event::Reconcile { processes, startup }, system);
+        if self.needs_safety_net {
+            self.safety_net = Some(system.now() + SAFETY_NET_MS);
+        }
+    }
+
+    fn on_deadline(&mut self, system: &mut dyn System) {
+        if self.safety_net.is_some_and(|at| at <= system.now()) {
+            self.reconcile(false, system);
+        }
+        self.run(Event::Tick, system);
+    }
+
+    fn arm(&self, system: &mut dyn System) {
+        let next = [self.engine.next_deadline(), self.safety_net]
+            .into_iter()
+            .flatten()
+            .min();
+        system.set_deadline(next);
     }
 }
 
@@ -50,59 +152,56 @@ impl<O: Opener> ShellHandler for Resident<O> {
             state,
             tooltip: tooltip.to_owned(),
             open_label: s.open.to_owned(),
-            toggle_label: if self.paused { s.resume } else { s.pause }.to_owned(),
+            toggle_label: if self.engine.is_paused() {
+                s.resume
+            } else {
+                s.pause
+            }
+            .to_owned(),
             quit_label: s.quit.to_owned(),
         }
     }
 
-    fn on_event(&mut self, event: ShellEvent) -> Flow {
+    fn on_event(&mut self, event: ShellEvent, system: &mut dyn System) -> Flow {
         match event {
             ShellEvent::Open => self.opener.open(),
-            ShellEvent::TogglePause => self.paused = !self.paused,
+            ShellEvent::TogglePause => {
+                let toggle = if self.engine.is_paused() {
+                    Event::Resume
+                } else {
+                    Event::Pause
+                };
+                self.run(toggle, system);
+            }
             // Quitter n'arrête pas les apps gérées : on se contente de sortir.
             ShellEvent::Quit => return Flow::Exit,
+            ShellEvent::ProcessStarted(info) => self.run(Event::Started(info), system),
+            ShellEvent::ProcessExited(key) => self.run(Event::Exited(key), system),
+            ShellEvent::Reconcile { startup } => self.reconcile(startup, system),
+            ShellEvent::Deadline => self.on_deadline(system),
         }
+        self.arm(system);
         Flow::Continue
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::strings::FR;
-
-    #[derive(Default)]
-    struct Count(u32);
-    impl Opener for Count {
-        fn open(&mut self) {
-            self.0 += 1;
-        }
-    }
-
-    #[test]
-    fn pause_toggles_icon_and_label() {
-        let mut r = Resident::new(&FR, false, Count::default());
-        assert_eq!(r.view().state, TrayState::Active);
-        assert_eq!(r.view().toggle_label, "Suspendre");
-        assert_eq!(r.on_event(ShellEvent::TogglePause), Flow::Continue);
-        assert_eq!(r.view().state, TrayState::Paused);
-        assert_eq!(r.view().toggle_label, "Reprendre");
-        r.on_event(ShellEvent::TogglePause);
-        assert_eq!(r.view().state, TrayState::Active);
-    }
-
-    #[test]
-    fn unreadable_config_shows_error_even_when_paused() {
-        let mut r = Resident::new(&FR, true, Count::default());
-        r.on_event(ShellEvent::TogglePause);
-        assert_eq!(r.view().state, TrayState::Error);
-    }
-
-    #[test]
-    fn open_and_quit() {
-        let mut r = Resident::new(&FR, false, Count::default());
-        r.on_event(ShellEvent::Open);
-        assert_eq!(r.opener.0, 1);
-        assert_eq!(r.on_event(ShellEvent::Quit), Flow::Exit);
-    }
+/// Apps référencées par au moins un dossier activé.
+fn enabled_apps(config: &Config) -> impl Iterator<Item = &applinker_core::App> {
+    config.apps.iter().filter(|a| {
+        config
+            .folders
+            .iter()
+            .any(|f| f.enabled && f.items.contains(&a.id))
+    })
 }
+
+/// Filtre au plus tôt : seuls ces noms d'image sont examinés par la surveillance.
+fn watched_names(config: &Config) -> HashSet<String> {
+    enabled_apps(config)
+        .flat_map(signature::file_names)
+        .collect()
+}
+
+#[cfg(test)]
+#[path = "resident_tests.rs"]
+mod tests;
