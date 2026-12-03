@@ -1,0 +1,18 @@
+//! Appels système Windows. Chaque bloc `unsafe` justifie ses invariants.
+
+mod instance;
+mod system;
+mod tray;
+
+pub use instance::{SingleInstance, notify_running_instance};
+pub use system::{prefers_french, use_per_monitor_dpi};
+pub use tray::run;
+
+/// Erreur d'un appel système.
+pub type Error = windows::core::Error;
+
+/// Classe de la fenêtre cachée du résident ; sert aussi à la retrouver depuis une seconde instance.
+const WINDOW_CLASS: windows::core::PCWSTR = windows::core::w!("AppLinker.Resident");
+
+/// Demande d'ouverture envoyée par une seconde instance.
+const MSG_OPEN: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 2;
