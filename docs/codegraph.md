@@ -42,7 +42,7 @@ _Généré à partir de V0.1 (`cargo tree --workspace --depth 1 -e normal`)._
 | core | — | serde |
 | config | core | serde_json |
 | ipc | — | — |
-| log | — | — |
+| log | — | log |
 | platform | — | log, windows (Windows uniquement) |
 | daemon (`applinker`) | core, config, ipc, log, platform | log |
 
@@ -56,4 +56,5 @@ _Généré à partir de V0.1 (`cargo tree --workspace --depth 1 -e normal`)._
 | `platform::icons` | Icônes tray intégrées (PNG rendus par `tools/render-tray-icons.js`), choix de taille. |
 | `platform::windows::{tray, instance, system}` | Fenêtre cachée, icône et menu, boucle de messages ; mutex d'instance unique ; thème, langue, DPI. Seul code `unsafe`. |
 | `daemon::resident` | État affiché (actif, suspendu, erreur) et réaction aux commandes du menu. |
+| `log` | Journal fichier rotatif (3 × 1 Mo), horodatage UTC sans dépendance. |
 | `daemon::strings`, `daemon::opener` | Textes FR/EN du menu ; ouverture de l'interface. |
