@@ -3,7 +3,9 @@
 use applinker_core::engine::{
     Command, Engine, Event, FolderPhase, MAX_ATTEMPTS, Millis, Notice, ProcessInfo, ProcessKey,
 };
-use applinker_core::{App, AppId, ClosePolicy, CloseScope, Config, Folder, FolderId, Mode};
+use applinker_core::{
+    App, AppId, ClosePolicy, CloseScope, Config, Folder, FolderId, LaunchTarget, Mode,
+};
 
 const DOFUS: &str = r"C:\Games\Dofus\Dofus.exe";
 const MAP: &str = r"C:\Tools\MapTraveller\MapTraveller.exe";
@@ -442,5 +444,76 @@ fn stubborn_app_does_not_block_the_folder_forever() {
     assert!(
         out.is_empty(),
         "Map Traveller tourne encore : pas de doublon"
+    );
+}
+
+// Cas du skill `app-compat` non couverts ci-dessus.
+
+#[test]
+fn protocol_launch_is_attributed_when_the_game_appears_late() {
+    let mut config = dofus_config();
+    config.apps[1].launch = LaunchTarget::Uri {
+        uri: "steam://rungameid/1".into(),
+    };
+    config.apps[1].detect = vec!["MapTraveller.exe".into()];
+    let mut sim = Sim::new(config);
+    let (dofus, _) = sim.start(DOFUS);
+    sim.send(Event::Launched(id("map")));
+    let (_, out) = sim.start(r"C:\Steam\steam.exe");
+    assert!(out.is_empty(), "le client du protocole n'est pas l'app");
+    assert!(
+        sim.advance(25_000).is_empty(),
+        "démarrage lent, dans la grâce"
+    );
+    let (game, out) = sim.start(MAP);
+    assert!(out.is_empty());
+    sim.exit(dofus);
+    assert_eq!(closed_keys(&sim.advance(5_000)), vec![game]);
+}
+
+#[test]
+fn versioned_folder_is_followed_by_image_name() {
+    let mut config = dofus_config();
+    config.apps[1] = app("map", r"C:\Tools\Map\app-1.2\Map.exe");
+    config.apps[1].match_by_name = true;
+    let mut sim = Sim::new(config);
+    let (dofus, _) = sim.start(DOFUS);
+    let updated = sim.complete_launch("map", r"C:\Tools\Map\app-1.3\Map.exe");
+    sim.exit(dofus);
+    assert_eq!(closed_keys(&sim.advance(5_000)), vec![updated]);
+}
+
+#[test]
+fn elevation_is_never_requested_and_the_reason_is_reported() {
+    let mut sim = Sim::new(dofus_config());
+    sim.start(DOFUS);
+    let reason = "droits d'administrateur requis".to_owned();
+    let mut last = Vec::new();
+    for _ in 0..MAX_ATTEMPTS {
+        last = sim.send(Event::LaunchFailed {
+            app: id("map"),
+            reason: reason.clone(),
+        });
+        sim.advance(10_000);
+    }
+    assert_eq!(
+        last,
+        vec![Command::Notify(Notice::LaunchFailed {
+            app: id("map"),
+            reason
+        })]
+    );
+}
+
+#[test]
+fn tray_app_without_force_kill_is_only_asked_to_close() {
+    let mut sim = Sim::new(dofus_config());
+    let (dofus, _) = sim.start(DOFUS);
+    sim.complete_launch("map", MAP);
+    sim.exit(dofus);
+    let out = sim.advance(5_000);
+    assert!(
+        matches!(&out[..], [Command::Close { force: false, .. }]),
+        "arrêt forcé seulement si l'app l'autorise : {out:?}"
     );
 }

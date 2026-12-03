@@ -17,6 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{BOOL, PWSTR};
 
 use super::Error;
+use crate::tree;
 
 /// Handle de processus possédé, fermé à la destruction.
 #[derive(Debug)]
@@ -195,11 +196,25 @@ fn main_windows(pid: u32) -> Vec<HWND> {
 }
 
 /// Processus en cours dont le nom d'image passe `keep` (nom seul, ex. `Dofus.exe`),
-/// avec leur identité complète. Les processus inaccessibles sont ignorés.
+/// avec leur identité complète. Seule la racine d'une app multi-processus est rendue.
+/// Les processus inaccessibles sont ignorés.
 ///
 /// # Errors
 /// Instantané impossible.
 pub fn snapshot(keep: impl Fn(&str) -> bool) -> Result<Vec<ProcessInfo>, Error> {
+    let found = tree::roots(list(keep)?)
+        .into_iter()
+        .filter_map(|e| {
+            let info = Process::open(e.pid, PROCESS_ACCESS_RIGHTS(0)).and_then(|p| p.info(e.pid));
+            info.map_err(|err| log::debug!("{} ({}) inaccessible : {err}", e.name, e.pid))
+                .ok()
+        })
+        .collect();
+    Ok(found)
+}
+
+/// Processus en cours dont le nom d'image passe `keep`, sans les ouvrir.
+fn list(keep: impl Fn(&str) -> bool) -> Result<Vec<tree::Entry>, Error> {
     // SAFETY: instantané des processus, handle possédé par `Process` (fermé par Drop).
     let snap = Process::from_owned(unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }?);
     let mut entry = PROCESSENTRY32W {
@@ -217,12 +232,11 @@ pub fn snapshot(keep: impl Fn(&str) -> bool) -> Result<Vec<ProcessInfo>, Error> 
             .unwrap_or(entry.szExeFile.len());
         let name = String::from_utf16_lossy(&entry.szExeFile[..len]);
         if keep(&name) {
-            let info = Process::open(entry.th32ProcessID, PROCESS_ACCESS_RIGHTS(0))
-                .and_then(|p| p.info(entry.th32ProcessID));
-            match info {
-                Ok(info) => found.push(info),
-                Err(e) => log::debug!("{name} ({}) inaccessible : {e}", entry.th32ProcessID),
-            }
+            found.push(tree::Entry {
+                pid: entry.th32ProcessID,
+                parent: entry.th32ParentProcessID,
+                name,
+            });
         }
         // SAFETY: mêmes invariants que Process32FirstW.
         more = unsafe { Process32NextW(snap.handle(), &raw mut entry) }.is_ok();

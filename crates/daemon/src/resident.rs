@@ -2,9 +2,11 @@
 
 use std::collections::{HashSet, VecDeque};
 
-use applinker_core::Config;
 use applinker_core::engine::{Command, Engine, Event, Millis, Notice, signature};
-use applinker_platform::shell::{Flow, ShellEvent, ShellHandler, System, TrayState, TrayView};
+use applinker_core::{AppId, Config, LaunchTarget};
+use applinker_platform::shell::{
+    CloseOutcome, Flow, ShellEvent, ShellHandler, System, TrayState, TrayView,
+};
 
 use crate::strings::Strings;
 
@@ -12,6 +14,11 @@ use crate::strings::Strings;
 pub const FORCE_AFTER_MS: u32 = 10_000;
 /// Période du filet de sécurité, actif seulement si une app peut démarrer sans fenêtre.
 pub const SAFETY_NET_MS: Millis = 60_000;
+
+/// Une cible ouverte par le shell (URI, app Store) ne donne pas de processus à suivre :
+/// un instantané est pris peu avant la fin de la fenêtre de grâce pour la reconnaître à temps
+/// (origine App Linker), même si sa fenêtre appartient à un autre processus (`ApplicationFrameHost`).
+pub const SHELL_CHECK_BEFORE_GRACE_END_MS: Millis = 2_000;
 
 /// Ouvre l'interface (ou ce qui en tient lieu).
 pub trait Opener {
@@ -26,6 +33,8 @@ pub struct Resident<O> {
     /// Prochain instantané de sécurité, si une app surveillée peut démarrer sans fenêtre.
     safety_net: Option<Millis>,
     needs_safety_net: bool,
+    /// Instantanés ponctuels après un lancement par le shell.
+    shell_checks: Vec<Millis>,
 }
 
 impl<O: Opener> Resident<O> {
@@ -36,7 +45,10 @@ impl<O: Opener> Resident<O> {
         config_unreadable: bool,
         opener: O,
     ) -> Self {
-        let needs_safety_net = enabled_apps(&config).any(|a| a.starts_without_window);
+        let needs_safety_net = enabled_apps(&config).any(|a| {
+            // Une app Store ouverte par l'utilisateur n'a pas de fenêtre à elle (cadre partagé).
+            a.starts_without_window || matches!(a.launch, LaunchTarget::Aumid { .. })
+        });
         Self {
             strings,
             config_unreadable,
@@ -44,6 +56,7 @@ impl<O: Opener> Resident<O> {
             engine: Engine::new(config),
             safety_net: None,
             needs_safety_net,
+            shell_checks: Vec::new(),
         }
     }
 
@@ -68,7 +81,7 @@ impl<O: Opener> Resident<O> {
         }
     }
 
-    fn execute(&self, command: Command, system: &mut dyn System, events: &mut VecDeque<Event>) {
+    fn execute(&mut self, command: Command, system: &mut dyn System, events: &mut VecDeque<Event>) {
         match command {
             Command::Launch(id) => {
                 let Some(app) = self.engine.config().app(&id) else {
@@ -76,6 +89,11 @@ impl<O: Opener> Resident<O> {
                 };
                 match system.launch(&app.launch, app.start_minimized) {
                     Ok(created) => {
+                        if created.is_none() {
+                            let grace = Millis::from(app.grace_ms);
+                            let delay = grace.saturating_sub(SHELL_CHECK_BEFORE_GRACE_END_MS);
+                            self.shell_checks.push(system.now() + delay);
+                        }
                         events.push_back(Event::Launched(id));
                         events.extend(created.map(Event::Started));
                     }
@@ -88,20 +106,29 @@ impl<O: Opener> Resident<O> {
                 force,
             } => {
                 log::info!("fermeture de « {} » ({})", app.0, process.key.pid);
-                system.close(&process, force.then_some(FORCE_AFTER_MS));
+                let outcome = system.close(&process, force.then_some(FORCE_AFTER_MS));
+                if outcome == CloseOutcome::NoWindow {
+                    // État explicite (#56) : sans fenêtre, seul l'arrêt forcé, choisi par app, ferme.
+                    log::warn!(
+                        "« {} » n'a pas de fenêtre à fermer et reste ouverte ; activer l'arrêt forcé pour cette app",
+                        self.app_name(&app)
+                    );
+                }
             }
             Command::Notify(notice) => self.notify(&notice),
         }
     }
 
+    fn app_name(&self, id: &AppId) -> String {
+        self.engine
+            .config()
+            .app(id)
+            .map_or_else(|| id.0.clone(), |a| a.name.clone())
+    }
+
     /// En attendant les notifications (#30, V0.4), le journal.
     fn notify(&self, notice: &Notice) {
-        let name = |id: &applinker_core::AppId| {
-            self.engine
-                .config()
-                .app(id)
-                .map_or_else(|| id.0.clone(), |a| a.name.clone())
-        };
+        let name = |id: &AppId| self.app_name(id);
         match notice {
             Notice::LaunchFailed { app, reason } => {
                 log::warn!("« {} » n'a pas pu être ouverte : {reason}", name(app))
@@ -124,7 +151,12 @@ impl<O: Opener> Resident<O> {
     }
 
     fn on_deadline(&mut self, system: &mut dyn System) {
-        if self.safety_net.is_some_and(|at| at <= system.now()) {
+        let now = system.now();
+        let pending = self.shell_checks.len();
+        self.shell_checks.retain(|&at| at > now);
+        let net_due = self.safety_net.is_some_and(|at| at <= now);
+        if net_due || self.shell_checks.len() < pending {
+            self.safety_net = None;
             self.reconcile(false, system);
         }
         self.run(Event::Tick, system);
@@ -134,6 +166,7 @@ impl<O: Opener> Resident<O> {
         let next = [self.engine.next_deadline(), self.safety_net]
             .into_iter()
             .flatten()
+            .chain(self.shell_checks.iter().copied())
             .min();
         system.set_deadline(next);
     }

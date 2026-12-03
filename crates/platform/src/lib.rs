@@ -8,6 +8,7 @@ pub mod autostart;
 pub mod cmdline;
 pub mod icons;
 pub mod shell;
+pub mod tree;
 
 #[cfg(windows)]
 mod windows;

@@ -23,7 +23,7 @@ Une App possède deux facettes (voir skill `app-compat` et l'inventaire [`compat
 | **Cible de lancement** | `exe` + `args` + `workingDir`, **ou** `uri` (`steam://…`), **ou** `aumid` (app Store) | `Ankama Launcher.exe` |
 | **Signature de détection** | Un ou plusieurs noms/chemins d'image | `Dofus.exe` |
 
-- Par défaut la signature = l'exe de lancement.
+- Par défaut la signature = l'exe de lancement ; elle est **obligatoire** pour une cible `uri` ou `aumid`.
 - Correspondance : chemin complet normalisé (casse ignorée, séparateurs unifiés, variables d'environnement développées) ; repli sur le nom d'image seul si `matchByName` (apps à dossier versionné).
 - Fenêtre de grâce au lancement : 30 s (`graceMs`), la sortie de l'exe lancé n'est un échec que si aucune signature n'apparaît.
 - Options par App : `startMinimized`, `launchDelayMs`, `canCloseGracefully` (déduit puis surchargeable), `forceKill`.
