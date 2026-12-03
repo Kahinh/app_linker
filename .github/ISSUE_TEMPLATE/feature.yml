@@ -1,0 +1,32 @@
+name: Fonctionnalité / tâche
+description: Proposer une fonctionnalité ou une tâche de la feuille de route
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: context
+    attributes:
+      label: Contexte
+      description: Quel besoin, pour qui, pourquoi maintenant ?
+    validations:
+      required: true
+  - type: textarea
+    id: todo
+    attributes:
+      label: À faire
+      placeholder: "- [ ] …"
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Critères d'acceptation
+    validations:
+      required: true
+  - type: checkboxes
+    id: pillars
+    attributes:
+      label: Piliers
+      options:
+        - label: Aucun coût au repos ajouté (CPU, RAM, disque, réseau) — ou coût justifié
+        - label: Cohérent avec le design system
+        - label: Respecte les frontières de docs/codegraph.md

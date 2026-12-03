@@ -1,0 +1,74 @@
+# CLAUDE.md — App Linker
+
+Utilitaire Windows 10/11 qui synchronise le cycle de vie d'applications : quand une app démarre, d'autres démarrent (et se ferment ensuite), selon des **dossiers** et des **modes**. Il tourne en permanence dans la zone de notification : **il doit être quasi invisible en ressources**.
+
+> Statut : **cadrage (V0)**. Aucun code de production tant que l'ADR d'architecture (#7) n'est pas validée. Stack pressentie : Tauri 2 + Rust, **à confirmer par benchmark (#4)**.
+
+## Les trois piliers (non négociables)
+
+1. **Sobriété extrême** — CPU ≈ 0 % au repos (< 0,1 % moyen sur 10 min), RAM privée cumulée < 20 Mo (idéal < 10 Mo), zéro activité disque/réseau périodique, zéro boucle active, UI détruite (pas masquée) à la fermeture. Voir skill `perf-budget`.
+2. **UI/UX irréprochable** — sobre, élégante, moderne, Fluent 2 / Windows 11, clair & sombre, accessible. Voir skill `design-system` et `docs/design/direction-artistique.md`.
+3. **Code bien factorisé** — modules à responsabilité unique, frontières nettes (`docs/codegraph.md`), logique métier pure et testable, aucune duplication, aucune abstraction spéculative.
+
+En cas de conflit : sécurité des processus de l'utilisateur > sobriété > UX > vitesse de livraison.
+
+## Modèle métier (résumé — source de vérité : skill `domain-model`)
+
+- **App** : exécutable (chemin complet, args, répertoire de travail). Définie une fois, référencée par N dossiers.
+- **Dossier** : ensemble d'apps + un mode + options (actif, lancement auto, fermeture auto, délai).
+- **Mode 1 — Groupe** : l'ouverture par l'utilisateur de n'importe quelle app du dossier lance les autres.
+- **Mode 2 — Principal** : l'app principale lance les autres ; l'inverse jamais.
+- **Lien web** (Future, #48) : URL ouverte dans le navigateur par défaut ; cible uniquement, jamais déclencheur ni fermé.
+- Règles clés : seules les apps lancées par l'utilisateur déclenchent ; pas de cascade par défaut ; comptage de références entre dossiers ; on ne ferme **que** ce qu'App Linker a lancé, après vérification PID + date de création + chemin.
+
+## Architecture (cible)
+
+Modules : `ProcessMonitor` → `RuleEngine` → `ProcessController`, avec `ConfigStore`, `Updater`, `Tray`, `UI`, `Logging`. Le `RuleEngine` est **pur** (aucun appel système, horloge injectée) et consomme une file d'événements unique et sérialisée. Graphe et règles de dépendances : `docs/codegraph.md`. Vue d'ensemble : `docs/architecture.md`.
+
+## Feuille de route
+
+Milestones `V0` → `V0.6` → `V1.0` → `Future`. Epic : #1. Détail : `docs/roadmap.md`. Chaque version a une issue de suivi ; chaque tâche est une sous-issue.
+
+## Workflow
+
+- Toujours partir d'une issue. Branche `feat/<n°>-<slug>` ou `fix/<n°>-<slug>`. PR qui référence l'issue (`Closes #n`) et remplit le template.
+- Feature non triviale → skill `feature-workflow` (architect → implémentation → code-reviewer + perf-auditor + ux-designer si UI).
+- Décision structurante → ADR dans `docs/adr/` (modèle `0000-template.md`).
+- Toute modification de module/dépendance → mettre à jour `docs/codegraph.md` (skill `codegraph`).
+- Préparer/organiser des issues → skill `github-issues` (milestones + sous-issues via `gh api`).
+
+## Conventions de code
+
+- Pas de nouvelle dépendance sans justification (taille, RAM, maintenance) dans la PR.
+- Pas de `unwrap()`/panic en code de production ; erreurs typées, remontées et journalisées.
+- Pas de timer périodique sans justification chiffrée ; préférer événements et handles d'attente.
+- Fonctions courtes, noms explicites, pas de commentaire qui paraphrase le code ; commenter le *pourquoi*.
+- Tests : RuleEngine couvert par scénarios (horloge et processus simulés) ; intégration Win32 sur runner Windows.
+- Langue : code et identifiants en anglais ; docs, issues et UI en français (UI localisée FR/EN).
+
+## Commandes
+
+À définir après l'ADR (#7). Ce fichier sera complété avec build / lint / test / bench.
+
+## Agents et skills disponibles
+
+| Agent (`.claude/agents/`) | Rôle |
+|---|---|
+| `architect` | Conception, découpage, ADR, frontières de modules |
+| `perf-auditor` | Revue sobriété CPU/RAM/IO, budgets |
+| `ux-designer` | DA, design system, parcours, accessibilité |
+| `win32-specialist` | Processus, WMI/ETW, tray, autostart, veille |
+| `code-reviewer` | Factorisation, lisibilité, correction, sécurité processus |
+| `test-engineer` | Scénarios RuleEngine, tests d'intégration, E2E |
+| `issue-planner` | Découpage en issues/sous-issues/milestones |
+
+| Skill (`.claude/skills/`) | Usage |
+|---|---|
+| `domain-model` | Sémantique exacte des dossiers, modes, liens |
+| `perf-budget` | Budgets, méthode de mesure, anti-patterns |
+| `design-system` | Tokens, composants, règles UX |
+| `win32-process` | Patterns Windows sûrs et sobres |
+| `codegraph` | Maintenir le graphe des modules |
+| `feature-workflow` | Orchestration des subagents pour une feature |
+| `github-issues` | Créer issues, milestones, sous-issues |
+| `release-update` | Versionnage, release, mise à jour auto |

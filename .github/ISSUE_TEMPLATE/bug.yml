@@ -1,0 +1,33 @@
+name: Bug
+description: Signaler un comportement incorrect
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: Ce qui se passe
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ce qui était attendu
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Étapes pour reproduire
+      description: Dossier concerné, mode (Groupe/Principal), apps, ordre d'ouverture/fermeture.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version d'App Linker et de Windows
+  - type: textarea
+    id: logs
+    attributes:
+      label: Extrait des logs
+      description: "%LOCALAPPDATA%\\AppLinker\\logs"
+      render: text

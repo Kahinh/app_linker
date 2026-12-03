@@ -1,0 +1,21 @@
+# Rust
+/target/
+**/*.rs.bk
+# Node / front
+node_modules/
+dist/
+# Tauri
+src-tauri/target/
+src-tauri/gen/
+# Secrets & signature
+.env
+*.pfx
+*.key
+# Local Claude
+.claude/settings.local.json
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
