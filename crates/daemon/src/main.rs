@@ -35,6 +35,10 @@ fn run() -> Result<(), applinker_platform::Error> {
         }
         return Ok(());
     };
+    if let Some(dir) = applinker_log::default_dir() {
+        applinker_log::init(dir);
+    }
+    log::info!("démarrage, version {}", env!("CARGO_PKG_VERSION"));
     platform::use_per_monitor_dpi();
 
     let config_dir = applinker_config::default_dir();
@@ -49,5 +53,7 @@ fn run() -> Result<(), applinker_platform::Error> {
     let strings = strings::select(&language, platform::prefers_french());
     let mut resident =
         resident::Resident::new(strings, unreadable, opener::UiOpener { config_dir });
-    platform::run(&mut resident)
+    let result = platform::run(&mut resident);
+    log::info!("arrêt");
+    result
 }
