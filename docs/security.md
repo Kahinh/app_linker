@@ -1,0 +1,62 @@
+# Modèle de menace et règles de sécurité
+
+> Issue #51. Référence de l'agent `security-auditor`. Chaque règle `R-x` est vérifiable en revue.
+
+## Périmètre
+App Linker s'exécute **dans la session de l'utilisateur, sans élévation**. Il lit et écrit `%LOCALAPPDATA%\AppLinker\`, lance et ferme des processus de l'utilisateur, ouvre des URL et (plus tard) télécharge ses mises à jour.
+
+## Actifs
+| Actif | Pourquoi il compte |
+|---|---|
+| Processus de l'utilisateur | Une fermeture à tort = perte de travail non enregistré |
+| Configuration | Décide de ce qui est lancé |
+| Binaire et mécanisme de mise à jour | Point d'entrée privilégié pour exécuter du code au démarrage de Windows |
+| Clé de signature des mises à jour | Sa fuite permet de distribuer un faux App Linker |
+| Logs | Contiennent des chemins et noms d'apps (vie privée) |
+
+## Attaquants plausibles et hors périmètre
+- **Programme local non élevé** (même utilisateur) : peut déjà lancer ce qu'il veut. App Linker ne doit simplement **pas lui donner plus** (pas d'élévation, pas de canal ouvert à d'autres sessions).
+- **Réseau** (attaquant sur le chemin, faux serveur) : cible la mise à jour.
+- **Fichier importé** (Future #65) : configuration partagée malveillante.
+- **Contributeur / CI** : PR malveillante visant les secrets.
+- *Hors périmètre* : administrateur local ou malware déjà élevé (contrôle total de la machine).
+
+## Règles
+
+### Processus
+- **R-P1** Toute action sur un processus vérifie `(pid, creation_time, image_path)` juste avant l'action.
+- **R-P2** `TerminateProcess` uniquement si `forceKill` est activé pour l'app **et** l'instance est d'origine `AppLinker`.
+- **R-P3** Jamais d'élévation, de `runas`, d'injection, de lecture mémoire, de hook global de clavier/souris.
+- **R-P4** `CreateProcessW` reçoit un `lpApplicationName` explicite et une ligne de commande construite par un échappement conforme aux règles de `CommandLineToArgvW` ; jamais de concaténation brute ni de passage par `cmd.exe`.
+
+### Configuration
+- **R-C1** Fichier dans le profil utilisateur, ACL héritées (lisible par l'utilisateur seul).
+- **R-C2** Parseur strict : types et tailles bornés, chemins absolus exigés, champs inconnus conservés mais ignorés.
+- **R-C3** Une config ne peut rien déclencher au **chargement** : les lancements n'ont lieu que sur événement utilisateur (réconciliation sans lancement, spec §6).
+- **R-C4** Import (Future) : prévisualisation de tout ce qui sera lancé avant enregistrement.
+
+### IPC entre le service résident et l'interface
+- **R-I1** Canal local limité à l'utilisateur courant (pipe nommé avec descripteur de sécurité restreint au SID de l'utilisateur, `PIPE_REJECT_REMOTE_CLIENTS`).
+- **R-I2** Messages typés et bornés en taille ; toute commande invalide est rejetée et journalisée.
+
+### Liens web (Future)
+- **R-L1** Schémas `http`/`https` par défaut ; protocoles personnalisés sur confirmation ; `file:`, `javascript:`, `data:`, `vbscript:`, `ms-*` refusés.
+- **R-L2** URL passées comme argument unique échappé au navigateur, jamais interprétées par un shell.
+
+### Mise à jour (en attente, #35)
+- **R-U1** HTTPS uniquement, hôte fixé (GitHub Releases).
+- **R-U2** Signature vérifiée avec la clé publique **embarquée** avant toute écriture d'exécutable.
+- **R-U3** Refus de toute version inférieure ou égale (anti-rétrogradation).
+- **R-U4** Clé privée uniquement en secret GitHub Actions, utilisée par un workflow déclenché sur tag ; rotation documentée.
+
+### CI / dépôt
+- **R-G1** `permissions:` minimales par workflow (`contents: read` par défaut).
+- **R-G2** Actions tierces épinglées par SHA de commit.
+- **R-G3** Aucun secret accessible aux workflows déclenchés par des PR de forks (`pull_request`, jamais `pull_request_target` avec checkout du code de la PR).
+
+### Confidentialité
+- **R-V1** Aucune télémétrie. Seule requête réseau : la vérification de mise à jour (≤ 1 / 24 h, désactivable).
+- **R-V2** Logs locaux bornés ; le diagnostic exportable (#64) propose l'anonymisation des chemins utilisateur.
+
+## Revue
+Toute PR touchant `ProcessController`, `ConfigStore`, l'IPC, l'Updater, les liens ou `.github/workflows` passe par l'agent `security-auditor`, qui cite les règles `R-x` concernées.
