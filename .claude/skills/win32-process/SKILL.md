@@ -39,7 +39,14 @@ description: Patterns Windows sûrs et sobres pour App Linker - détection des p
 - `WM_POWERBROADCAST` (`PBT_APMRESUMEAUTOMATIC`) et `WTSRegisterSessionNotification` → déclencher une réconciliation.
 
 ## Liens web (Future)
-- `ShellExecuteW(NULL, L"open", url, ...)` ; n'accepter que `http`/`https` par défaut ; protocoles personnalisés après confirmation ; refuser `file:`, `javascript:`.
+- **Une seule fenêtre, plusieurs onglets.** Ne jamais boucler `ShellExecute` sur chaque URL (navigateur fermé → course au démarrage → plusieurs fenêtres).
+- Résoudre le navigateur par défaut : `AssocQueryStringW(ASSOCSTR_EXECUTABLE, L"https")` (ou ProgId `UrlAssociations\https\UserChoice`).
+- Familles connues → **une seule ligne de commande** avec toutes les URL :
+  - Chromium (Edge, Chrome, Brave, Vivaldi, Opera) : `<exe> --new-window url1 url2 url3` → nouvelle fenêtre, un onglet par URL.
+  - Firefox : `<exe> -new-window url1` puis `<exe> -new-tab url2` … (ou `<exe> url1 url2` pour la fenêtre courante).
+- Navigateur inconnu → repli : ouvrir la 1re URL, attendre l'apparition d'une fenêtre du navigateur (délai borné), puis ouvrir les suivantes (onglets).
+- Fenêtre dédiée : repérer la nouvelle fenêtre top-level du navigateur apparue après la commande (comparaison `EnumWindows` avant/après) pour pouvoir lui envoyer `WM_CLOSE` à la fermeture du dossier. Si l'identification est ambiguë → ne rien fermer.
+- N'accepter que `http`/`https` par défaut ; protocoles personnalisés après confirmation ; refuser `file:`, `javascript:` ; passer les URL comme arguments correctement échappés.
 
 ## Fenêtre et affichage
 - Process DPI awareness **Per-Monitor V2** (manifeste) ; icônes extraites à la bonne taille (`SHGetImageList` / `IShellItemImageFactory`), recalculées sur `WM_DPICHANGED`.

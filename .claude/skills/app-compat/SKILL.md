@@ -25,6 +25,7 @@ Une App a deux facettes distinctes (cf. `domain-model`) :
 | **Multi-processus** | apps Electron/Chromium | Dizaines de processus du même nom | Compter l'instance racine (parent hors du groupe) ; fermer via la fenêtre principale |
 | **Démarrage lent** | gros jeux, IDE | La fenêtre apparaît après plusieurs secondes | Fermeture propre attend une fenêtre ; délai configurable |
 | **Exe déplacé / mis à jour** | apps avec dossier versionné (`app-1.2.3\`) | Le chemin change à chaque mise à jour | Signature par nom d'image + dossier parent générique ; alerte « introuvable » avec bouton « Localiser » |
+| **Navigateur (liens)** | Edge, Chrome, Firefox | Un `ShellExecute` par URL ouvre plusieurs fenêtres si le navigateur démarre ; onglets non fermables individuellement | Une seule commande multi-URL dans une fenêtre dédiée ; fermeture de la fenêtre entière seulement sur option (voir `win32-process`) |
 | **Raccourci `.lnk`** | menu Démarrer | La cible peut être un launcher | Résoudre à l'ajout, conserver args et répertoire |
 
 ## Règle
