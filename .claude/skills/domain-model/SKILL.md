@@ -12,7 +12,7 @@ description: Source de vérité de la sémantique métier d'App Linker - apps, d
 | Entité | Définition |
 |---|---|
 | **App** | Deux facettes : **cible de lancement** (exe + args + répertoire, URI/protocole, ou AUMID Store) et **signature de détection** (un ou plusieurs noms/chemins d'image, par défaut l'exe lancé). Options : démarrer réduit, délai, fermeture propre possible ou non. Définie une fois, référencée par N dossiers. Voir skill `app-compat`. |
-| **Lien** *(Future)* | URL ouverte via le navigateur par défaut. Cible uniquement. |
+| **Lien** *(Future)* | URL + libellé + **navigateur** (`default` ou un navigateur installé précis, ex. Firefox, Chrome). Cible uniquement. |
 | **Dossier** | Nom, mode, liste ordonnée d'éléments (apps, liens), options : `enabled`, `autoLaunch`, `closePolicy`, `closeScope`, `closeDelay`, `forceKill`, `linksWindow`. Les options de fermeture sont choisies **dès la création** du dossier. |
 | **Instance** | Processus en cours correspondant à une App : PID + date de création + origine (`User` ou `AppLinker`). |
 
@@ -51,9 +51,11 @@ Règles de fermeture :
 - **Anti-rebond** : `closeDelay` (défaut quelques secondes) avant d'agir ; une réouverture pendant ce délai annule la fermeture.
 
 ## Liens web (Future)
-- Tous les liens d'un dossier s'ouvrent **ensemble, dans une seule fenêtre de navigateur, un onglet par lien** — jamais une fenêtre par lien.
+- Chaque lien a son **navigateur** : par défaut celui de Windows, ou un navigateur installé choisi (google.com dans Firefox, facebook.com dans Chrome).
+- Les liens d'un dossier s'ouvrent **ensemble, une fenêtre par navigateur, un onglet par lien** — jamais une fenêtre par lien.
+- Navigateur choisi désinstallé → repli sur le navigateur par défaut + avertissement dans « Activité ».
 - `linksWindow` : `dedicated` (nouvelle fenêtre réservée au dossier, défaut) ou `existing` (onglets ajoutés à la fenêtre courante du navigateur).
-- Avec `dedicated`, la fenêtre de liens peut être fermée avec le dossier (option, expérimentale : on ferme la fenêtre entière, onglets ajoutés par l'utilisateur compris — l'UI le dit). Avec `existing`, les liens ne sont jamais fermés.
+- Avec `dedicated`, chaque fenêtre de liens (une par navigateur) peut être fermée avec le dossier (option, expérimentale : on ferme la fenêtre entière, onglets ajoutés par l'utilisateur compris — l'UI le dit). Avec `existing`, les liens ne sont jamais fermés.
 - Un lien ne déclenche jamais un dossier.
 
 ## Invariants
@@ -83,7 +85,7 @@ Fonction pure, déterministe, sans I/O ; les effets sont exécutés par `Process
 
 ## Scénarios de référence
 - Dofus → Map Traveller (mode Principal, `withMain`), multicompte 2 clients : fermer le 1er ne fait rien, fermer le 2e ferme Map Traveller.
-- Principal app1 → {app2, lien1, lien2, lien3} : ouvrir app1 lance app2 et **une** fenêtre de navigateur à 3 onglets ; fermer app1 ferme app2 (et la fenêtre de liens si l'option est active).
+- Principal app1 → {app2, lien1 (Firefox), lien2 (Firefox), lien3 (Chrome)} : ouvrir app1 lance app2, **une** fenêtre Firefox à 2 onglets et **une** fenêtre Chrome à 1 onglet ; fermer app1 ferme app2 (et la fenêtre de liens si l'option est active).
 - Groupe {A, B, C}, `anyApp` : ouvrir B lance A et C ; fermer **n'importe laquelle** (A, B ou C) ferme les deux autres, sans boucle.
 - Groupe {A, B, C}, `lastTrigger` : ouvrir B lance A et C ; fermer A ne fait rien ; fermer B ferme A et C.
 - App X dans Groupe F1 {X, Y} et Principal F2 (X → Z) : ouvrir X lance Y et Z ; fermer X ferme Y et Z ; Y reste si un autre dossier actif la requiert.
