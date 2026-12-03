@@ -7,6 +7,9 @@ mod opener;
 mod resident;
 mod strings;
 
+#[cfg(all(test, windows))]
+mod e2e_tests;
+
 #[cfg(windows)]
 fn main() -> std::process::ExitCode {
     match run() {
