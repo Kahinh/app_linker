@@ -45,6 +45,7 @@ dependencies = [
 name = "applinker-platform"
 version = "0.1.0"
 dependencies = [
+ "applinker-core",
  "log",
  "windows",
 ]

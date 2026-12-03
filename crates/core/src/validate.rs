@@ -13,8 +13,16 @@ pub enum ValidationError {
     EmptyName,
     RelativeExePath(AppId),
     EmptyLaunchTarget(AppId),
-    UnknownItem { folder: FolderId, app: AppId },
-    DuplicateItem { folder: FolderId, app: AppId },
+    /// URI sans schéma ou à schéma dangereux (`file:`, `javascript:`, `data:`, `vbscript:`), règle R-L1.
+    UnsafeUri(AppId),
+    UnknownItem {
+        folder: FolderId,
+        app: AppId,
+    },
+    DuplicateItem {
+        folder: FolderId,
+        app: AppId,
+    },
     TooFewItems(FolderId),
     MissingMainApp(FolderId),
     MainAppNotInItems(FolderId),
@@ -36,6 +44,7 @@ impl fmt::Display for ValidationError {
                 )
             }
             Self::EmptyLaunchTarget(a) => write!(f, "app « {} » : rien à lancer", a.0),
+            Self::UnsafeUri(a) => write!(f, "app « {} » : adresse refusée", a.0),
             Self::UnknownItem { folder, app } => {
                 write!(f, "dossier « {} » : app inconnue « {} »", folder.0, app.0)
             }
@@ -86,6 +95,21 @@ pub fn is_absolute_windows_path(p: &str) -> bool {
     drive || p.starts_with(r"\\") || (p.starts_with('%') && p[1..].contains('%'))
 }
 
+/// Une URI d'app a un schéma, et ce schéma n'ouvre ni fichier ni script (R-L1).
+#[must_use]
+pub fn is_allowed_uri(uri: &str) -> bool {
+    let Some((scheme, _)) = uri.trim().split_once(':') else {
+        return false;
+    };
+    let scheme = scheme.to_ascii_lowercase();
+    let well_formed = scheme.len() > 1
+        && scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+        && scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
+    well_formed && !matches!(scheme.as_str(), "file" | "javascript" | "data" | "vbscript")
+}
+
 impl Config {
     /// Vérifie la cohérence de la configuration. Renvoie toutes les erreurs trouvées.
     ///
@@ -126,6 +150,9 @@ impl Config {
                     if s.trim().is_empty() =>
                 {
                     errors.push(ValidationError::EmptyLaunchTarget(app.id.clone()));
+                }
+                LaunchTarget::Uri { uri } if !is_allowed_uri(uri) => {
+                    errors.push(ValidationError::UnsafeUri(app.id.clone()));
                 }
                 _ => {}
             }

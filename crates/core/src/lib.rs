@@ -4,6 +4,7 @@
 //! Voir `docs/spec.md` et le skill `domain-model`.
 
 pub mod engine;
+pub mod expand;
 pub mod model;
 pub mod validate;
 
