@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::fmt;
 
-use crate::model::{AppId, Config, Folder, FolderId, LaunchTarget, Mode};
+use crate::model::{App, AppId, Config, Folder, FolderId, LaunchTarget, Mode};
 
 /// Une incohérence de configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,6 +17,11 @@ pub enum ValidationError {
     UnsafeUri(AppId),
     /// App lancée par URI ou AUMID sans `detect` : rien ne permettrait de la reconnaître.
     MissingDetection(AppId),
+    /// Deux apps identiques (même cible, même signature) : l'une est un doublon de l'autre.
+    DuplicateTarget {
+        first: AppId,
+        second: AppId,
+    },
     UnknownItem {
         folder: FolderId,
         app: AppId,
@@ -49,6 +54,9 @@ impl fmt::Display for ValidationError {
             Self::UnsafeUri(a) => write!(f, "app « {} » : adresse refusée", a.0),
             Self::MissingDetection(a) => {
                 write!(f, "app « {} » : indiquer le processus à surveiller", a.0)
+            }
+            Self::DuplicateTarget { first, second } => {
+                write!(f, "app « {} » : identique à « {} »", second.0, first.0)
             }
             Self::UnknownItem { folder, app } => {
                 write!(f, "dossier « {} » : app inconnue « {} »", folder.0, app.0)
@@ -140,7 +148,13 @@ impl Config {
     /// Vérifie les apps et renvoie l'ensemble de leurs identifiants.
     fn check_apps(&self, errors: &mut Vec<ValidationError>) -> HashSet<&AppId> {
         let mut ids = HashSet::new();
-        for app in &self.apps {
+        for (i, app) in self.apps.iter().enumerate() {
+            if let Some(first) = self.apps[..i].iter().find(|o| same_app(o, app)) {
+                errors.push(ValidationError::DuplicateTarget {
+                    first: first.id.clone(),
+                    second: app.id.clone(),
+                });
+            }
             if !ids.insert(&app.id) {
                 errors.push(ValidationError::DuplicateApp(app.id.clone()));
             }
@@ -168,6 +182,27 @@ impl Config {
         }
         ids
     }
+}
+
+/// Même cible et même signature : Windows ignore la casse des chemins.
+fn same_app(a: &App, b: &App) -> bool {
+    let target = match (&a.launch, &b.launch) {
+        (
+            LaunchTarget::Exe { exe, args, .. },
+            LaunchTarget::Exe {
+                exe: exe2,
+                args: args2,
+                ..
+            },
+        ) => exe.eq_ignore_ascii_case(exe2) && args == args2,
+        (x, y) => x == y,
+    };
+    let detect = a.detect.len() == b.detect.len()
+        && a.detect
+            .iter()
+            .zip(&b.detect)
+            .all(|(x, y)| x.eq_ignore_ascii_case(y));
+    target && detect
 }
 
 fn check_folder(folder: &Folder, app_ids: &HashSet<&AppId>, errors: &mut Vec<ValidationError>) {

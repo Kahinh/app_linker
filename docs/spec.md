@@ -42,7 +42,7 @@ Une App possède deux facettes (voir skill `app-compat` et l'inventaire [`compat
 | `closeDelayMs` | entier | `5000` |
 | `linksWindow` *(Future)* | `dedicated` \| `existing` | `dedicated` |
 
-Validation : `mode = main` ⇒ `mainApp` défini, est une App et appartient à `items` ; `closePolicy` compatible avec le mode (`withMain` ⇔ `main` ; `anyApp`/`lastTrigger` ⇔ `group`) ; au moins 2 éléments.
+Validation : `mode = main` ⇒ `mainApp` défini, est une App et appartient à `items` ; `closePolicy` compatible avec le mode (`withMain` ⇔ `main` ; `anyApp`/`lastTrigger` ⇔ `group`) ; au moins 2 éléments, sans répétition. Côté apps : identifiants uniques, chemin d'exe absolu, `detect` obligatoire pour `uri`/`aumid`, pas deux apps identiques (même cible, mêmes arguments, même signature — des arguments différents, ex. un second compte, font deux apps).
 
 ## 4. Comportement
 

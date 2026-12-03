@@ -163,3 +163,32 @@ fn shell_launched_apps_need_a_detection_signature() {
         ))])
     );
 }
+
+#[test]
+fn an_app_is_defined_once_and_shared_by_folders() {
+    let mut c = spec_config();
+    let mut shared = c.folders[1].clone();
+    shared.id = FolderId("f-shared".into());
+    shared.items = vec![AppId("discord".into()), AppId("game".into())];
+    c.folders.push(shared);
+    assert_eq!(c.validate(), Ok(()), "relation N-N entre apps et dossiers");
+
+    let mut twin = c.apps[0].clone();
+    twin.id = AppId("dofus-2".into());
+    if let LaunchTarget::Exe { exe, .. } = &mut twin.launch {
+        *exe = exe.to_uppercase();
+    }
+    c.apps.push(twin.clone());
+    assert_eq!(
+        c.validate(),
+        Err(vec![ValidationError::DuplicateTarget {
+            first: AppId("dofus".into()),
+            second: AppId("dofus-2".into()),
+        }])
+    );
+    if let LaunchTarget::Exe { args, .. } = &mut twin.launch {
+        args.push("--account=2".into());
+    }
+    *c.apps.last_mut().unwrap() = twin;
+    assert_eq!(c.validate(), Ok(()), "arguments différents : deux apps");
+}
