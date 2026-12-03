@@ -1,0 +1,39 @@
+---
+name: perf-budget
+description: Budgets de consommation d'App Linker, méthode de mesure sur Windows et anti-patterns à proscrire. À charger pour concevoir, relire ou mesurer tout code résident (moteur, tray, UI, mise à jour).
+---
+
+# Budget de performance
+
+## Budgets (objectifs, à valider en V0.6)
+
+| Mesure | Au repos (tray seul) | UI ouverte | Après fermeture UI |
+|---|---|---|---|
+| CPU moyen sur 10 min | < 0,1 % (normalisé tous cœurs) | — | < 0,1 % |
+| RAM privée cumulée (tous processus App Linker + WebView) | < 20 Mo, idéal < 10 Mo | à mesurer | revenue au niveau repos ± 1 Mo |
+| Réveils / s | ≈ 0 | — | ≈ 0 |
+| Disque | 0 écriture hors modification de config / log d'événement | — | 0 |
+| Réseau | 0 hors vérif de mise à jour (≤ 1 / 24 h) | — | 0 |
+| Latence de réaction | < 1 s après start/stop du déclencheur | — | — |
+| Ouverture UI | < 500 ms | — | — |
+
+## Règles de conception
+- **Événements, pas polling.** Si un fallback de polling est inévitable : adaptatif, lent (≥ 5 s), désactivé quand aucun dossier n'est actif.
+- **Attente sur handles** des processus suivis plutôt que re-scan.
+- **Filtrer tôt** : ignorer immédiatement les processus non référencés par la config (comparaison sur nom d'image d'abord, chemin ensuite).
+- **Un seul thread de logique** + threads OS strictement nécessaires ; pas de runtime async multi-thread au repos.
+- **UI détruite** à la fermeture (WebView comprise), pas masquée.
+- **Logs** : bufferisés, niveau `info` sobre, rien au repos.
+- **Dépendances** : features par défaut désactivées, pas de crate/package lourd pour un besoin trivial.
+- **Profil release** : LTO, `codegen-units = 1`, `strip`, `panic = "abort"`, `opt-level` "s" ou 3 selon mesure.
+- Envisager EcoQoS (`SetProcessInformation` / `ProcessPowerThrottling`) et une priorité basse en arrière-plan.
+
+## Anti-patterns (bloquants en revue)
+`loop { sleep }`, timers « au cas où », `clone()` dans les chemins chauds sans raison, collections non bornées, handles non fermés, WebView gardée en vie, flush disque synchrone par événement, requêtes réseau au démarrage non différées.
+
+## Mesurer (Windows)
+- **Rapide** : Gestionnaire des tâches → Détails, colonnes « Mémoire (jeu de travail privé) », « Processeur », « Handles », « Threads ».
+- **Précis** : `Get-Process -Name app_linker,msedgewebview2 | Select CPU,PrivateMemorySize64,WorkingSet64,HandleCount` toutes les 10 s pendant 10 min (script dans `docs/bench/` quand disponible).
+- **Profilage** : Windows Performance Recorder (`wpr -start CPU`) + WPA ; Process Explorer pour les handles.
+- **Fuites** : 100 cycles start/stop, comparer handles et RAM début/fin.
+- Toujours documenter : machine, Windows build, méthode, moyenne **et** pic.
