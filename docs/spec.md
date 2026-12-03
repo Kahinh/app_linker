@@ -16,7 +16,7 @@ Le vocabulaire visible est fixé par [`design/glossaire.md`](design/glossaire.md
 
 ## 2. App : lancer ≠ surveiller
 
-Une App possède deux facettes (voir skill `app-compat`) :
+Une App possède deux facettes (voir skill `app-compat` et l'inventaire [`compat.md`](compat.md)) :
 
 | Facette | Contenu | Exemple |
 |---|---|---|
@@ -25,6 +25,7 @@ Une App possède deux facettes (voir skill `app-compat`) :
 
 - Par défaut la signature = l'exe de lancement.
 - Correspondance : chemin complet normalisé (casse ignorée, séparateurs unifiés, variables d'environnement développées) ; repli sur le nom d'image seul si `matchByName` (apps à dossier versionné).
+- Fenêtre de grâce au lancement : 30 s (`graceMs`), la sortie de l'exe lancé n'est un échec que si aucune signature n'apparaît.
 - Options par App : `startMinimized`, `launchDelayMs`, `canCloseGracefully` (déduit puis surchargeable), `forceKill`.
 
 ## 3. Dossier

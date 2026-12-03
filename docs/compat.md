@@ -1,0 +1,40 @@
+# Compatibilité des apps réelles
+
+> Issue #50. Inventaire de référence des comportements d'apps courantes et de la stratégie **générique** d'App Linker pour chacun. Les comportements notés « à confirmer » seront vérifiés par les tests d'intégration Windows (V0.2, #56) et ce tableau mis à jour.
+
+## Principes retenus
+1. **Aucun code spécifique à une app.** Chaque cas se règle avec les options génériques du modèle (`docs/spec.md` §2).
+2. **Lancer ≠ surveiller** : `launch` (exe/uri/aumid) et `detect` (noms d'image) sont distincts.
+3. **Fenêtre de grâce** (défaut 30 s) : la sortie de l'exe lancé n'est un échec que si aucune signature n'apparaît dans ce délai.
+4. **Fermeture propre impossible** → état explicite dans l'UI ; `forceKill` uniquement par app, opt-in, et jamais sur une instance d'origine `User`.
+5. **Assistant « Détecter automatiquement »** : lance l'app une fois, observe pendant 30 s les nouveaux processus *descendants ou créés juste après*, propose la signature la plus probable (fenêtre visible, durée de vie la plus longue).
+
+## Inventaire
+
+| App (type) | Lancement | Processus final | `WM_CLOSE` | Stratégie |
+|---|---|---|---|---|
+| Ankama Launcher (launcher) | `Ankama Launcher.exe` | même, + jeux enfants | se réduit dans le tray *(à confirmer)* | Suivi direct du launcher ; `canCloseGracefully=false` proposé |
+| Dofus (jeu via launcher) | via launcher, ou exe direct | `Dofus.exe` | ferme la fenêtre | Détection par nom d'image ; multicompte = N instances |
+| Steam (launcher) | `steam.exe` | `steam.exe` + `steamwebhelper.exe` ×N | se réduit dans le tray | Racine = `steam.exe` ; fermeture propre impossible |
+| Jeu Steam | `steam://rungameid/<id>` | exe du jeu | variable | `launch.uri` + `detect` obligatoire |
+| Discord (Squirrel) | `Update.exe --processStart Discord.exe` | `Discord.exe` ×N | se réduit dans le tray | `detect=[Discord.exe]`, grâce, `canCloseGracefully=false` |
+| Microsoft Teams (MSIX) | AUMID | `ms-teams.exe` | se réduit dans le tray | `launch.aumid` |
+| Spotify (Store ou bureau) | AUMID ou exe | `Spotify.exe` ×N | se réduit selon réglage | Racine = processus sans parent `Spotify.exe` |
+| OBS Studio | `obs64.exe` (cwd requis) | `obs64.exe` | ferme (peut demander confirmation) | `workingDir` = dossier de l'exe (rempli automatiquement) |
+| Stream Deck | `StreamDeck.exe` | idem | se réduit dans le tray | `canCloseGracefully=false` |
+| Chrome / Edge / Brave | exe | ×N (multi-processus) | ferme la fenêtre ciblée | Instance racine ; hand-off si déjà ouvert |
+| Firefox | exe | ×N | ferme la fenêtre ciblée | Idem ; `-new-window` pour les liens |
+| VS Code | `Code.exe` | ×N, hand-off à l'instance existante | ferme | Sortie rapide ≠ crash (grâce) |
+| Notepad++ / VLC | exe | même | ferme | Cas simple |
+| Outils admin (ex. MSI Afterburner) | exe | même, **élevé** | `OpenProcess` refusé | Détection par nom seulement ; état « nécessite admin », jamais de fermeture |
+| Jeux avec anti-triche | exe | lanceur + jeu protégé | variable | Lecture limitée au nom d'image ; aucune interaction avec le processus protégé |
+| App à dossier versionné (`app-1.2.3\`) | exe | même | ferme | `matchByName=true` |
+
+## Décision Store / UWP
+**Inclus dès la V1** : lancement par AUMID (`IApplicationActivationManager::ActivateApplication`), détection par nom d'image. Le sélecteur d'apps (#68) fournit l'AUMID depuis `shell:AppsFolder`.
+
+## Énumération des apps installées (pour #68)
+Sources croisées : `shell:AppsFolder` (référence), raccourcis `Programs` (utilisateur + commun), clés `Uninstall`. Chaque entrée produit `launch` + `detect` par défaut ; une entrée identifiée comme launcher (connue par son schéma `Update.exe --processStart` ou après « Détecter automatiquement ») reçoit sa signature dédiée.
+
+## Scénarios de test dérivés (V0.2, #56)
+C1 launcher qui quitte en < 2 s · C2 app qui se réduit dans le tray sur `WM_CLOSE` · C3 hand-off vers instance existante · C4 multi-processus même nom · C5 processus élevé · C6 exe introuvable · C7 lancement par URI · C8 lancement par AUMID.
