@@ -51,13 +51,15 @@ fn handled(folder: &Folder) -> bool {
 }
 
 /// Une instance de `app`, d'origine `origin`, déclenche-t-elle `folder` ?
-/// Mode App principale : la principale, quelle que soit son origine (`docs/spec.md` §4.1).
-/// Mode Groupe : n'importe quel élément, seulement s'il a été ouvert par l'utilisateur.
+/// Seul l'utilisateur déclenche : ce qu'App Linker lance n'active aucun dossier, donc ni
+/// cascade ni cycle (la cascade opt-in est une option future, #66).
+/// Mode App principale : la principale ; mode Groupe : n'importe quel élément.
 fn triggers(folder: &Folder, app: &AppId, origin: Origin) -> bool {
-    match folder.mode {
-        Mode::Main => folder.main_app.as_ref() == Some(app),
-        Mode::Group => origin == Origin::User && folder.items.contains(app),
-    }
+    origin == Origin::User
+        && match folder.mode {
+            Mode::Main => folder.main_app.as_ref() == Some(app),
+            Mode::Group => folder.items.contains(app),
+        }
 }
 
 impl Engine {
