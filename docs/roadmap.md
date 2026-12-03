@@ -12,7 +12,7 @@ Epic : [#1](https://github.com/Kahinh/app_linker/issues/1). Chaque version = une
 | **V0.5** — Mise à jour & distribution | #37 | Installer une fois, mises à jour automatiques | #33 pipeline release · #34 installateur · #35 updater · #36 migrations & rollback |
 | **V0.6** — Performance | #41 | Prouver la sobriété et la robustesse | #38 benchmark · #39 optimisations · #40 E2E · #64 diagnostic exportable |
 | **V1.0** — Stable | #45 | Première release publique | #42 critères d'acceptation · #43 documentation · #44 publication |
-| **Future** | #48 | Liens web et évolutions post-V1 | #46 liens : modèle · #47 liens : UI · #65 import/export · #66 déclenchement avancé |
+| **Future** | #48 | Liens web et évolutions post-V1 | #46 liens : modèle · #47 liens : UI · #65 import/export · #66 déclenchement avancé · #69 placement des fenêtres *(en attente)* |
 
 ## Logique d'enchaînement
 1. **Spécifier avant de coder** : le modèle dossiers/modes et la stack sont tranchés en V0.

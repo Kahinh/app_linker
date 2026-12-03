@@ -58,6 +58,9 @@ Règles de fermeture :
 - Avec `dedicated`, chaque fenêtre de liens (une par navigateur) peut être fermée avec le dossier (option, expérimentale : on ferme la fenêtre entière, onglets ajoutés par l'utilisateur compris — l'UI le dit). Avec `existing`, les liens ne sont jamais fermés.
 - Un lien ne déclenche jamais un dossier.
 
+## Placement des fenêtres (Future, #69 — en attente)
+Par élément : écran (identifiant stable), zone (plein, moitiés, quarts, personnalisée) et état (normal, agrandi, réduit). Écran absent → écran principal. Ne déplace jamais l'app déclencheuse. Ne pas anticiper dans le code avant planification, mais ne pas fermer la porte : le modèle d'élément doit pouvoir recevoir un bloc `placement` optionnel.
+
 ## Invariants
 
 1. **Déclencheurs** : seules les instances d'origine `User` déclenchent. Ce qu'App Linker lance ne déclenche rien → **pas de cascade par défaut**, donc pas de cycle possible.

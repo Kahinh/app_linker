@@ -9,7 +9,7 @@ description: Créer et organiser les issues GitHub d'App Linker - milestones de 
 - **Epic** : #1. Ses sous-issues sont les **issues de suivi de version** (label `type: epic`).
 - **Milestones** = versions : `V0`, `V0.1` … `V1.0`, `Future`.
 - **Tâches** : sous-issues de l'issue de suivi de leur version, même milestone, titre préfixé `[Vx.y]`.
-- **Labels** : `area: spec|core|ui|windows|update|perf|infra`, `type: epic`, + `enhancement|bug|documentation|accessibility`.
+- **Labels** : `area: spec|core|ui|windows|update|perf|infra`, `type: epic`, `status: on hold` (backlog validé, non planifié), + `enhancement|bug|documentation|accessibility`.
 
 ## Commandes (REST uniquement)
 ```bash
