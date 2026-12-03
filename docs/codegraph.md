@@ -35,8 +35,9 @@ Règles : `core` est pur (aucune I/O, seule dépendance externe : `serde`) ; auc
 
 ## Graphe réel
 
-_Généré à partir de V0.1 (`cargo tree --workspace --depth 1 -e normal`)._
+_Généré par `python3 tools/codegraph.py` (vérifié en CI : arêtes interdites, table à jour). Dépendances normales uniquement._
 
+<!-- codegraph:start -->
 | Crate | Dépend de (workspace) | Dépendances externes |
 |---|---|---|
 | core | — | serde |
@@ -45,6 +46,7 @@ _Généré à partir de V0.1 (`cargo tree --workspace --depth 1 -e normal`)._
 | log | — | log |
 | platform | — | log, windows (Windows uniquement) |
 | daemon (`applinker`) | core, config, ipc, log, platform | log |
+<!-- codegraph:end -->
 
 ## Modules
 

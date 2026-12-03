@@ -23,7 +23,7 @@ En cas de conflit : sécurité des processus de l'utilisateur > sobriété > UX 
 
 ## Architecture (cible)
 
-Modules : `ProcessMonitor` → `RuleEngine` → `ProcessController`, avec `ConfigStore`, `Updater`, `Tray`, `UI`, `Logging`. Le `RuleEngine` est **pur** (aucun appel système, horloge injectée) et consomme une file d'événements unique et sérialisée. Graphe et règles de dépendances : `docs/codegraph.md`. Vue d'ensemble : `docs/architecture.md`.
+Modules : `ProcessMonitor` → `RuleEngine` → `ProcessController`, avec `ConfigStore`, `Updater`, `Tray`, `UI`, `Logging`. Le `RuleEngine` est **pur** (aucun appel système, horloge injectée) et consomme une file d'événements unique et sérialisée. Graphe, règles de dépendances et correspondance modules → crates (`core`, `config`, `ipc`, `log`, `platform`, `daemon`) : `docs/codegraph.md`. Vue d'ensemble : `docs/architecture.md`.
 
 ## Feuille de route
 
@@ -56,8 +56,15 @@ cargo clippy --workspace --all-targets -- -D warnings     # lint (Linux)
 cargo clippy --workspace --all-targets --target x86_64-pc-windows-msvc -- -D warnings   # lint du code Windows
 cargo test --workspace                                    # tests (cœur testable sur Linux)
 cargo build --release -p applinker                        # binaire résident (sur Windows)
+cargo deny --locked check                                 # licences, doublons, sources des dépendances
+npx -y jscpd@5.4.3 --config .jscpd.json                   # duplication (≤ 2 %)
+python3 tools/codegraph.py [--check]                      # graphe réel des crates → docs/codegraph.md
+node tools/render-tray-icons.js                           # icônes tray PNG depuis docs/design/icons
+pwsh tools/measure-idle.ps1 -Exe target/release/applinker.exe   # mesure au repos (Windows)
 ```
-Le code Windows (`crates/platform`, `crates/daemon`) se vérifie ici avec la cible `x86_64-pc-windows-msvc` ; il se teste réellement en CI sur `windows-latest`.
+Le code Windows (`crates/platform`, `crates/daemon`) se vérifie ici avec la cible `x86_64-pc-windows-msvc` ; il se teste réellement en CI sur `windows-latest`. Seuils de qualité : `CONTRIBUTING.md` › Garde-fous de la CI.
+
+Hooks Claude Code fournis (à activer dans `.claude/settings.json` ou `settings.local.json`, voir `.claude/hooks/README.md`) : `format.sh` (rustfmt du fichier édité) et `lint.sh` (clippy strict avant de rendre la main si du Rust a changé).
 
 ## Agents et skills disponibles
 
