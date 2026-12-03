@@ -1,0 +1,138 @@
+# Spécification fonctionnelle — App Linker
+
+> Statut : **v1, validée** (issue #2). Source de vérité opérationnelle pour Claude : skill `domain-model`. Les deux documents évoluent ensemble.
+
+## 1. Vocabulaire
+
+Le vocabulaire visible est fixé par [`design/glossaire.md`](design/glossaire.md) : **App**, **Lien**, **Dossier**, modes **Groupe** et **App principale**, **Apps liées**, **Suspendre/Reprendre**, **Désactivé**.
+
+| Terme technique | Définition |
+|---|---|
+| **Élément** | Membre d'un dossier : une App ou un Lien. |
+| **Instance** | Processus en cours correspondant à une App : `(pid, creation_time, image_path)` + origine. |
+| **Origine** | `User` (ouverte par l'utilisateur ou un autre programme) ou `AppLinker` (lancée par App Linker). |
+| **Déclencheur** | Instance d'origine `User` qui provoque l'activation d'un dossier. |
+| **Activation** | Période entre le déclenchement d'un dossier et sa fermeture. |
+
+## 2. App : lancer ≠ surveiller
+
+Une App possède deux facettes (voir skill `app-compat`) :
+
+| Facette | Contenu | Exemple |
+|---|---|---|
+| **Cible de lancement** | `exe` + `args` + `workingDir`, **ou** `uri` (`steam://…`), **ou** `aumid` (app Store) | `Ankama Launcher.exe` |
+| **Signature de détection** | Un ou plusieurs noms/chemins d'image | `Dofus.exe` |
+
+- Par défaut la signature = l'exe de lancement.
+- Correspondance : chemin complet normalisé (casse ignorée, séparateurs unifiés, variables d'environnement développées) ; repli sur le nom d'image seul si `matchByName` (apps à dossier versionné).
+- Options par App : `startMinimized`, `launchDelayMs`, `canCloseGracefully` (déduit puis surchargeable), `forceKill`.
+
+## 3. Dossier
+
+| Champ | Type | Défaut |
+|---|---|---|
+| `name` | texte | — |
+| `mode` | `group` \| `main` | — |
+| `mainApp` | id d'App (mode `main` uniquement) | — |
+| `items` | liste ordonnée d'ids (App ou Lien) | — |
+| `enabled` | booléen | `true` |
+| `closePolicy` | `withMain` \| `anyApp` \| `lastTrigger` \| `never` | `withMain` (main), `anyApp` (group) |
+| `closeScope` | `openedByAppLinker` \| `all` | `all` pour `anyApp`, sinon `openedByAppLinker` |
+| `closeDelayMs` | entier | `5000` |
+| `linksWindow` *(Future)* | `dedicated` \| `existing` | `dedicated` |
+
+Validation : `mode = main` ⇒ `mainApp` défini, est une App et appartient à `items` ; `closePolicy` compatible avec le mode (`withMain` ⇔ `main` ; `anyApp`/`lastTrigger` ⇔ `group`) ; au moins 2 éléments.
+
+## 4. Comportement
+
+### 4.1 Mode App principale
+1. Première instance de `mainApp` (origine indifférente) → lancer les autres éléments non déjà en cours, dans l'ordre, chacun après son `launchDelayMs`.
+2. Instances supplémentaires de `mainApp` → rien.
+3. Dernière instance de `mainApp` terminée → attendre `closeDelayMs` ; si aucune instance n'est réapparue, appliquer `closePolicy`.
+4. Ouvrir/fermer une app liée n'agit jamais sur `mainApp`.
+
+### 4.2 Mode Groupe
+1. Première instance d'origine `User` d'un élément → lancer les autres non déjà en cours.
+2. Fermeture selon `closePolicy` :
+   - `anyApp` : une App du groupe dont la **dernière** instance se termine → fermer toutes les autres ;
+   - `lastTrigger` : plus aucune instance `User` d'un élément du groupe → fermer ;
+   - `never` : rien.
+
+### 4.3 Fermeture
+- Périmètre : `closeScope` ; une App requise par un autre dossier **actif et activé** n'est jamais fermée.
+- Procédé : `WM_CLOSE` aux fenêtres principales → attente → `TerminateProcess` seulement si `forceKill` **et** origine `AppLinker`.
+- Pendant la fermeture, le dossier est en état `Closing` : les terminaisons qui en résultent ne redéclenchent rien.
+
+### 4.4 Machine à états d'un dossier
+
+```
+Idle ──déclencheur──▶ Active ──condition de fermeture──▶ PendingClose ──délai écoulé──▶ Closing ──toutes fermées──▶ Idle
+                        ▲                                   │
+                        └──────── réouverture ──────────────┘
+Disabled ◀── enabled=false (depuis tout état, sans rien fermer)
+Suspended (global) : les événements sont ignorés ; à la reprise, réconciliation sans lancement.
+```
+
+## 5. Invariants
+
+Les 13 invariants du skill `domain-model` s'appliquent. Rappel des plus critiques :
+1. Seules les instances `User` déclenchent → pas de cascade, pas de cycle.
+2. Jamais de doublon de lancement.
+3. On ne ferme que ce que `closeScope` autorise, après vérification d'identité.
+4. Une app ouverte par App Linker puis fermée par l'utilisateur n'est jamais relancée pendant l'activation.
+5. Plafond de relances (3 tentatives) puis notification.
+
+## 6. Réconciliation
+
+Au démarrage, à la reprise de veille, au déverrouillage et à la reprise après suspension :
+- snapshot des processus ; les instances déjà présentes sont marquées `User` (on ne les a pas lancées) ;
+- un dossier dont un déclencheur tourne déjà passe `Active` **sans lancer** ce qui manque au démarrage d'App Linker (option `launchOnStartupReconcile`, défaut `false`) ;
+- aucune fermeture déclenchée par la réconciliation elle-même.
+
+## 7. Scénarios de référence
+
+| # | Contexte | Action | Résultat attendu |
+|---|---|---|---|
+| S1 | Principal Dofus → {Map Traveller} | ouvrir Dofus | Map Traveller lancé une fois |
+| S2 | S1 + 2 clients Dofus | fermer le 1er client | rien |
+| S3 | S2 | fermer le 2e client | après 5 s, Map Traveller fermé |
+| S4 | S3 | rouvrir Dofus pendant le délai | rien n'est fermé |
+| S5 | Principal, Map Traveller déjà ouverte par l'utilisateur | ouvrir puis fermer Dofus | Map Traveller non fermée (`openedByAppLinker`) |
+| S6 | Groupe {A,B,C} `anyApp` | ouvrir B | A et C lancés |
+| S7 | S6 | fermer A (ouverte par App Linker) | B et C fermés, une seule fois, sans boucle |
+| S8 | Groupe {A,B,C} `lastTrigger` | ouvrir B puis fermer A | rien |
+| S9 | S8 | fermer B | A et C fermés |
+| S10 | X dans Groupe F1 {X,Y} et Principal F2 (X → Z) | ouvrir X | Y et Z lancés |
+| S11 | S10 + Y requise par F3 actif | fermer X | Z fermé, Y conservé |
+| S12 | Principal, app liée introuvable | ouvrir la principale | notification, 3 tentatives max, les autres éléments lancés |
+| S13 | Principal, launcher qui quitte vite | ouvrir | pas d'échec si la signature apparaît pendant la fenêtre de grâce |
+| S14 | Dossier désactivé pendant l'activation | — | rien n'est fermé |
+| S15 | App Linker démarre alors que Dofus tourne | — | dossier `Active`, rien lancé, rien fermé |
+
+## 8. Configuration v1
+
+Fichier `%LOCALAPPDATA%\AppLinker\config.json` :
+
+```json
+{
+  "schemaVersion": 1,
+  "settings": { "startWithWindows": true, "closeDelayMs": 5000, "language": "system" },
+  "apps": [
+    { "id": "dofus", "name": "Dofus", "launch": { "exe": "C:\\Users\\me\\AppData\\Local\\Ankama\\Dofus\\Dofus.exe" } },
+    { "id": "maptraveller", "name": "Map Traveller", "launch": { "exe": "C:\\Tools\\MapTraveller\\MapTraveller.exe" },
+      "detect": ["MapTraveller.exe"], "startMinimized": false },
+    { "id": "discord", "name": "Discord",
+      "launch": { "exe": "C:\\Users\\me\\AppData\\Local\\Discord\\Update.exe", "args": ["--processStart", "Discord.exe"] },
+      "detect": ["Discord.exe"], "startMinimized": true, "launchDelayMs": 3000 }
+  ],
+  "folders": [
+    { "id": "f-dofus", "name": "Dofus", "mode": "main", "mainApp": "dofus",
+      "items": ["dofus", "maptraveller", "discord"], "closePolicy": "withMain" }
+  ]
+}
+```
+
+Champs inconnus conservés à la réécriture (compatibilité ascendante) ; `schemaVersion` gouverne les migrations.
+
+## 9. Hors périmètre v1 (Future)
+Liens web (#46, #47), import/export (#65), déclenchement avancé et cascade (#66), placement des fenêtres (#69).
