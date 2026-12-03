@@ -9,12 +9,15 @@ use applinker_core::engine::{ProcessInfo, ProcessKey};
 use applinker_core::{App, AppId, Config, Folder, FolderId, LaunchTarget, Mode};
 use applinker_platform::shell::{Flow, ShellEvent, ShellHandler, System, TrayView};
 
-use crate::resident::{Opener, Resident};
+use crate::resident::{Host, Resident};
 use crate::strings::FR;
 
 struct NoUi;
-impl Opener for NoUi {
+impl Host for NoUi {
     fn open(&mut self) {}
+    fn set_folder_enabled(&mut self, _: &FolderId, _: bool) -> Result<Config, String> {
+        Err("sans objet".into())
+    }
 }
 
 fn system32(exe: &str) -> String {

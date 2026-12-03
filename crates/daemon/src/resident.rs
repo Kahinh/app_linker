@@ -3,9 +3,9 @@
 use std::collections::{HashSet, VecDeque};
 
 use applinker_core::engine::{Command, Engine, Event, Millis, Notice, signature};
-use applinker_core::{AppId, Config, LaunchTarget};
+use applinker_core::{AppId, Config, FolderId, LaunchTarget};
 use applinker_platform::shell::{
-    CloseOutcome, Flow, ShellEvent, ShellHandler, System, TrayState, TrayView,
+    CloseOutcome, Flow, FolderEntry, ShellEvent, ShellHandler, System, TrayState, TrayView,
 };
 
 use crate::strings::Strings;
@@ -20,15 +20,22 @@ pub const SAFETY_NET_MS: Millis = 60_000;
 /// (origine App Linker), même si sa fenêtre appartient à un autre processus (`ApplicationFrameHost`).
 pub const SHELL_CHECK_BEFORE_GRACE_END_MS: Millis = 2_000;
 
-/// Ouvre l'interface (ou ce qui en tient lieu).
-pub trait Opener {
+/// Services du poste utilisés par le résident.
+pub trait Host {
+    /// Ouvre l'interface (ou ce qui en tient lieu).
     fn open(&mut self);
+    /// Enregistre l'activation d'un dossier et renvoie la configuration à appliquer
+    /// (relue sur disque, variables développées).
+    ///
+    /// # Errors
+    /// Message pour le journal ; rien n'a changé.
+    fn set_folder_enabled(&mut self, folder: &FolderId, enabled: bool) -> Result<Config, String>;
 }
 
-pub struct Resident<O> {
+pub struct Resident<H> {
     strings: &'static Strings,
     config_unreadable: bool,
-    opener: O,
+    host: H,
     engine: Engine,
     /// Prochain instantané de sécurité, si une app surveillée peut démarrer sans fenêtre.
     safety_net: Option<Millis>,
@@ -37,22 +44,19 @@ pub struct Resident<O> {
     shell_checks: Vec<Millis>,
 }
 
-impl<O: Opener> Resident<O> {
+impl<H: Host> Resident<H> {
     /// `config` doit avoir ses variables d'environnement développées.
     pub fn new(
         strings: &'static Strings,
         config: Config,
         config_unreadable: bool,
-        opener: O,
+        host: H,
     ) -> Self {
-        let needs_safety_net = enabled_apps(&config).any(|a| {
-            // Une app Store ouverte par l'utilisateur n'a pas de fenêtre à elle (cadre partagé).
-            a.starts_without_window || matches!(a.launch, LaunchTarget::Aumid { .. })
-        });
+        let needs_safety_net = needs_safety_net(&config);
         Self {
             strings,
             config_unreadable,
-            opener,
+            host,
             engine: Engine::new(config),
             safety_net: None,
             needs_safety_net,
@@ -150,6 +154,32 @@ impl<O: Opener> Resident<O> {
         }
     }
 
+    /// Coche / décoche un dossier dans le menu : enregistré, puis appliqué sans rien lancer.
+    fn toggle_folder(&mut self, rank: usize, system: &mut dyn System) {
+        let Some(folder) = self.engine.config().folders.get(rank) else {
+            return;
+        };
+        let (id, enabled) = (folder.id.clone(), !folder.enabled);
+        match self.host.set_folder_enabled(&id, enabled) {
+            Ok(config) => {
+                log::info!("dossier « {} » : activé = {enabled}", id.0);
+                self.apply_config(config, system);
+            }
+            Err(e) => log::error!("dossier « {} » non modifié : {e}", id.0),
+        }
+    }
+
+    /// Nouvelle configuration : surveillance ajustée, puis réconciliation (aucun lancement).
+    fn apply_config(&mut self, config: Config, system: &mut dyn System) {
+        self.needs_safety_net = needs_safety_net(&config);
+        if !self.needs_safety_net {
+            self.safety_net = None;
+        }
+        system.set_watched_names(watched_names(&config));
+        self.run(Event::ConfigChanged(config), system);
+        self.reconcile(false, system);
+    }
+
     fn on_deadline(&mut self, system: &mut dyn System) {
         let now = system.now();
         let pending = self.shell_checks.len();
@@ -172,7 +202,7 @@ impl<O: Opener> Resident<O> {
     }
 }
 
-impl<O: Opener> ShellHandler for Resident<O> {
+impl<H: Host> ShellHandler for Resident<H> {
     fn view(&self) -> TrayView {
         let s = self.strings;
         let state = self.state();
@@ -192,12 +222,24 @@ impl<O: Opener> ShellHandler for Resident<O> {
             }
             .to_owned(),
             quit_label: s.quit.to_owned(),
+            folders_label: s.folders.to_owned(),
+            folders: self
+                .engine
+                .config()
+                .folders
+                .iter()
+                .map(|f| FolderEntry {
+                    label: f.name.clone(),
+                    enabled: f.enabled,
+                })
+                .collect(),
         }
     }
 
     fn on_event(&mut self, event: ShellEvent, system: &mut dyn System) -> Flow {
         match event {
-            ShellEvent::Open => self.opener.open(),
+            ShellEvent::Open => self.host.open(),
+            ShellEvent::ToggleFolder(rank) => self.toggle_folder(rank, system),
             ShellEvent::TogglePause => {
                 let toggle = if self.engine.is_paused() {
                     Event::Resume
@@ -226,6 +268,13 @@ fn enabled_apps(config: &Config) -> impl Iterator<Item = &applinker_core::App> {
             .iter()
             .any(|f| f.enabled && f.items.contains(&a.id))
     })
+}
+
+/// Filet de sécurité utile si une app peut démarrer sans fenêtre à elle : app sans fenêtre,
+/// ou app Store (sa fenêtre appartient au cadre partagé `ApplicationFrameHost`).
+fn needs_safety_net(config: &Config) -> bool {
+    enabled_apps(config)
+        .any(|a| a.starts_without_window || matches!(a.launch, LaunchTarget::Aumid { .. }))
 }
 
 /// Filtre au plus tôt : seuls ces noms d'image sont examinés par la surveillance.

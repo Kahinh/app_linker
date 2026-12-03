@@ -1,0 +1,57 @@
+//! Services du poste pour le résident : ouvrir l'interface, enregistrer la configuration.
+//!
+//! Tant que l'interface n'existe pas (V0.4), « Ouvrir » montre le dossier de configuration
+//! dans l'Explorateur.
+
+use std::path::PathBuf;
+use std::process::Command;
+
+use applinker_config::ConfigStore;
+use applinker_core::{Config, FolderId};
+
+use crate::resident::Host;
+
+pub struct DesktopHost {
+    pub config_dir: Option<PathBuf>,
+}
+
+impl Host for DesktopHost {
+    fn open(&mut self) {
+        if let Err(e) = self.spawn() {
+            log::error!("ouverture de l'interface : {e}");
+        }
+    }
+
+    fn set_folder_enabled(&mut self, folder: &FolderId, enabled: bool) -> Result<Config, String> {
+        let dir = self
+            .config_dir
+            .as_ref()
+            .ok_or("dossier de configuration inconnu")?;
+        // Relire le fichier : une modification faite à la main depuis le démarrage est conservée.
+        let mut store = ConfigStore::new(dir);
+        let mut config = store.load().map_err(|e| e.to_string())?.config;
+        let target = config
+            .folders
+            .iter_mut()
+            .find(|f| &f.id == folder)
+            .ok_or("dossier introuvable dans la configuration")?;
+        target.enabled = enabled;
+        store.save(&config).map_err(|e| e.to_string())?;
+        Ok(crate::expand(config))
+    }
+}
+
+impl DesktopHost {
+    fn spawn(&self) -> std::io::Result<()> {
+        let ui = std::env::current_exe()?.with_file_name("applinker-ui.exe");
+        if ui.is_file() {
+            // L'interface se signale elle-même si elle est déjà ouverte (instance unique côté UI).
+            return Command::new(ui).spawn().map(drop);
+        }
+        let Some(dir) = &self.config_dir else {
+            return Ok(());
+        };
+        std::fs::create_dir_all(dir)?;
+        Command::new("explorer.exe").arg(dir).spawn().map(drop)
+    }
+}

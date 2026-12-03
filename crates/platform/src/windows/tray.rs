@@ -9,9 +9,9 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconFromResourceEx, CreatePopupMenu, DestroyIcon, DestroyMenu, GetCursorPos,
-    HICON, HMENU, LR_DEFAULTCOLOR, MF_DEFAULT, MF_SEPARATOR, MF_STRING, PostMessageW,
-    SetForegroundWindow, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, WM_APP, WM_CONTEXTMENU,
-    WM_LBUTTONDBLCLK, WM_NULL,
+    HICON, HMENU, LR_DEFAULTCOLOR, MF_CHECKED, MF_DEFAULT, MF_POPUP, MF_SEPARATOR, MF_STRING,
+    MF_UNCHECKED, PostMessageW, SetForegroundWindow, TPM_RETURNCMD, TPM_RIGHTBUTTON,
+    TrackPopupMenu, WM_APP, WM_CONTEXTMENU, WM_LBUTTONDBLCLK, WM_NULL,
 };
 use windows::core::PCWSTR;
 
@@ -28,6 +28,8 @@ const ICON_FORMAT: u32 = 0x0003_0000;
 const CMD_OPEN: usize = 1;
 const CMD_TOGGLE: usize = 2;
 const CMD_QUIT: usize = 3;
+/// Identifiants des dossiers : `CMD_FOLDER + rang`.
+const CMD_FOLDER: usize = 0x100;
 
 /// Ce que demande un clic sur l'icône (NOTIFYICON_VERSION_4 : événement dans le mot bas de `lparam`).
 pub(super) enum Click {
@@ -147,6 +149,9 @@ pub(super) fn show_menu(hwnd: HWND, view: &TrayView) -> Option<ShellEvent> {
         CMD_OPEN => Some(ShellEvent::Open),
         CMD_TOGGLE => Some(ShellEvent::TogglePause),
         CMD_QUIT => Some(ShellEvent::Quit),
+        id if (CMD_FOLDER..CMD_FOLDER + view.folders.len()).contains(&id) => {
+            Some(ShellEvent::ToggleFolder(id - CMD_FOLDER))
+        }
         _ => None,
     }
 }
@@ -176,6 +181,7 @@ unsafe fn fill_and_track(hwnd: HWND, menu: HMENU, view: &TrayView) -> Result<usi
             CMD_OPEN,
             PCWSTR(open.as_ptr()),
         )?;
+        append_folders(menu, view)?;
         AppendMenuW(menu, MF_STRING, CMD_TOGGLE, PCWSTR(toggle.as_ptr()))?;
         AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null())?;
         AppendMenuW(menu, MF_STRING, CMD_QUIT, PCWSTR(quit.as_ptr()))?;
@@ -195,6 +201,41 @@ unsafe fn fill_and_track(hwnd: HWND, menu: HMENU, view: &TrayView) -> Result<usi
         PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0))?;
         Ok(usize::try_from(chosen.0).unwrap_or(0))
     }
+}
+
+/// Sous-menu « Dossiers » à cases cochées, détruit avec `menu` qui le possède.
+///
+/// # Safety
+/// `menu` est un menu valide.
+unsafe fn append_folders(menu: HMENU, view: &TrayView) -> Result<(), Error> {
+    if view.folders.is_empty() {
+        return Ok(());
+    }
+    let title = wide(&view.folders_label);
+    // SAFETY: le sous-menu est rattaché à `menu` dès sa création, qui le détruira même en
+    // cas d'erreur ; les tampons UTF-16 sont copiés par AppendMenuW.
+    unsafe {
+        let sub = CreatePopupMenu()?;
+        if let Err(e) = AppendMenuW(menu, MF_POPUP, sub.0 as usize, PCWSTR(title.as_ptr())) {
+            DestroyMenu(sub)?;
+            return Err(e);
+        }
+        for (rank, folder) in view.folders.iter().enumerate() {
+            let label = wide(&folder.label);
+            let check = if folder.enabled {
+                MF_CHECKED
+            } else {
+                MF_UNCHECKED
+            };
+            AppendMenuW(
+                sub,
+                MF_STRING | check,
+                CMD_FOLDER + rank,
+                PCWSTR(label.as_ptr()),
+            )?;
+        }
+    }
+    Ok(())
 }
 
 fn load_icon(view: &TrayView) -> Result<HICON, Error> {
