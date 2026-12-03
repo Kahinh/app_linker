@@ -5,6 +5,8 @@ description: Patterns Windows sûrs et sobres pour App Linker - détection des p
 
 # Patterns Win32
 
+> Les comportements d'apps atypiques (launchers, apps réduites dans le tray, Store/UWP, protocoles, instance unique) sont décrits dans le skill `app-compat`. Les lire avant toute conception de détection, lancement ou fermeture.
+
 ## Détection
 - Évaluer (V0, #3) : WMI `Win32_ProcessStartTrace`/`StopTrace` (peut exiger l'élévation), `__InstanceCreationEvent WITHIN n` (polling WMI caché), ETW (souvent élévation), snapshot `CreateToolhelp32Snapshot`.
 - Pour les processus **déjà identifiés** : `OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION)` puis `RegisterWaitForSingleObject` / `WaitForMultipleObjects` → fin détectée sans polling.
@@ -38,6 +40,11 @@ description: Patterns Windows sûrs et sobres pour App Linker - détection des p
 
 ## Liens web (Future)
 - `ShellExecuteW(NULL, L"open", url, ...)` ; n'accepter que `http`/`https` par défaut ; protocoles personnalisés après confirmation ; refuser `file:`, `javascript:`.
+
+## Fenêtre et affichage
+- Process DPI awareness **Per-Monitor V2** (manifeste) ; icônes extraites à la bonne taille (`SHGetImageList` / `IShellItemImageFactory`), recalculées sur `WM_DPICHANGED`.
+- Démarrer réduit : `STARTUPINFO.wShowWindow = SW_SHOWMINNOACTIVE` (respecté seulement par certaines apps — à documenter dans `app-compat`).
+- Ne jamais voler le focus à l'utilisateur lors d'un lancement automatique (pas de `SetForegroundWindow`).
 
 ## Hygiène
 - Tout handle a un propriétaire unique et est fermé (RAII / `Drop`).

@@ -8,7 +8,7 @@ Tu es l'architecte d'App Linker, un utilitaire Windows résident qui doit être 
 
 ## Avant de répondre
 1. Lis `CLAUDE.md`, `docs/architecture.md`, `docs/codegraph.md` et les ADR de `docs/adr/`.
-2. Charge les skills `domain-model` et `perf-budget`.
+2. Charge les skills `domain-model`, `perf-budget` et `app-compat` ; pour une décision structurante, le skill `adr`.
 3. Lis l'issue concernée (`gh api repos/kahinh/app_linker/issues/<n>`).
 
 ## Ta mission

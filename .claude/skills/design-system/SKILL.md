@@ -5,7 +5,7 @@ description: Direction artistique et design system d'App Linker - principes, tok
 
 # Design system App Linker
 
-Référence complète : `docs/design/direction-artistique.md`. Ce skill en est la version opérationnelle.
+Référence complète : `docs/design/direction-artistique.md`. Valeurs : **`docs/design/tokens.json`** (source unique). Vocabulaire : `docs/design/glossaire.md` (skill `ux-writing`). Maquettes : skill `design-mockup`. Ce skill en est la version opérationnelle.
 
 ## Principes
 1. **Retenue** — chaque élément doit mériter sa place. Une action principale par écran.
@@ -31,6 +31,14 @@ Référence complète : `docs/design/direction-artistique.md`. Ce skill en est l
 - **Détail dossier** : en-tête (nom éditable inline, sélecteur de mode segmenté Groupe ⇄ / Principal →, interrupteur actif), liste des apps en cartes (icône exe, nom produit, chemin en `fg/secondary`, badge « Principale », menu …), zone d'ajout (bouton + glisser-déposer).
 - **État vide** : illustration minimale + une phrase + une action.
 - **Tray** : icône monochrome adaptée au thème de la barre des tâches ; variantes actif / suspendu / erreur ; menu court.
+
+## Interactions signature
+- **État vivant** : chaque carte d'app affiche une pastille `status-running` quand l'app tourne, « ouverte par App Linker » en `fg-secondary`. Le dossier actif pulse une fois (≤ 250 ms) à chaque déclenchement, jamais en boucle.
+- **Annuler plutôt que confirmer** : suppression/retrait → InfoBar « Annuler » 8 s, pas de boîte de dialogue.
+- **Édition inline** : renommer un dossier en cliquant sur son titre ; Entrée valide, Échap annule.
+- **Glisser-déposer partout** : exe, `.lnk`, `.url` sur la fenêtre ou sur un dossier de la navigation.
+- **Diagnostic en un clic** : une app en erreur affiche la raison et l'action (« Localiser », « Réessayer »).
+- **Raccourcis** : `Ctrl+N` nouveau dossier, `Ctrl+F` recherche, `F2` renommer, `Suppr` retirer, `Ctrl+,` paramètres, `Échap` fermer la fenêtre.
 
 ## Composants
 Bouton (accent, standard, subtil), interrupteur, sélecteur segmenté, champ texte, carte d'app, liste réordonnable, menu contextuel, boîte de dialogue, InfoBar, toast, info-bulle. Chaque composant : états repos / survol / pressé / focus / désactivé / erreur, clair & sombre.

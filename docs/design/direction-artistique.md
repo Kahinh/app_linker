@@ -15,18 +15,21 @@ Mots-clés : *calme · précis · aéré · natif · tactile*.
 - **Formes** : rayons 4 (contrôles) / 8 (cartes, fenêtre).
 - **Mouvement** : transitions de 100 à 250 ms, entrée décélérée ; réorganisation fluide des cartes ; aucune animation décorative en boucle.
 
+## Principes UX
+1. **Zéro configuration pour démarrer** : premier lancement → proposer de créer un dossier à partir des apps ouvertes en ce moment (deux clics).
+2. **Le tray suffit au quotidien** : ouvrir/fermer un dossier, suspendre, voir ce qui tourne — sans ouvrir la fenêtre.
+3. **Toujours expliquer** : chaque action automatique est traçable dans « Activité » (« 14:02 — Dofus ouvert → Map Traveller lancé »). Une app qui n'a pas démarré dit pourquoi.
+4. **Réversible** : annuler plutôt que confirmer.
+5. **Silencieux** : aucune notification si tout va bien ; jamais de vol de focus lors d'un lancement automatique.
+6. **Rapide** : fenêtre affichée en < 500 ms, toute action en un clic ou un raccourci.
+
 ## Signature d'App Linker
 - **Le lien** comme motif : deux formes reliées. Logo et icône tray dérivés de ce motif, monochromes.
 - **Les modes rendus visibles** : Groupe = apps reliées en anneau (⇄) ; Principal = une app en tête, les autres en éventail (→). Ce visuel apparaît dans le sélecteur de mode et en filigrane de l'en-tête du dossier.
 - **Pile d'icônes** : chaque dossier est représenté dans la navigation par les icônes empilées de ses apps.
 
 ## Écrans à maquetter (#6)
-1. Premier lancement / état vide.
-2. Navigation + détail d'un dossier (mode Groupe, mode Principal).
-3. Ajout d'app (sélecteur, glisser-déposer, processus en cours).
-4. Paramètres.
-5. Menu du tray et ses états.
-6. *(Future)* Lien web dans un dossier.
+Liste et statut : [`mockups/README.md`](mockups/README.md). Tokens : [`tokens.json`](tokens.json). Vocabulaire : [`glossaire.md`](glossaire.md).
 
 ## Références
 - Fluent 2 Design System — https://fluent2.microsoft.design/

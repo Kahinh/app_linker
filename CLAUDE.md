@@ -7,14 +7,14 @@ Utilitaire Windows 10/11 qui synchronise le cycle de vie d'applications : quand 
 ## Les trois piliers (non négociables)
 
 1. **Sobriété extrême** — CPU ≈ 0 % au repos (< 0,1 % moyen sur 10 min), RAM privée cumulée < 20 Mo (idéal < 10 Mo), zéro activité disque/réseau périodique, zéro boucle active, UI détruite (pas masquée) à la fermeture. Voir skill `perf-budget`.
-2. **UI/UX irréprochable** — sobre, élégante, moderne, Fluent 2 / Windows 11, clair & sombre, accessible. Voir skill `design-system` et `docs/design/direction-artistique.md`.
+2. **UI/UX irréprochable** — sobre, élégante, moderne, Fluent 2 / Windows 11, clair & sombre, accessible. Voir skills `design-system`, `ux-writing`, `design-mockup` ; valeurs dans `docs/design/tokens.json`.
 3. **Code bien factorisé** — modules à responsabilité unique, frontières nettes (`docs/codegraph.md`), logique métier pure et testable, aucune duplication, aucune abstraction spéculative.
 
 En cas de conflit : sécurité des processus de l'utilisateur > sobriété > UX > vitesse de livraison.
 
 ## Modèle métier (résumé — source de vérité : skill `domain-model`)
 
-- **App** : exécutable (chemin complet, args, répertoire de travail). Définie une fois, référencée par N dossiers.
+- **App** : *cible de lancement* (exe/args/répertoire, URI ou app Store) + *signature de détection* (processus à surveiller — souvent différent pour les launchers). Définie une fois, référencée par N dossiers.
 - **Dossier** : ensemble d'apps + un mode + options (actif, lancement auto, fermeture auto, délai).
 - **Mode 1 — Groupe** : l'ouverture par l'utilisateur de n'importe quelle app du dossier lance les autres.
 - **Mode 2 — Principal** : l'app principale lance les autres ; l'inverse jamais.
@@ -30,6 +30,8 @@ Modules : `ProcessMonitor` → `RuleEngine` → `ProcessController`, avec `Confi
 Milestones `V0` → `V0.6` → `V1.0` → `Future`. Epic : #1. Détail : `docs/roadmap.md`. Chaque version a une issue de suivi ; chaque tâche est une sous-issue.
 
 ## Workflow
+
+- Démarrer / clôturer une version → skill `version-kickoff`.
 
 - Toujours partir d'une issue. Branche `feat/<n°>-<slug>` ou `fix/<n°>-<slug>`. PR qui référence l'issue (`Closes #n`) et remplit le template.
 - Feature non triviale → skill `feature-workflow` (architect → implémentation → code-reviewer + perf-auditor + ux-designer si UI).
@@ -61,6 +63,7 @@ Milestones `V0` → `V0.6` → `V1.0` → `Future`. Epic : #1. Détail : `docs/r
 | `code-reviewer` | Factorisation, lisibilité, correction, sécurité processus |
 | `test-engineer` | Scénarios RuleEngine, tests d'intégration, E2E |
 | `issue-planner` | Découpage en issues/sous-issues/milestones |
+| `security-auditor` | Sûreté des processus, config, URLs, mise à jour signée, CI |
 
 | Skill (`.claude/skills/`) | Usage |
 |---|---|
@@ -72,3 +75,8 @@ Milestones `V0` → `V0.6` → `V1.0` → `Future`. Epic : #1. Détail : `docs/r
 | `feature-workflow` | Orchestration des subagents pour une feature |
 | `github-issues` | Créer issues, milestones, sous-issues |
 | `release-update` | Versionnage, release, mise à jour auto |
+| `app-compat` | Launchers, apps tray, Store/UWP, protocoles : cas réels |
+| `design-mockup` | Maquettes HTML haute fidélité rendues clair/sombre |
+| `ux-writing` | Textes d'interface FR/EN, glossaire, ton |
+| `adr` | Rédiger une décision d'architecture |
+| `version-kickoff` | Démarrer / clôturer une version |

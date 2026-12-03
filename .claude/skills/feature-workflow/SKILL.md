@@ -15,7 +15,9 @@ Entrée : un numéro d'issue. Si absent, demander ou utiliser l'agent `issue-pla
 ## 2. Plan
 - Agent **`architect`** → plan (modules, interfaces, impact codegraph, coût ressources, tests).
 - Si la feature touche l'API Windows : agent **`win32-specialist`** en parallèle.
-- Si elle touche l'UI : agent **`ux-designer`** en parallèle (écrans, états, textes).
+- Si elle touche l'UI : agent **`ux-designer`** en parallèle (écrans, états, textes) ; maquette d'abord avec `design-mockup` si l'écran n'existe pas encore, textes avec `ux-writing`.
+- Si elle touche détection/lancement/fermeture : charger `app-compat`.
+- Si elle impose une décision structurante : ADR via le skill `adr`.
 - Synthétiser, trancher les divergences, présenter le plan à l'utilisateur si le choix est structurant.
 
 ## 3. Implémentation
@@ -24,7 +26,7 @@ Entrée : un numéro d'issue. Si absent, demander ou utiliser l'agent `issue-pla
 - Mettre à jour `docs/codegraph.md` (skill `codegraph`) et les docs touchées.
 
 ## 4. Revue (en parallèle)
-- **`code-reviewer`** (toujours), **`perf-auditor`** (toujours pour le code résident), **`ux-designer`** (si UI), **`win32-specialist`** (si Win32).
+- **`code-reviewer`** (toujours), **`perf-auditor`** (toujours pour le code résident), **`ux-designer`** (si UI), **`win32-specialist`** (si Win32), **`security-auditor`** (si ProcessController, ConfigStore, Updater, liens web ou CI de release).
 - Corriger les 🔴 et 🟠 ; justifier les suggestions écartées.
 - Lint, format, tests verts.
 

@@ -11,7 +11,7 @@ description: Source de vérité de la sémantique métier d'App Linker - apps, d
 
 | Entité | Définition |
 |---|---|
-| **App** | Exécutable identifié par son chemin complet normalisé (casse ignorée), + args et répertoire de travail optionnels. Définie une fois, référencée par N dossiers. |
+| **App** | Deux facettes : **cible de lancement** (exe + args + répertoire, URI/protocole, ou AUMID Store) et **signature de détection** (un ou plusieurs noms/chemins d'image, par défaut l'exe lancé). Options : démarrer réduit, délai, fermeture propre possible ou non. Définie une fois, référencée par N dossiers. Voir skill `app-compat`. |
 | **Lien** *(Future)* | URL ouverte via le navigateur par défaut. Cible uniquement. |
 | **Dossier** | Nom, mode, liste ordonnée d'éléments (apps, liens), options : `enabled`, `autoLaunch`, `autoClose`, `closeDelay`, `forceKill`. |
 | **Instance** | Processus en cours correspondant à une App : PID + date de création + origine (`User` ou `AppLinker`). |
@@ -39,6 +39,9 @@ description: Source de vérité de la sémantique métier d'App Linker - apps, d
 8. **Réconciliation** : au démarrage, à la reprise de veille et à la reprise après suspension, reconstruire l'état depuis un snapshot sans lancements en rafale.
 9. **Liens** : ouverts une seule fois par activation du dossier ; jamais déclencheurs ; jamais fermés.
 10. Quitter App Linker ne ferme pas les apps gérées (par défaut).
+11. **Fenêtre de grâce au lancement** : une sortie rapide de l'exe lancé (launcher, hand-off d'instance unique) n'est pas un crash tant que la signature de détection apparaît dans le délai.
+12. **Ordre et délai** : les éléments d'un dossier sont lancés dans l'ordre de la liste, avec un délai optionnel par élément.
+13. **Action manuelle** : « Ouvrir le dossier » depuis l'UI/le tray se comporte comme un déclenchement utilisateur ; « Fermer le dossier » ne ferme que ce qu'App Linker a ouvert.
 
 ## Forme du RuleEngine
 
