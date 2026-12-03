@@ -1,0 +1,238 @@
+//! Modèle de configuration : apps, dossiers, modes et options de fermeture.
+//!
+//! Sémantique : `docs/spec.md` §2–3. Les noms JSON sont en `camelCase`.
+
+use serde::{Deserialize, Serialize};
+
+/// Version du schéma de configuration produite par ce code.
+pub const SCHEMA_VERSION: u32 = 1;
+
+/// Identifiant d'une app, unique dans la configuration.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct AppId(pub String);
+
+/// Identifiant d'un dossier, unique dans la configuration.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct FolderId(pub String);
+
+/// Comment lancer une app.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged, rename_all = "camelCase")]
+pub enum LaunchTarget {
+    /// Exécutable de bureau.
+    Exe {
+        exe: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        args: Vec<String>,
+        #[serde(
+            default,
+            rename = "workingDir",
+            skip_serializing_if = "Option::is_none"
+        )]
+        working_dir: Option<String>,
+    },
+    /// URI ou protocole (`steam://rungameid/…`).
+    Uri { uri: String },
+    /// App du Microsoft Store, par son AppUserModelID.
+    Aumid { aumid: String },
+}
+
+/// Une app gérée : ce qu'on lance et ce qu'on surveille.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct App {
+    pub id: AppId,
+    pub name: String,
+    pub launch: LaunchTarget,
+    /// Noms ou chemins d'image à surveiller. Vide : l'exécutable de lancement.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub detect: Vec<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub start_minimized: bool,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub launch_delay_ms: u32,
+    #[serde(default = "default_grace_ms")]
+    pub grace_ms: u32,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub force_kill: bool,
+    /// Correspondance sur le seul nom d'image (apps à dossier versionné).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub match_by_name: bool,
+    /// L'app peut démarrer sans fenêtre (directement dans la zone de notification).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub starts_without_window: bool,
+}
+
+/// Mode d'un dossier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Mode {
+    /// Ouvrir l'une des apps ouvre les autres.
+    Group,
+    /// L'app principale ouvre les autres, pas l'inverse.
+    Main,
+}
+
+/// Quand fermer les apps d'un dossier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ClosePolicy {
+    /// Mode App principale : fermer la principale ferme les apps liées.
+    WithMain,
+    /// Mode Groupe : fermer n'importe quelle app ferme tout le groupe.
+    AnyApp,
+    /// Mode Groupe : fermer quand plus aucune app ouverte par l'utilisateur ne tourne.
+    LastTrigger,
+    /// Ne jamais fermer automatiquement.
+    Never,
+}
+
+impl ClosePolicy {
+    /// Indique si la politique a un sens pour ce mode.
+    #[must_use]
+    pub fn fits(self, mode: Mode) -> bool {
+        match self {
+            Self::WithMain => mode == Mode::Main,
+            Self::AnyApp | Self::LastTrigger => mode == Mode::Group,
+            Self::Never => true,
+        }
+    }
+}
+
+/// Quelles apps fermer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CloseScope {
+    /// Seulement ce qu'App Linker a ouvert.
+    OpenedByAppLinker,
+    /// Aussi les apps ouvertes par l'utilisateur (fermeture propre, jamais forcée).
+    All,
+}
+
+/// Un dossier d'apps.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Folder {
+    pub id: FolderId,
+    pub name: String,
+    pub mode: Mode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub main_app: Option<AppId>,
+    pub items: Vec<AppId>,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub close_policy: Option<ClosePolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub close_scope: Option<CloseScope>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub close_delay_ms: Option<u32>,
+}
+
+impl Folder {
+    /// Politique de fermeture effective (défaut selon le mode).
+    #[must_use]
+    pub fn effective_close_policy(&self) -> ClosePolicy {
+        self.close_policy.unwrap_or(match self.mode {
+            Mode::Main => ClosePolicy::WithMain,
+            Mode::Group => ClosePolicy::AnyApp,
+        })
+    }
+
+    /// Périmètre de fermeture effectif (`All` par défaut pour `AnyApp`).
+    #[must_use]
+    pub fn effective_close_scope(&self) -> CloseScope {
+        self.close_scope
+            .unwrap_or(match self.effective_close_policy() {
+                ClosePolicy::AnyApp => CloseScope::All,
+                _ => CloseScope::OpenedByAppLinker,
+            })
+    }
+
+    /// Délai avant fermeture effectif.
+    #[must_use]
+    pub fn effective_close_delay_ms(&self, settings: &Settings) -> u32 {
+        self.close_delay_ms.unwrap_or(settings.close_delay_ms)
+    }
+}
+
+/// Réglages généraux.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    #[serde(default = "default_true")]
+    pub start_with_windows: bool,
+    #[serde(default = "default_close_delay_ms")]
+    pub close_delay_ms: u32,
+    #[serde(default = "default_language")]
+    pub language: String,
+    /// Lancer les éléments manquants d'un dossier déjà actif au démarrage d'App Linker.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub launch_on_startup_reconcile: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            start_with_windows: true,
+            close_delay_ms: default_close_delay_ms(),
+            language: default_language(),
+            launch_on_startup_reconcile: false,
+        }
+    }
+}
+
+/// Configuration complète.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Config {
+    pub schema_version: u32,
+    #[serde(default)]
+    pub settings: Settings,
+    #[serde(default)]
+    pub apps: Vec<App>,
+    #[serde(default)]
+    pub folders: Vec<Folder>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            schema_version: SCHEMA_VERSION,
+            settings: Settings::default(),
+            apps: Vec::new(),
+            folders: Vec::new(),
+        }
+    }
+}
+
+impl Config {
+    /// Recherche une app par identifiant.
+    #[must_use]
+    pub fn app(&self, id: &AppId) -> Option<&App> {
+        self.apps.iter().find(|a| &a.id == id)
+    }
+}
+
+fn default_true() -> bool {
+    true
+}
+fn default_grace_ms() -> u32 {
+    30_000
+}
+fn default_close_delay_ms() -> u32 {
+    5_000
+}
+fn default_language() -> String {
+    "system".to_owned()
+}
+#[allow(clippy::trivially_copy_pass_by_ref)] // signature imposée par serde
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+#[allow(clippy::trivially_copy_pass_by_ref)] // signature imposée par serde
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}

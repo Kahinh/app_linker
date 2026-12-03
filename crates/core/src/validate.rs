@@ -1,0 +1,164 @@
+//! Validation d'une configuration (`docs/spec.md` §3).
+
+use std::collections::HashSet;
+use std::fmt;
+
+use crate::model::{AppId, Config, FolderId, LaunchTarget, Mode};
+
+/// Une incohérence de configuration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ValidationError {
+    DuplicateApp(AppId),
+    DuplicateFolder(FolderId),
+    EmptyName,
+    RelativeExePath(AppId),
+    EmptyLaunchTarget(AppId),
+    UnknownItem { folder: FolderId, app: AppId },
+    DuplicateItem { folder: FolderId, app: AppId },
+    TooFewItems(FolderId),
+    MissingMainApp(FolderId),
+    MainAppNotInItems(FolderId),
+    MainAppInGroup(FolderId),
+    PolicyDoesNotFitMode(FolderId),
+}
+
+impl fmt::Display for ValidationError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::DuplicateApp(a) => write!(f, "app « {} » définie deux fois", a.0),
+            Self::DuplicateFolder(d) => write!(f, "dossier « {} » défini deux fois", d.0),
+            Self::EmptyName => f.write_str("un nom est vide"),
+            Self::RelativeExePath(a) => {
+                write!(
+                    f,
+                    "app « {} » : le chemin de l'exécutable doit être absolu",
+                    a.0
+                )
+            }
+            Self::EmptyLaunchTarget(a) => write!(f, "app « {} » : rien à lancer", a.0),
+            Self::UnknownItem { folder, app } => {
+                write!(f, "dossier « {} » : app inconnue « {} »", folder.0, app.0)
+            }
+            Self::DuplicateItem { folder, app } => {
+                write!(
+                    f,
+                    "dossier « {} » : app « {} » présente deux fois",
+                    folder.0, app.0
+                )
+            }
+            Self::TooFewItems(d) => {
+                write!(f, "dossier « {} » : il faut au moins deux éléments", d.0)
+            }
+            Self::MissingMainApp(d) => write!(f, "dossier « {} » : app principale manquante", d.0),
+            Self::MainAppNotInItems(d) => {
+                write!(
+                    f,
+                    "dossier « {} » : l'app principale doit faire partie du dossier",
+                    d.0
+                )
+            }
+            Self::MainAppInGroup(d) => {
+                write!(
+                    f,
+                    "dossier « {} » : un groupe n'a pas d'app principale",
+                    d.0
+                )
+            }
+            Self::PolicyDoesNotFitMode(d) => {
+                write!(
+                    f,
+                    "dossier « {} » : option de fermeture incompatible avec le mode",
+                    d.0
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for ValidationError {}
+
+/// Un chemin Windows absolu : `C:\…`, `\\serveur\…` ou commençant par une variable (`%LOCALAPPDATA%\…`).
+#[must_use]
+pub fn is_absolute_windows_path(p: &str) -> bool {
+    let b = p.as_bytes();
+    let drive =
+        b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/');
+    drive || p.starts_with(r"\\") || (p.starts_with('%') && p[1..].contains('%'))
+}
+
+impl Config {
+    /// Vérifie la cohérence de la configuration. Renvoie toutes les erreurs trouvées.
+    ///
+    /// # Errors
+    /// La liste des incohérences, dans l'ordre de découverte.
+    pub fn validate(&self) -> Result<(), Vec<ValidationError>> {
+        let mut errors = Vec::new();
+
+        let mut app_ids = HashSet::new();
+        for app in &self.apps {
+            if !app_ids.insert(&app.id) {
+                errors.push(ValidationError::DuplicateApp(app.id.clone()));
+            }
+            if app.name.trim().is_empty() {
+                errors.push(ValidationError::EmptyName);
+            }
+            match &app.launch {
+                LaunchTarget::Exe { exe, .. } if !is_absolute_windows_path(exe) => {
+                    errors.push(ValidationError::RelativeExePath(app.id.clone()));
+                }
+                LaunchTarget::Uri { uri: s } | LaunchTarget::Aumid { aumid: s }
+                    if s.trim().is_empty() =>
+                {
+                    errors.push(ValidationError::EmptyLaunchTarget(app.id.clone()));
+                }
+                _ => {}
+            }
+        }
+
+        let mut folder_ids = HashSet::new();
+        for folder in &self.folders {
+            let id = &folder.id;
+            if !folder_ids.insert(id) {
+                errors.push(ValidationError::DuplicateFolder(id.clone()));
+            }
+            if folder.name.trim().is_empty() {
+                errors.push(ValidationError::EmptyName);
+            }
+            let mut seen = HashSet::new();
+            for item in &folder.items {
+                if !app_ids.contains(item) {
+                    errors.push(ValidationError::UnknownItem {
+                        folder: id.clone(),
+                        app: item.clone(),
+                    });
+                }
+                if !seen.insert(item) {
+                    errors.push(ValidationError::DuplicateItem {
+                        folder: id.clone(),
+                        app: item.clone(),
+                    });
+                }
+            }
+            if seen.len() < 2 {
+                errors.push(ValidationError::TooFewItems(id.clone()));
+            }
+            match (folder.mode, &folder.main_app) {
+                (Mode::Main, None) => errors.push(ValidationError::MissingMainApp(id.clone())),
+                (Mode::Main, Some(main)) if !seen.contains(main) => {
+                    errors.push(ValidationError::MainAppNotInItems(id.clone()));
+                }
+                (Mode::Group, Some(_)) => errors.push(ValidationError::MainAppInGroup(id.clone())),
+                _ => {}
+            }
+            if !folder.effective_close_policy().fits(folder.mode) {
+                errors.push(ValidationError::PolicyDoesNotFitMode(id.clone()));
+            }
+        }
+
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors)
+        }
+    }
+}

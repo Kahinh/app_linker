@@ -2,3 +2,12 @@
 //!
 //! Ce crate est **pur** : aucune entrée/sortie, aucun appel système, horloge injectée.
 //! Voir `docs/spec.md` et le skill `domain-model`.
+
+pub mod model;
+pub mod validate;
+
+pub use model::{
+    App, AppId, ClosePolicy, CloseScope, Config, Folder, FolderId, LaunchTarget, Mode,
+    SCHEMA_VERSION, Settings,
+};
+pub use validate::ValidationError;
