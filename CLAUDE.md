@@ -2,7 +2,7 @@
 
 Utilitaire Windows 10/11 qui synchronise le cycle de vie d'applications : quand une app démarre, d'autres démarrent (et se ferment ensuite), selon des **dossiers** et des **modes**. Il tourne en permanence dans la zone de notification : **il doit être quasi invisible en ressources**.
 
-> Statut : **cadrage (V0)**. Aucun code de production tant que l'ADR d'architecture (#7) n'est pas validée. Stack pressentie : Tauri 2 + Rust, **à confirmer par benchmark (#4)**.
+> Statut : **V0.1 en cours**. Architecture : [ADR 0001](docs/adr/0001-architecture.md) — résident Rust natif `applinker.exe` + interface Tauri 2 / Svelte 5 `applinker-ui.exe` lancée à la demande.
 
 ## Les trois piliers (non négociables)
 
@@ -50,7 +50,14 @@ Milestones `V0` → `V0.6` → `V1.0` → `Future`. Epic : #1. Détail : `docs/r
 
 ## Commandes
 
-À définir après l'ADR (#7). Ce fichier sera complété avec build / lint / test / bench.
+```bash
+cargo fmt --all --check                                   # format
+cargo clippy --workspace --all-targets -- -D warnings     # lint (Linux)
+cargo clippy --workspace --all-targets --target x86_64-pc-windows-msvc -- -D warnings   # lint du code Windows
+cargo test --workspace                                    # tests (cœur testable sur Linux)
+cargo build --release -p applinker                        # binaire résident (sur Windows)
+```
+Le code Windows (`crates/platform`, `crates/daemon`) se vérifie ici avec la cible `x86_64-pc-windows-msvc` ; il se teste réellement en CI sur `windows-latest`.
 
 ## Agents et skills disponibles
 
