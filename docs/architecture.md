@@ -1,6 +1,6 @@
 # Architecture cible
 
-> Document vivant. La stack définitive est tranchée par l'ADR #7 après benchmark (#4). Pressentie : **Tauri 2 + Rust**, UI WebView créée uniquement à l'ouverture de la fenêtre.
+> Document vivant. Décisions : [ADR 0001](adr/0001-architecture.md). Deux processus : **résident `applinker.exe`** (Rust + Win32, tray natif) et **interface `applinker-ui.exe`** (Tauri 2 + Svelte 5) lancée à la demande et terminée à la fermeture, reliés par un pipe nommé.
 
 ## Vue d'ensemble
 
@@ -38,7 +38,8 @@ flowchart LR
 | `config` | Lecture/écriture atomique, schéma versionné, migrations | Disque |
 | `updater` | Vérification, téléchargement, vérification de signature, application | Réseau, disque |
 | `tray` | Icône, menu, états | Shell |
-| `ui` | Fenêtre de configuration, créée/détruite à la demande | WebView |
+| `ui` | Processus séparé `applinker-ui.exe`, lancé à l'ouverture, terminé à la fermeture | WebView (hors résident) |
+| `ipc` | Protocole résident ⇄ UI (pipe nommé restreint à l'utilisateur) | Pipe |
 | `logging` | Journal borné, rotation | Disque |
 | `app` | Composition root : boucle d'événements unique, câblage | — |
 
