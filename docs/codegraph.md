@@ -56,11 +56,13 @@ _Généré par `python3 tools/codegraph.py` (vérifié en CI : arêtes interdite
 | `core::model`, `core::validate` | Modèle de configuration et validation (pur). |
 | `core::engine` (`folders`, `instances`, `launch`, `signature`) | RuleEngine pur : machine à états des dossiers, processus suivis et origine, file de lancement (délais, grâce, tentatives), correspondance des signatures. |
 | `config` (`lib`, `migrate`, `merge`) | `ConfigStore` : chargement avec repli, migrations, écriture atomique, champs inconnus conservés. |
-| `platform::shell` | Contrat pur entre la boucle de messages et le résident (`ShellHandler`, `TrayView`, `ShellEvent`). |
+| `platform::shell` | Contrat pur entre la boucle de messages et le résident (`ShellHandler`, `System`, `ShellEvent`, `TrayView`). |
 | `platform::autostart` (+ `windows::autostart`) | Démarrage avec Windows : entrée `HKCU\…\Run`, respect de `StartupApproved`. |
 | `platform::icons` | Icônes tray intégrées (PNG rendus par `tools/render-tray-icons.js`), choix de taille. |
 | `platform::windows::{process, launch}` + `platform::cmdline` | Contrôleur : lancement (exe avec ligne de commande échappée, URI, AUMID), vérification d'identité (PID + création + chemin), `WM_CLOSE`, arrêt forcé vérifié, instantané des processus. |
-| `platform::windows::{tray, instance, system}` | Fenêtre cachée, icône et menu, boucle de messages ; mutex d'instance unique ; thème, langue, DPI. Seul code `unsafe`. |
-| `daemon::resident` | État affiché (actif, suspendu, erreur) et réaction aux commandes du menu. |
+| `platform::windows::event_loop` | Fenêtre cachée et boucle de messages unique ; implémente `System` (lancer, fermer, instantané, échéance) ; shell hook, veille, déverrouillage. |
+| `platform::windows::{monitor, waits}` | Surveillance : démarrages par le shell hook filtrés par nom d'image, fins par `RegisterWaitForSingleObject` (rappel → message), arrêt forcé différé. |
+| `platform::windows::{tray, instance, system}` | Icône et menu de notification ; mutex d'instance unique ; thème, langue, DPI. |
+| `daemon::resident` | Relie boucle, moteur et contrôleur : exécute les commandes du moteur, réinjecte leurs résultats, arme l'unique échéance, filet de sécurité à 60 s seulement pour les apps sans fenêtre. |
 | `log` | Journal fichier rotatif (3 × 1 Mo), horodatage UTC sans dépendance. |
 | `daemon::strings`, `daemon::opener` | Textes FR/EN du menu ; ouverture de l'interface. |

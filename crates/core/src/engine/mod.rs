@@ -172,6 +172,11 @@ impl Engine {
     }
 
     #[must_use]
+    pub fn config(&self) -> &Config {
+        &self.config
+    }
+
+    #[must_use]
     pub fn is_paused(&self) -> bool {
         self.paused
     }

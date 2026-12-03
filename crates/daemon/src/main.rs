@@ -24,7 +24,6 @@ fn main() {}
 
 #[cfg(windows)]
 fn run() -> Result<(), applinker_platform::Error> {
-    use applinker_config::ConfigStore;
     use applinker_platform as platform;
 
     // `--background` : lancement automatique à l'ouverture de session, sans rien afficher.
@@ -42,23 +41,38 @@ fn run() -> Result<(), applinker_platform::Error> {
     platform::use_per_monitor_dpi();
 
     let config_dir = applinker_config::default_dir();
-    let (language, unreadable) = match config_dir.as_ref().map(|d| ConfigStore::new(d).load()) {
-        Some(Ok(loaded)) => {
-            sync_autostart(loaded.config.settings.start_with_windows);
-            (loaded.config.settings.language, false)
-        }
-        Some(Err(e)) => {
-            log::error!("{e}");
-            ("system".to_owned(), true)
-        }
-        None => ("system".to_owned(), false),
-    };
-    let strings = strings::select(&language, platform::prefers_french());
-    let mut resident =
-        resident::Resident::new(strings, unreadable, opener::UiOpener { config_dir });
+    let (config, unreadable) = load_config(config_dir.as_deref());
+    if !unreadable {
+        sync_autostart(config.settings.start_with_windows);
+    }
+    let strings = strings::select(&config.settings.language, platform::prefers_french());
+    let config = config.expanded(&|name| std::env::var(name).ok());
+    let opener = opener::UiOpener { config_dir };
+    let mut resident = resident::Resident::new(strings, config, unreadable, opener);
     let result = platform::run(&mut resident);
     log::info!("arrêt");
     result
+}
+
+/// Configuration à utiliser, et si elle est illisible (le résident tourne alors à vide,
+/// sans toucher au fichier, et l'icône le signale).
+#[cfg(windows)]
+fn load_config(dir: Option<&std::path::Path>) -> (applinker_core::Config, bool) {
+    let Some(dir) = dir else {
+        return (applinker_core::Config::default(), false);
+    };
+    match applinker_config::ConfigStore::new(dir).load() {
+        Ok(loaded) => {
+            if let Some(e) = loaded.primary_error {
+                log::warn!("configuration principale illisible, sauvegarde utilisée : {e}");
+            }
+            (loaded.config, false)
+        }
+        Err(e) => {
+            log::error!("{e}");
+            (applinker_core::Config::default(), true)
+        }
+    }
 }
 
 /// Réécrit l'entrée de démarrage si le réglage ou le chemin de l'exécutable a changé

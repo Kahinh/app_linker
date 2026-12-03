@@ -1,0 +1,293 @@
+//! Fenêtre cachée du résident et boucle de messages : un seul thread, tout est sérialisé.
+//!
+//! Le thread dort dans `GetMessageW`. Il est réveillé par l'icône, le shell hook (nouvelle fenêtre),
+//! la fin d'un processus suivi (attente noyau), l'unique minuteur ponctuel du moteur, la reprise
+//! de veille ou le déverrouillage de session.
+
+use std::cell::Cell;
+use std::collections::HashSet;
+
+use applinker_core::LaunchTarget;
+use applinker_core::engine::{Millis, ProcessInfo};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::RemoteDesktop::{
+    NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification, WTSUnRegisterSessionNotification,
+};
+use windows::Win32::System::SystemInformation::GetTickCount64;
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DefWindowProcW, DeregisterShellHookWindow, DestroyWindow, DispatchMessageW,
+    GWLP_USERDATA, GetMessageW, GetWindowLongPtrW, HSHELL_WINDOWCREATED, KillTimer, MSG,
+    PBT_APMRESUMEAUTOMATIC, PostQuitMessage, RegisterClassExW, RegisterShellHookWindow,
+    RegisterWindowMessageW, SetTimer, SetWindowLongPtrW, WM_POWERBROADCAST, WM_SETTINGCHANGE,
+    WM_TIMER, WM_WTSSESSION_CHANGE, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_POPUP, WTS_SESSION_UNLOCK,
+};
+use windows::core::{PCWSTR, w};
+
+use super::monitor::Monitor;
+use super::tray::{self, Click, MSG_TRAY, TrayIcon};
+use super::waits::{self, MSG_WAIT_DONE};
+use super::{Error, MSG_OPEN, WINDOW_CLASS};
+use crate::shell::{Flow, ShellEvent, ShellHandler, System};
+
+const TIMER_ID: usize = 1;
+
+/// État accessible depuis la procédure de fenêtre.
+struct Context<'a> {
+    handler: &'a mut dyn ShellHandler,
+    tray: TrayIcon,
+    monitor: Monitor,
+    taskbar_created: u32,
+    shell_hook: u32,
+}
+
+/// Services système offerts au résident (voir [`System`]).
+struct Services<'a> {
+    hwnd: HWND,
+    monitor: &'a mut Monitor,
+}
+
+impl System for Services<'_> {
+    fn now(&self) -> Millis {
+        // SAFETY: fonction sans paramètre.
+        unsafe { GetTickCount64() }
+    }
+
+    fn launch(
+        &mut self,
+        target: &LaunchTarget,
+        minimized: bool,
+    ) -> Result<Option<ProcessInfo>, String> {
+        let created = super::launch(target, minimized).map_err(|e| e.to_string())?;
+        if let Some(info) = &created {
+            self.monitor.track(info);
+        }
+        Ok(created)
+    }
+
+    fn close(&mut self, process: &ProcessInfo, force_after_ms: Option<u32>) {
+        self.monitor.close(process, force_after_ms);
+    }
+
+    fn snapshot(&mut self) -> Vec<ProcessInfo> {
+        self.monitor.snapshot()
+    }
+
+    fn set_watched_names(&mut self, names: HashSet<String>) {
+        self.monitor.set_names(names);
+    }
+
+    fn set_deadline(&mut self, at: Option<Millis>) {
+        let Some(at) = at else {
+            // SAFETY: minuteur de cette fenêtre ; l'absence de minuteur fait seulement échouer l'appel.
+            let _ = unsafe { KillTimer(Some(self.hwnd), TIMER_ID) };
+            return;
+        };
+        let delay = u32::try_from(at.saturating_sub(self.now()))
+            .unwrap_or(u32::MAX)
+            .max(1);
+        // SAFETY: fenêtre de ce thread ; un minuteur existant de même identifiant est remplacé.
+        if unsafe { SetTimer(Some(self.hwnd), TIMER_ID, delay, None) } == 0 {
+            log::error!("échéance non armée : {}", Error::from_thread());
+        }
+    }
+}
+
+/// Crée la fenêtre, l'icône et la surveillance, puis traite les messages jusqu'à « Quitter ».
+///
+/// # Errors
+/// Création de la fenêtre impossible ou boucle de messages en échec.
+pub fn run(handler: &mut dyn ShellHandler) -> Result<(), Error> {
+    let hwnd = create_window()?;
+    waits::set_target(hwnd);
+    // SAFETY: noms constants terminés par NUL.
+    let (taskbar_created, shell_hook) = unsafe {
+        (
+            RegisterWindowMessageW(w!("TaskbarCreated")),
+            RegisterWindowMessageW(w!("SHELLHOOK")),
+        )
+    };
+    let mut ctx = Context {
+        handler,
+        tray: TrayIcon::default(),
+        monitor: Monitor::default(),
+        taskbar_created,
+        shell_hook,
+    };
+    let ptr: *mut Context = &raw mut ctx;
+    // SAFETY: `ctx` vit jusqu'à la fin de cette fonction et n'est plus accédé que par `ptr` ;
+    // le pointeur est retiré avant sa destruction et la fenêtre n'est utilisée que sur ce thread.
+    unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, ptr as isize) };
+    subscribe(hwnd);
+    with_context(ptr, |ctx| {
+        // À l'ouverture de session, la barre des tâches peut ne pas être prête : l'icône sera
+        // ajoutée à la réception de `TaskbarCreated`, la surveillance continue en attendant.
+        if let Err(e) = ctx.tray.add(hwnd, ctx.handler.view()) {
+            log::warn!("zone de notification indisponible, icône différée : {e}");
+        }
+        dispatch(hwnd, ctx, ShellEvent::Reconcile { startup: true });
+    });
+    let result = pump();
+    unsubscribe(hwnd);
+    with_context(ptr, |ctx| ctx.tray.remove(hwnd));
+    // SAFETY: on retire le pointeur avant que `ctx` ne soit détruit.
+    unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0) };
+    // SAFETY: fenêtre créée par ce thread.
+    if let Err(e) = unsafe { DestroyWindow(hwnd) } {
+        log::warn!("destruction de la fenêtre : {e}");
+    }
+    result
+}
+
+/// Shell hook (nouvelles fenêtres) et changements de session (déverrouillage).
+fn subscribe(hwnd: HWND) {
+    // SAFETY: fenêtre de premier niveau de ce thread.
+    if !unsafe { RegisterShellHookWindow(hwnd) }.as_bool() {
+        log::error!("shell hook indisponible : {}", Error::from_thread());
+    }
+    // SAFETY: fenêtre de ce thread.
+    if let Err(e) = unsafe { WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION) } {
+        log::warn!("notifications de session indisponibles : {e}");
+    }
+}
+
+fn unsubscribe(hwnd: HWND) {
+    // SAFETY: fenêtre de ce thread ; sans effet si elle n'était pas abonnée.
+    unsafe {
+        let _ = DeregisterShellHookWindow(hwnd);
+        let _ = WTSUnRegisterSessionNotification(hwnd);
+    }
+}
+
+fn create_window() -> Result<HWND, Error> {
+    // SAFETY: module courant.
+    let instance = unsafe { GetModuleHandleW(PCWSTR::null()) }?.into();
+    let class = WNDCLASSEXW {
+        cbSize: u32::try_from(size_of::<WNDCLASSEXW>()).unwrap_or_default(),
+        lpfnWndProc: Some(wndproc),
+        hInstance: instance,
+        lpszClassName: WINDOW_CLASS,
+        ..Default::default()
+    };
+    // SAFETY: structure initialisée, nom de classe statique.
+    if unsafe { RegisterClassExW(&raw const class) } == 0 {
+        return Err(Error::from_thread());
+    }
+    // Fenêtre de premier niveau jamais affichée (et non « message-only ») : seules celles-ci
+    // reçoivent `TaskbarCreated` et peuvent s'abonner au shell hook.
+    // SAFETY: classe enregistrée ci-dessus ; aucun paramètre de création.
+    unsafe {
+        CreateWindowExW(
+            WS_EX_TOOLWINDOW,
+            WINDOW_CLASS,
+            w!("App Linker"),
+            WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            None,
+            None,
+            Some(instance),
+            None,
+        )
+    }
+}
+
+fn pump() -> Result<(), Error> {
+    let mut msg = MSG::default();
+    loop {
+        // SAFETY: `msg` est un tampon valide ; toutes les fenêtres du thread.
+        let status = unsafe { GetMessageW(&raw mut msg, None, 0, 0) }.0;
+        match status {
+            0 => return Ok(()),
+            -1 => return Err(Error::from_thread()),
+            _ => {
+                // SAFETY: message reçu de GetMessageW. Pas de TranslateMessage : aucune saisie clavier.
+                unsafe { DispatchMessageW(&raw const msg) };
+            }
+        }
+    }
+}
+
+extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    // SAFETY: lecture du pointeur posé par `run` sur ce thread (nul hors de sa durée de vie).
+    let ptr = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *mut Context;
+    if !ptr.is_null() && !BUSY.get() {
+        if msg == MSG_TRAY && matches!(tray::click(lparam), Some(Click::Menu)) {
+            // Le menu a sa propre boucle modale, qui rappelle cette procédure :
+            // aucune référence à `Context` n'est tenue pendant son affichage.
+            let view = with_context(ptr, |ctx| ctx.handler.view());
+            if let Some(event) = tray::show_menu(hwnd, &view) {
+                with_context(ptr, |ctx| dispatch(hwnd, ctx, event));
+            }
+        } else {
+            with_context(ptr, |ctx| route(hwnd, ctx, msg, wparam, lparam));
+        }
+    }
+    // SAFETY: transmission inchangée ; sans effet pour nos messages privés.
+    unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+}
+
+/// Traduit un message en événement pour le résident, ou le traite sur place.
+fn route(hwnd: HWND, ctx: &mut Context, msg: u32, wparam: WPARAM, lparam: LPARAM) {
+    let event = match msg {
+        MSG_OPEN => Some(ShellEvent::Open),
+        MSG_TRAY => matches!(tray::click(lparam), Some(Click::Open)).then_some(ShellEvent::Open),
+        MSG_WAIT_DONE => ctx.monitor.on_wait_done(wparam.0, lparam.0 != 0),
+        WM_TIMER if wparam.0 == TIMER_ID => {
+            // SAFETY: minuteur ponctuel : arrêté avant de traiter l'échéance (le résident le réarme).
+            let _ = unsafe { KillTimer(Some(hwnd), TIMER_ID) };
+            Some(ShellEvent::Deadline)
+        }
+        WM_POWERBROADCAST if wparam.0 == PBT_APMRESUMEAUTOMATIC as usize => {
+            Some(ShellEvent::Reconcile { startup: false })
+        }
+        WM_WTSSESSION_CHANGE if wparam.0 == WTS_SESSION_UNLOCK as usize => {
+            Some(ShellEvent::Reconcile { startup: false })
+        }
+        WM_SETTINGCHANGE if tray::is_theme_change(lparam) => {
+            ctx.tray.reload(hwnd, ctx.handler.view());
+            None
+        }
+        m if m == ctx.shell_hook && wparam.0 & 0x7FFF == HSHELL_WINDOWCREATED as usize => ctx
+            .monitor
+            .on_window_created(HWND(lparam.0 as *mut _))
+            .map(ShellEvent::ProcessStarted),
+        m if m == ctx.taskbar_created => {
+            ctx.tray.readd(hwnd, ctx.handler.view());
+            subscribe(hwnd);
+            None
+        }
+        _ => None,
+    };
+    if let Some(event) = event {
+        dispatch(hwnd, ctx, event);
+    }
+}
+
+fn dispatch(hwnd: HWND, ctx: &mut Context, event: ShellEvent) {
+    let mut services = Services {
+        hwnd,
+        monitor: &mut ctx.monitor,
+    };
+    match ctx.handler.on_event(event, &mut services) {
+        // SAFETY: fin de la boucle de messages de ce thread.
+        Flow::Exit => unsafe { PostQuitMessage(0) },
+        Flow::Continue => ctx.tray.refresh(hwnd, ctx.handler.view()),
+    }
+}
+
+thread_local! {
+    /// Vrai pendant qu'un traitement tient `Context` : un message reçu de façon réentrante
+    /// (envoi synchrone pendant `Shell_NotifyIconW`) est alors laissé au traitement par défaut.
+    static BUSY: Cell<bool> = const { Cell::new(false) };
+}
+
+fn with_context<T>(ptr: *mut Context, f: impl FnOnce(&mut Context) -> T) -> T {
+    BUSY.set(true);
+    // SAFETY: `ptr` non nul, posé par `run` ; `BUSY` garantit l'absence d'autre référence vivante.
+    let result = f(unsafe { &mut *ptr });
+    BUSY.set(false);
+    result
+}

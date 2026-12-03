@@ -21,6 +21,23 @@ pub fn matches(app: &App, image: &str) -> bool {
     }
 }
 
+/// Noms d'image (minuscules) qui peuvent correspondre à `app` : sert à filtrer au plus tôt
+/// les processus à observer, avant toute lecture de chemin complet.
+#[must_use]
+pub fn file_names(app: &App) -> Vec<String> {
+    if !app.detect.is_empty() {
+        return app
+            .detect
+            .iter()
+            .map(|e| file_name(&normalize(e)).to_owned())
+            .collect();
+    }
+    match &app.launch {
+        LaunchTarget::Exe { exe, .. } => vec![file_name(&normalize(exe)).to_owned()],
+        LaunchTarget::Uri { .. } | LaunchTarget::Aumid { .. } => Vec::new(),
+    }
+}
+
 fn entry_matches(entry: &str, image: &str) -> bool {
     let entry = normalize(entry);
     if entry.contains('\\') {
@@ -42,25 +59,12 @@ fn file_name(path: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::AppId;
 
     fn app(exe: &str, detect: &[&str], by_name: bool) -> App {
-        App {
-            id: AppId("a".into()),
-            name: "A".into(),
-            launch: LaunchTarget::Exe {
-                exe: exe.into(),
-                args: vec![],
-                working_dir: None,
-            },
-            detect: detect.iter().map(|s| (*s).to_owned()).collect(),
-            start_minimized: false,
-            launch_delay_ms: 0,
-            grace_ms: 30_000,
-            force_kill: false,
-            match_by_name: by_name,
-            starts_without_window: false,
-        }
+        let mut app = App::exe("a", exe);
+        app.detect = detect.iter().map(|s| (*s).to_owned()).collect();
+        app.match_by_name = by_name;
+        app
     }
 
     #[test]
@@ -89,5 +93,6 @@ mod tests {
             !matches(&a, r"C:\Discord\Update.exe"),
             "le launcher n'est pas l'app"
         );
+        assert_eq!(file_names(&a), ["discord.exe", "helper.exe"]);
     }
 }

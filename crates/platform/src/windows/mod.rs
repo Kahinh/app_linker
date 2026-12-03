@@ -1,18 +1,21 @@
 //! Appels système Windows. Chaque bloc `unsafe` justifie ses invariants.
 
 mod autostart;
+mod event_loop;
 mod instance;
 mod launch;
+mod monitor;
 mod process;
 mod system;
 mod tray;
+mod waits;
 
 pub use autostart::sync_autostart;
+pub use event_loop::run;
 pub use instance::{SingleInstance, notify_running_instance};
 pub use launch::{LaunchError, launch};
 pub use process::{CloseRequest, request_close, snapshot, terminate};
 pub use system::{prefers_french, use_per_monitor_dpi};
-pub use tray::run;
 
 /// Erreur d'un appel système.
 pub type Error = windows::core::Error;

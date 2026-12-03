@@ -1,5 +1,10 @@
 //! Contrat entre la boucle de messages Windows et le résident.
 
+use std::collections::HashSet;
+
+use applinker_core::LaunchTarget;
+use applinker_core::engine::{Millis, ProcessInfo, ProcessKey};
+
 /// État affiché par l'icône de la zone de notification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayState {
@@ -19,7 +24,7 @@ pub struct TrayView {
 }
 
 /// Événement remonté par la boucle de messages.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ShellEvent {
     /// Double-clic, Entrée sur l'icône, « Ouvrir » ou seconde exécution du programme.
     Open,
@@ -27,6 +32,14 @@ pub enum ShellEvent {
     TogglePause,
     /// « Quitter ».
     Quit,
+    /// Un processus surveillé (nom d'image retenu par [`System::set_watched_names`]) est apparu.
+    ProcessStarted(ProcessInfo),
+    /// Un processus surveillé s'est terminé.
+    ProcessExited(ProcessKey),
+    /// Il faut reconstruire l'état depuis un instantané : démarrage, reprise de veille, déverrouillage.
+    Reconcile { startup: bool },
+    /// L'échéance demandée par [`System::set_deadline`] est atteinte.
+    Deadline,
 }
 
 /// Suite à donner après un événement.
@@ -36,8 +49,31 @@ pub enum Flow {
     Exit,
 }
 
+/// Services système offerts au résident pendant le traitement d'un événement.
+pub trait System {
+    /// Temps monotone en millisecondes.
+    fn now(&self) -> Millis;
+    /// Lance une cible. Renvoie le processus créé (exécutable) et le surveille s'il porte un nom retenu.
+    ///
+    /// # Errors
+    /// Message pour l'utilisateur.
+    fn launch(
+        &mut self,
+        target: &LaunchTarget,
+        minimized: bool,
+    ) -> Result<Option<ProcessInfo>, String>;
+    /// Fermeture propre ; arrêt forcé après `force_after_ms` si fourni (et immédiat sans fenêtre).
+    fn close(&mut self, process: &ProcessInfo, force_after_ms: Option<u32>);
+    /// Processus en cours portant un nom retenu, désormais surveillés.
+    fn snapshot(&mut self) -> Vec<ProcessInfo>;
+    /// Noms d'image (minuscules, ex. `dofus.exe`) dont les processus doivent être surveillés.
+    fn set_watched_names(&mut self, names: HashSet<String>);
+    /// Une seule échéance à la fois ; `None` l'annule.
+    fn set_deadline(&mut self, at: Option<Millis>);
+}
+
 /// Le résident, vu par la boucle de messages.
 pub trait ShellHandler {
     fn view(&self) -> TrayView;
-    fn on_event(&mut self, event: ShellEvent) -> Flow;
+    fn on_event(&mut self, event: ShellEvent, system: &mut dyn System) -> Flow;
 }

@@ -65,6 +65,36 @@ pub struct App {
     pub starts_without_window: bool,
 }
 
+impl App {
+    /// App avec les options par défaut (fenêtre de grâce de 30 s, aucune option activée).
+    #[must_use]
+    pub fn new(id: &str, name: &str, launch: LaunchTarget) -> Self {
+        Self {
+            id: AppId(id.to_owned()),
+            name: name.to_owned(),
+            launch,
+            detect: Vec::new(),
+            start_minimized: false,
+            launch_delay_ms: 0,
+            grace_ms: default_grace_ms(),
+            force_kill: false,
+            match_by_name: false,
+            starts_without_window: false,
+        }
+    }
+
+    /// App de bureau lancée par son exécutable, sans argument.
+    #[must_use]
+    pub fn exe(id: &str, exe: &str) -> Self {
+        let launch = LaunchTarget::Exe {
+            exe: exe.to_owned(),
+            args: Vec::new(),
+            working_dir: None,
+        };
+        Self::new(id, id, launch)
+    }
+}
+
 /// Mode d'un dossier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
