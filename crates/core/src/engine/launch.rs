@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::{Command, Millis, Notice};
+use super::{Command, Millis, Notice, Origin};
 use crate::model::AppId;
 
 /// Nombre maximal de tentatives pour un lancement en échec.
@@ -26,6 +26,8 @@ struct Entry {
     attempts: u8,
     /// Ordre de demande : les éléments dus au même instant partent dans l'ordre du dossier.
     seq: u64,
+    /// Origine donnée au processus qui apparaîtra.
+    origin: Origin,
 }
 
 #[derive(Debug, Default)]
@@ -48,6 +50,7 @@ impl Launches {
                 stage: Stage::Due(at),
                 attempts: 0,
                 seq,
+                origin: Origin::AppLinker,
             },
         );
         if at <= now {
@@ -55,11 +58,19 @@ impl Launches {
         }
     }
 
-    /// Un lancement est en cours pour cette app : ses nouveaux processus ont l'origine `AppLinker`.
-    pub fn is_pending(&self, app: &AppId) -> bool {
+    /// Le lancement de `app` vient d'une demande explicite de l'utilisateur.
+    pub fn mark_requested(&mut self, app: &AppId) {
+        if let Some(entry) = self.entries.get_mut(app) {
+            entry.origin = Origin::Requested;
+        }
+    }
+
+    /// Un lancement est en cours pour cette app : origine à donner à ses nouveaux processus.
+    pub fn pending_origin(&self, app: &AppId) -> Option<Origin> {
         self.entries
             .get(app)
-            .is_some_and(|e| matches!(e.stage, Stage::Issued | Stage::Grace(_)))
+            .filter(|e| matches!(e.stage, Stage::Issued | Stage::Grace(_)))
+            .map(|e| e.origin)
     }
 
     /// L'app tourne (lancée par nous ou par l'utilisateur) : plus rien à lancer.

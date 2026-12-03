@@ -21,16 +21,46 @@ pub struct TrayView {
     pub open_label: String,
     pub toggle_label: String,
     pub quit_label: String,
-    /// Titre du sous-menu des dossiers ; sans dossier, le sous-menu n'est pas affiché.
-    pub folders_label: String,
+    /// Un sous-menu par dossier, avec ces trois actions.
     pub folders: Vec<FolderEntry>,
+    pub open_folder_label: String,
+    pub close_folder_label: String,
+    pub enabled_label: String,
 }
 
-/// Un dossier dans le menu : cocher l'active, décocher la désactive.
+/// Un dossier dans le menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FolderEntry {
     pub label: String,
+    /// Case « Activé » cochée ; « Ouvrir le dossier » n'est proposé que dans ce cas.
     pub enabled: bool,
+    /// Le dossier est ouvert : « Fermer le dossier » est proposé.
+    pub open: bool,
+}
+
+/// Action du menu d'un dossier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderAction {
+    Open,
+    Close,
+    ToggleEnabled,
+}
+
+impl FolderAction {
+    const ALL: [Self; 3] = [Self::Open, Self::Close, Self::ToggleEnabled];
+
+    /// Identifiant de commande de menu à partir de `base`, et l'inverse.
+    #[must_use]
+    pub fn command(self, base: usize, rank: usize) -> usize {
+        base + rank * Self::ALL.len() + self as usize
+    }
+
+    #[must_use]
+    pub fn from_command(base: usize, folders: usize, id: usize) -> Option<(usize, Self)> {
+        let offset = id.checked_sub(base)?;
+        let rank = offset / Self::ALL.len();
+        (rank < folders).then(|| (rank, Self::ALL[offset % Self::ALL.len()]))
+    }
 }
 
 /// Événement remonté par la boucle de messages.
@@ -42,8 +72,8 @@ pub enum ShellEvent {
     TogglePause,
     /// « Quitter ».
     Quit,
-    /// Activer / désactiver le dossier de rang donné dans [`TrayView::folders`].
-    ToggleFolder(usize),
+    /// Action sur le dossier de rang donné dans [`TrayView::folders`].
+    Folder { rank: usize, action: FolderAction },
     /// Un processus surveillé (nom d'image retenu par [`System::set_watched_names`]) est apparu.
     ProcessStarted(ProcessInfo),
     /// Un processus surveillé s'est terminé.
@@ -103,4 +133,24 @@ pub trait System {
 pub trait ShellHandler {
     fn view(&self) -> TrayView;
     fn on_event(&mut self, event: ShellEvent, system: &mut dyn System) -> Flow;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FolderAction;
+
+    #[test]
+    fn folder_commands_round_trip() {
+        for rank in 0..3 {
+            for action in FolderAction::ALL {
+                let id = action.command(0x100, rank);
+                assert_eq!(
+                    FolderAction::from_command(0x100, 3, id),
+                    Some((rank, action))
+                );
+            }
+        }
+        assert_eq!(FolderAction::from_command(0x100, 3, 0x100 + 9), None);
+        assert_eq!(FolderAction::from_command(0x100, 3, 3), None);
+    }
 }

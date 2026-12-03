@@ -46,7 +46,7 @@ impl Phase {
 }
 
 /// Dossiers pris en charge par le moteur : activés et bien formés.
-fn handled(folder: &Folder) -> bool {
+pub(super) fn handled(folder: &Folder) -> bool {
     folder.enabled && (folder.mode == Mode::Group || folder.main_app.is_some())
 }
 
@@ -55,7 +55,7 @@ fn handled(folder: &Folder) -> bool {
 /// cascade ni cycle (la cascade opt-in est une option future, #66).
 /// Mode App principale : la principale ; mode Groupe : n'importe quel élément.
 fn triggers(folder: &Folder, app: &AppId, origin: Origin) -> bool {
-    origin == Origin::User
+    origin.is_users_choice()
         && match folder.mode {
             Mode::Main => folder.main_app.as_ref() == Some(app),
             Mode::Group => folder.items.contains(app),
@@ -134,7 +134,7 @@ impl Engine {
         out: &mut Vec<Command>,
     ) {
         match self.phases.get(id) {
-            Some(Phase::PendingClose { .. }) => self.begin_close(id, now, out),
+            Some(Phase::PendingClose { .. }) => self.begin_close(id, false, now, out),
             // Une app refuse de se fermer : on n'insiste pas, le dossier redevient inactif.
             Some(Phase::Closing { .. }) => {
                 self.phases.remove(id);
@@ -172,7 +172,13 @@ impl Engine {
         self.cancel_unwanted_launches();
     }
 
-    fn activate(&mut self, id: &FolderId, launch: bool, now: Millis, out: &mut Vec<Command>) {
+    pub(super) fn activate(
+        &mut self,
+        id: &FolderId,
+        launch: bool,
+        now: Millis,
+        out: &mut Vec<Command>,
+    ) {
         self.phases.insert(id.clone(), Phase::Active);
         if !launch {
             return;
@@ -194,10 +200,18 @@ impl Engine {
         }
     }
 
-    fn begin_close(&mut self, id: &FolderId, now: Millis, out: &mut Vec<Command>) {
+    /// `manual` : « Fermer le dossier », qui ferme ce qu'App Linker a ouvert, principale comprise,
+    /// quel que soit `closeScope`.
+    pub(super) fn begin_close(
+        &mut self,
+        id: &FolderId,
+        manual: bool,
+        now: Millis,
+        out: &mut Vec<Command>,
+    ) {
         // Le dossier ne requiert plus ses apps : il ne doit pas se protéger lui-même.
         self.phases.remove(id);
-        let targets = self.close_targets(id);
+        let targets = self.close_targets(id, manual);
         if !targets.is_empty() {
             let remaining = targets.iter().map(|c| c.0.key).collect();
             let until = now + CLOSING_TIMEOUT_MS;
@@ -216,12 +230,15 @@ impl Engine {
         self.cancel_unwanted_launches();
     }
 
-    fn close_targets(&self, id: &FolderId) -> Vec<(ProcessInfo, AppId, bool)> {
+    fn close_targets(&self, id: &FolderId, manual: bool) -> Vec<(ProcessInfo, AppId, bool)> {
         let Some(folder) = self.folder(id) else {
             return Vec::new();
         };
-        let scope = folder.effective_close_scope();
-        let main = folder.main_app.as_ref();
+        let (scope, main) = if manual {
+            (CloseScope::OpenedByAppLinker, None)
+        } else {
+            (folder.effective_close_scope(), folder.main_app.as_ref())
+        };
         let mut seen = HashSet::new();
         let mut targets = Vec::new();
         for item in folder.items.iter().filter(|i| Some(*i) != main) {
@@ -230,7 +247,8 @@ impl Engine {
             }
             let force_kill = self.config.app(item).is_some_and(|a| a.force_kill);
             for (key, instance) in self.instances.of(item) {
-                let allowed = scope == CloseScope::All || instance.origin == Origin::AppLinker;
+                let ours = instance.origin.is_launched_by_app_linker();
+                let allowed = scope == CloseScope::All || ours;
                 let is_main = main.is_some_and(|m| instance.apps.contains(m));
                 if allowed && !is_main && seen.insert(key) {
                     let process = ProcessInfo {
@@ -238,7 +256,7 @@ impl Engine {
                         image: instance.image.clone(),
                     };
                     // Une app ouverte par l'utilisateur n'est jamais tuée.
-                    let force = force_kill && instance.origin == Origin::AppLinker;
+                    let force = force_kill && ours;
                     targets.push((process, item.clone(), force));
                 }
             }
@@ -294,7 +312,7 @@ impl Engine {
         })
     }
 
-    fn folder(&self, id: &FolderId) -> Option<&Folder> {
+    pub(super) fn folder(&self, id: &FolderId) -> Option<&Folder> {
         self.config.folders.iter().find(|f| &f.id == id)
     }
 }

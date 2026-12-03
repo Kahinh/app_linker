@@ -2,10 +2,11 @@
 
 use std::collections::{HashSet, VecDeque};
 
-use applinker_core::engine::{Command, Engine, Event, Millis, Notice, signature};
+use applinker_core::engine::{Command, Engine, Event, FolderPhase, Millis, Notice, signature};
 use applinker_core::{AppId, Config, FolderId, LaunchTarget};
 use applinker_platform::shell::{
-    CloseOutcome, Flow, FolderEntry, ShellEvent, ShellHandler, System, TrayState, TrayView,
+    CloseOutcome, Flow, FolderAction, FolderEntry, ShellEvent, ShellHandler, System, TrayState,
+    TrayView,
 };
 
 use crate::strings::Strings;
@@ -154,12 +155,23 @@ impl<H: Host> Resident<H> {
         }
     }
 
-    /// Coche / décoche un dossier dans le menu : enregistré, puis appliqué sans rien lancer.
-    fn toggle_folder(&mut self, rank: usize, system: &mut dyn System) {
+    fn on_folder(&mut self, rank: usize, action: FolderAction, system: &mut dyn System) {
         let Some(folder) = self.engine.config().folders.get(rank) else {
             return;
         };
-        let (id, enabled) = (folder.id.clone(), !folder.enabled);
+        let id = folder.id.clone();
+        match action {
+            FolderAction::Open => self.run(Event::OpenFolder(id), system),
+            FolderAction::Close => self.run(Event::CloseFolder(id), system),
+            FolderAction::ToggleEnabled => {
+                let enabled = !folder.enabled;
+                self.set_enabled(id, enabled, system);
+            }
+        }
+    }
+
+    /// Case « Activé » : enregistrée, puis appliquée sans rien lancer.
+    fn set_enabled(&mut self, id: FolderId, enabled: bool, system: &mut dyn System) {
         match self.host.set_folder_enabled(&id, enabled) {
             Ok(config) => {
                 log::info!("dossier « {} » : activé = {enabled}", id.0);
@@ -222,7 +234,6 @@ impl<H: Host> ShellHandler for Resident<H> {
             }
             .to_owned(),
             quit_label: s.quit.to_owned(),
-            folders_label: s.folders.to_owned(),
             folders: self
                 .engine
                 .config()
@@ -231,15 +242,19 @@ impl<H: Host> ShellHandler for Resident<H> {
                 .map(|f| FolderEntry {
                     label: f.name.clone(),
                     enabled: f.enabled,
+                    open: self.engine.phase(&f.id) != FolderPhase::Idle,
                 })
                 .collect(),
+            open_folder_label: s.open_folder.to_owned(),
+            close_folder_label: s.close_folder.to_owned(),
+            enabled_label: s.enabled.to_owned(),
         }
     }
 
     fn on_event(&mut self, event: ShellEvent, system: &mut dyn System) -> Flow {
         match event {
             ShellEvent::Open => self.host.open(),
-            ShellEvent::ToggleFolder(rank) => self.toggle_folder(rank, system),
+            ShellEvent::Folder { rank, action } => self.on_folder(rank, action, system),
             ShellEvent::TogglePause => {
                 let toggle = if self.engine.is_paused() {
                     Event::Resume

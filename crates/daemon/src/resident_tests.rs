@@ -4,7 +4,9 @@ use std::collections::HashSet;
 
 use applinker_core::engine::{Millis, ProcessInfo, ProcessKey};
 use applinker_core::{App, AppId, Config, Folder, FolderId, LaunchTarget, Mode};
-use applinker_platform::shell::{CloseOutcome, Flow, ShellEvent, ShellHandler, System, TrayState};
+use applinker_platform::shell::{
+    CloseOutcome, Flow, FolderAction, ShellEvent, ShellHandler, System, TrayState,
+};
 
 use super::{FORCE_AFTER_MS, Host, Resident, SAFETY_NET_MS, SHELL_CHECK_BEFORE_GRACE_END_MS};
 use crate::strings::FR;
@@ -311,10 +313,10 @@ fn folders_are_listed_and_toggled_from_the_menu() {
     );
     let mut sys = Fake::default();
     r.on_event(ShellEvent::Reconcile { startup: true }, &mut sys);
-    assert_eq!(r.view().folders_label, "Dossiers");
+    assert_eq!(r.view().enabled_label, "Activé");
     assert!(r.view().folders[0].enabled);
 
-    r.on_event(ShellEvent::ToggleFolder(0), &mut sys);
+    r.on_event(toggle(0), &mut sys);
     assert!(!r.view().folders[0].enabled, "enregistré puis appliqué");
     assert!(sys.names.is_empty(), "plus rien à surveiller");
     start(&mut r, &mut sys, DOFUS);
@@ -323,7 +325,7 @@ fn folders_are_listed_and_toggled_from_the_menu() {
         "dossier désactivé : rien ne se passe"
     );
 
-    r.on_event(ShellEvent::ToggleFolder(0), &mut sys);
+    r.on_event(toggle(0), &mut sys);
     assert_eq!(sys.names.len(), 2);
     assert!(
         sys.launched.is_empty(),
@@ -335,7 +337,35 @@ fn folders_are_listed_and_toggled_from_the_menu() {
 fn a_folder_that_cannot_be_saved_stays_as_it_was() {
     let mut r = resident(config());
     let mut sys = Fake::default();
-    r.on_event(ShellEvent::ToggleFolder(0), &mut sys);
+    r.on_event(toggle(0), &mut sys);
     assert!(r.view().folders[0].enabled);
-    r.on_event(ShellEvent::ToggleFolder(7), &mut sys);
+    r.on_event(toggle(7), &mut sys);
+}
+
+fn toggle(rank: usize) -> ShellEvent {
+    ShellEvent::Folder {
+        rank,
+        action: FolderAction::ToggleEnabled,
+    }
+}
+
+#[test]
+fn a_folder_is_opened_and_closed_from_the_menu() {
+    let mut r = resident(config());
+    let mut sys = Fake::default();
+    let folder = |action| ShellEvent::Folder { rank: 0, action };
+    assert!(!r.view().folders[0].open);
+    r.on_event(folder(FolderAction::Open), &mut sys);
+    assert_eq!(
+        sys.launched,
+        [DOFUS, MAP],
+        "la principale, puis ce qu'elle déclenche comme si l'utilisateur l'ouvrait"
+    );
+    assert!(r.view().folders[0].open);
+    r.on_event(folder(FolderAction::Close), &mut sys);
+    assert_eq!(
+        sys.closed.len(),
+        2,
+        "principale et app liée, ouvertes par App Linker"
+    );
 }

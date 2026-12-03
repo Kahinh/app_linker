@@ -1,0 +1,45 @@
+//! Actions manuelles sur un dossier (#58) : « Ouvrir le dossier », « Fermer le dossier ».
+
+use super::folders::{Phase, handled};
+use super::{Command, Engine, Millis};
+use crate::model::{AppId, FolderId, Mode};
+
+impl Engine {
+    /// Équivaut à ce que l'utilisateur ouvre le déclencheur : la principale (ou le premier
+    /// élément d'un groupe) est lancée avec l'origine `Requested` ; son apparition active le
+    /// dossier, qui lance le reste. Un dossier déjà ouvert relance seulement ce qui manque.
+    pub(super) fn open_folder(&mut self, id: &FolderId, now: Millis, out: &mut Vec<Command>) {
+        match self.phases.get(id) {
+            Some(Phase::Closing { .. }) => {}
+            Some(Phase::Active | Phase::PendingClose { .. }) => self.activate(id, true, now, out),
+            None => match self.trigger_to_launch(id) {
+                Some(Some(trigger)) => {
+                    self.launches.request(&trigger, now, now, out);
+                    self.launches.mark_requested(&trigger);
+                }
+                // Déclencheur déjà ouvert (par App Linker, pour un autre dossier) : on active.
+                Some(None) => self.activate(id, true, now, out),
+                None => {}
+            },
+        }
+    }
+
+    /// Ferme ce qu'App Linker a ouvert dans ce dossier, principale comprise, sans toucher
+    /// aux apps requises par un autre dossier actif.
+    pub(super) fn close_folder(&mut self, id: &FolderId, now: Millis, out: &mut Vec<Command>) {
+        let manageable = self.folder(id).is_some_and(handled);
+        if manageable && !matches!(self.phases.get(id), Some(Phase::Closing { .. })) {
+            self.begin_close(id, true, now, out);
+        }
+    }
+
+    /// `None` : dossier inconnu ou non pris en charge ; `Some(None)` : déclencheur déjà ouvert.
+    fn trigger_to_launch(&self, id: &FolderId) -> Option<Option<AppId>> {
+        let folder = self.folder(id).filter(|f| handled(f))?;
+        let not_running = |app: &&AppId| !self.instances.is_running(app);
+        Some(match folder.mode {
+            Mode::Main => folder.main_app.as_ref().filter(not_running).cloned(),
+            Mode::Group => folder.items.iter().find(not_running).cloned(),
+        })
+    }
+}
