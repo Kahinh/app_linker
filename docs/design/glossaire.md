@@ -1,6 +1,6 @@
 # Glossaire produit et ton
 
-Référence des termes visibles dans l'interface (skill `ux-writing`). Un concept = un mot, partout (UI, docs, issues).
+Référence des termes visibles dans l'interface (skill `ux-writing`). Un concept = un mot, partout (UI, docs, issues). **Statut : figé (v1).**
 
 | Concept | FR | EN | Ne pas dire |
 |---|---|---|---|
@@ -21,9 +21,11 @@ Référence des termes visibles dans l'interface (skill `ux-writing`). Un concep
 | Fenêtre de navigateur des liens | Fenêtre de liens | Links window | — |
 | Navigateur d'un lien | Navigateur (« Par défaut » ou nom du navigateur) | Browser ("Default" or browser name) | — |
 
-## Questions ouvertes (à trancher dans #2 / #6)
-- « Dossier » évoque l'Explorateur de fichiers. Alternatives : **Ensemble**, **Lien**, **Set**. Recommandation : garder « Dossier » si les maquettes l'illustrent par une pile d'icônes (pas une icône de dossier jaune).
-- « Groupe » comme nom de mode alors que le dossier *est* déjà un groupe ? Alternative : **Tous liés (⇄)** / **Principal (→)**. À tester sur les maquettes.
+## Décisions (issue #52)
+- **« Dossier »** est conservé. Il est toujours illustré par une **pile d'icônes d'apps**, jamais par une icône de dossier jaune, pour éviter la confusion avec l'Explorateur.
+- Les modes s'appellent **« Groupe »** (⇄) et **« App principale »** (→). Le sélecteur de mode affiche toujours l'icône et une phrase d'exemple concrète, ce qui lève l'ambiguïté « dossier = groupe ».
+- **« Apps liées »** désigne les apps ouvertes par l'app principale.
+- Validé sur le canevas de maquettes v1 par le porteur du projet.
 
 ## Ton
 Calme, précis, bienveillant ; vouvoiement ; jamais de jargon système dans l'UI.
