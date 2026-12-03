@@ -26,6 +26,7 @@ Une App a deux facettes distinctes (cf. `domain-model`) :
 | **Démarrage lent** | gros jeux, IDE | La fenêtre apparaît après plusieurs secondes | Fermeture propre attend une fenêtre ; délai configurable |
 | **Exe déplacé / mis à jour** | apps avec dossier versionné (`app-1.2.3\`) | Le chemin change à chaque mise à jour | Signature par nom d'image + dossier parent générique ; alerte « introuvable » avec bouton « Localiser » |
 | **Navigateur (liens)** | Edge, Chrome, Firefox | Un `ShellExecute` par URL ouvre plusieurs fenêtres si le navigateur démarre ; onglets non fermables individuellement | Une seule commande multi-URL dans une fenêtre dédiée ; fermeture de la fenêtre entière seulement sur option (voir `win32-process`) |
+| **Choix dans le sélecteur** | Ankama Launcher vs Dofus | L'utilisateur choisit le launcher alors qu'il veut suivre le jeu (ou l'inverse) | Le sélecteur montre la source (« via Ankama Launcher ») et une note d'aide ; les deux choix restent valides |
 | **Raccourci `.lnk`** | menu Démarrer | La cible peut être un launcher | Résoudre à l'ajout, conserver args et répertoire |
 
 ## Règle

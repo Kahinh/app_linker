@@ -12,6 +12,13 @@ description: Patterns Windows sûrs et sobres pour App Linker - détection des p
 - Pour les processus **déjà identifiés** : `OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION)` puis `RegisterWaitForSingleObject` / `WaitForMultipleObjects` → fin détectée sans polling.
 - Chemin image : `QueryFullProcessImageNameW`. Date de création : `GetProcessTimes`.
 
+## Apps installées (sélecteur, #68)
+- Source principale : `shell:AppsFolder` (`SHGetKnownFolderItem(FOLDERID_AppsFolder)` puis énumération `IShellItem`) = la liste « Toutes les applications » du menu Démarrer, apps de bureau **et** Store (AUMID via `PKEY_AppUserModel_ID`), noms localisés.
+- Compléments : raccourcis `.lnk` de `FOLDERID_Programs` et `FOLDERID_CommonPrograms` (cible, args, répertoire via `IShellLinkW`), clés `HKCU`/`HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall` (DisplayName, Publisher, InstallLocation, DisplayIcon), + 32 bits (`WOW6432Node`).
+- Dédoublonner par cible résolue ; écarter désinstalleurs, aides, documentation, liens web.
+- Icônes : `IShellItemImageFactory::GetImage` à la taille DPI, chargées seulement pour les lignes visibles.
+- Énumérer à l'ouverture du sélecteur sur un thread d'arrière-plan, puis tout libérer à la fermeture : aucun cache résident.
+
 ## Identité (avant toute action)
 `(pid, creation_time, image_path)` doit correspondre à l'instance enregistrée. Un PID seul n'est **jamais** suffisant (réutilisation des PID).
 

@@ -37,6 +37,7 @@ Référence complète : `docs/design/direction-artistique.md`. Valeurs : **`docs
 - **Annuler plutôt que confirmer** : suppression/retrait → InfoBar « Annuler » 8 s, pas de boîte de dialogue.
 - **Édition inline** : renommer un dossier en cliquant sur son titre ; Entrée valide, Échap annule.
 - **Glisser-déposer partout** : exe, `.lnk`, `.url` sur la fenêtre ou sur un dossier de la navigation.
+- **Choisir une app sans l'Explorateur** : sélecteur d'apps installées, recherche instantanée (nom + éditeur, sans accents), liste A→Z au clavier, « Parcourir un fichier » seulement en recours (#68).
 - **Diagnostic en un clic** : une app en erreur affiche la raison et l'action (« Localiser », « Réessayer »).
 - **Raccourcis** : `Ctrl+N` nouveau dossier, `Ctrl+F` recherche, `F2` renommer, `Suppr` retirer, `Ctrl+,` paramètres, `Échap` fermer la fenêtre.
 
