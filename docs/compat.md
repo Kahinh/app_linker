@@ -49,3 +49,8 @@ Sources croisées : `shell:AppsFolder` (référence), raccourcis `Programs` (uti
 | C7 URI | `detect` obligatoire ; instantané peu avant la fin de la grâce pour attribuer l'app même si sa fenêtre n'a pas été vue | `model::shell_launched_apps_need_a_detection_signature`, `resident_tests::shell_launched_app_is_found_before_grace_ends_and_closed`, `engine_main::protocol_launch_is_attributed_when_the_game_appears_late` |
 | C8 AUMID | Idem C7 ; la fenêtre appartient à `ApplicationFrameHost`, d'où le filet de sécurité (60 s) pour les ouvertures par l'utilisateur | `resident_tests::store_apps_need_the_safety_net` |
 | Dossier versionné | `matchByName` | `engine_main::versioned_folder_is_followed_by_image_name` |
+
+## Options de lancement (V0.3, #57)
+- **Ordre et délai** : éléments lancés dans l'ordre du dossier, chacun après son `launchDelayMs` ; un lancement différé est annulé si le déclencheur se ferme entre-temps.
+- **Sans vol de focus** : App Linker demande toujours une première fenêtre non activée (`SW_SHOWNOACTIVATE`, ou `SW_SHOWMINNOACTIVE` avec `startMinimized`). Windows refuse de toute façon le premier plan à un processus lancé depuis l'arrière-plan.
+- **« Démarrer réduit » ignoré** par les apps qui fixent elles-mêmes l'état de leur fenêtre, en général parce qu'elles restaurent la dernière position : apps Electron (Discord, Slack, Teams), Steam, la plupart des jeux plein écran, les apps Store (activées par le shell, qui ne transmet pas l'état). Les launchers transmettent rarement l'état à l'app finale. Pour Discord, préférer son option « Démarrer réduit », ou l'argument `--start-minimized` quand l'app le propose.

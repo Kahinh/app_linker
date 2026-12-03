@@ -18,7 +18,7 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::Shell::{
     SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW,
 };
-use windows::Win32::UI::WindowsAndMessaging::{SW_SHOWMINNOACTIVE, SW_SHOWNORMAL};
+use windows::Win32::UI::WindowsAndMessaging::{SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE};
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
 use super::process::Process;
@@ -143,10 +143,13 @@ fn shell_open(target: &str, minimized: bool) -> Result<(), LaunchError> {
     Ok(())
 }
 
+/// Jamais d'activation : l'utilisateur garde le focus sur l'app qu'il vient d'ouvrir (#57).
+/// Windows le garantit déjà en partie (un processus d'arrière-plan ne donne pas le premier
+/// plan à ce qu'il lance) ; l'état demandé le rend explicite pour la première fenêtre.
 fn show(minimized: bool) -> i32 {
     if minimized {
         SW_SHOWMINNOACTIVE.0
     } else {
-        SW_SHOWNORMAL.0
+        SW_SHOWNOACTIVATE.0
     }
 }
