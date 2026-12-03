@@ -534,7 +534,11 @@ fn folders_sharing_a_main_app_launch_each_item_once() {
     let mut closed = closed_keys(&sim.advance(5_000));
     closed.sort();
     assert_eq!(closed, vec![map, discord], "chaque app fermée une fois");
-    assert_eq!(sim.phase("f"), FolderPhase::Closing);
+    assert_eq!(
+        (sim.phase("f"), sim.phase("g")),
+        (FolderPhase::Idle, FolderPhase::Closing),
+        "f passe en premier et laisse ses apps à g, encore en attente"
+    );
     sim.exit(map);
     sim.exit(discord);
     assert_eq!(

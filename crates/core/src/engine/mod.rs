@@ -215,11 +215,18 @@ impl Engine {
 
     fn on_tick(&mut self, now: Millis, out: &mut Vec<Command>) {
         self.launches.tick(now, out);
+        // Ordre de la configuration : le résultat ne dépend pas de l'ordre d'une table de hachage.
         let due: Vec<FolderId> = self
-            .phases
+            .config
+            .folders
             .iter()
-            .filter(|(_, p)| p.deadline().is_some_and(|d| d <= now))
-            .map(|(id, _)| id.clone())
+            .filter(|f| {
+                self.phases
+                    .get(&f.id)
+                    .and_then(Phase::deadline)
+                    .is_some_and(|d| d <= now)
+            })
+            .map(|f| f.id.clone())
             .collect();
         for id in due {
             self.on_folder_deadline(&id, now, out);
