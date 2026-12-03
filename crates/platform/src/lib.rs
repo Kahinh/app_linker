@@ -5,6 +5,7 @@
 //! les appels système sont dans `windows/`, compilé uniquement sous Windows.
 
 pub mod autostart;
+pub mod cmdline;
 pub mod icons;
 pub mod shell;
 
@@ -13,6 +14,6 @@ mod windows;
 
 #[cfg(windows)]
 pub use windows::{
-    Error, SingleInstance, notify_running_instance, prefers_french, run, sync_autostart,
-    use_per_monitor_dpi,
+    CloseRequest, Error, LaunchError, SingleInstance, launch, notify_running_instance,
+    prefers_french, request_close, run, snapshot, sync_autostart, terminate, use_per_monitor_dpi,
 };

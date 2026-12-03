@@ -2,11 +2,15 @@
 
 mod autostart;
 mod instance;
+mod launch;
+mod process;
 mod system;
 mod tray;
 
 pub use autostart::sync_autostart;
 pub use instance::{SingleInstance, notify_running_instance};
+pub use launch::{LaunchError, launch};
+pub use process::{CloseRequest, request_close, snapshot, terminate};
 pub use system::{prefers_french, use_per_monitor_dpi};
 pub use tray::run;
 

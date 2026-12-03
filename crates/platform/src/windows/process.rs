@@ -1,0 +1,231 @@
+//! Identité, fermeture et énumération des processus (règles R-P1 à R-P3 de `docs/security.md`).
+
+use applinker_core::engine::{ProcessInfo, ProcessKey};
+use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, HWND, LPARAM, WPARAM};
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+};
+use windows::Win32::System::Threading::{
+    GetProcessTimes, OpenProcess, PROCESS_ACCESS_RIGHTS, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, QueryFullProcessImageNameW,
+    TerminateProcess,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, GW_OWNER, GetWindow, GetWindowThreadProcessId, IsWindowVisible, PostMessageW,
+    WM_CLOSE,
+};
+use windows::core::{BOOL, PWSTR};
+
+use super::Error;
+
+/// Handle de processus possédé, fermé à la destruction.
+#[derive(Debug)]
+pub(crate) struct Process(HANDLE);
+
+impl Process {
+    /// # Errors
+    /// Processus terminé, ou inaccessible (processus élevé, autre session).
+    pub fn open(pid: u32, access: PROCESS_ACCESS_RIGHTS) -> Result<Self, Error> {
+        // SAFETY: appel sans pointeur ; le handle renvoyé est possédé par `Process`.
+        let handle =
+            unsafe { OpenProcess(access | PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }?;
+        Ok(Self(handle))
+    }
+
+    /// Prend possession d'un handle obtenu ailleurs (`CreateProcessW`).
+    pub(super) fn from_owned(handle: HANDLE) -> Self {
+        Self(handle)
+    }
+
+    pub fn handle(&self) -> HANDLE {
+        self.0
+    }
+
+    /// Identité complète : PID, date de création, chemin de l'image.
+    ///
+    /// # Errors
+    /// Informations illisibles (processus en cours d'arrêt).
+    pub fn info(&self, pid: u32) -> Result<ProcessInfo, Error> {
+        Ok(ProcessInfo {
+            key: ProcessKey {
+                pid,
+                created: self.created()?,
+            },
+            image: self.image()?,
+        })
+    }
+
+    fn image(&self) -> Result<String, Error> {
+        let mut buf = [0u16; 1024];
+        let mut len = u32::try_from(buf.len()).unwrap_or(0);
+        // SAFETY: tampon de `len` caractères ; `len` reçoit la longueur écrite.
+        unsafe {
+            QueryFullProcessImageNameW(
+                self.0,
+                PROCESS_NAME_WIN32,
+                PWSTR(buf.as_mut_ptr()),
+                &raw mut len,
+            )
+        }?;
+        let len = usize::try_from(len).unwrap_or(0).min(buf.len());
+        Ok(String::from_utf16_lossy(&buf[..len]))
+    }
+
+    fn created(&self) -> Result<u64, Error> {
+        let (mut created, mut exited, mut kernel, mut user) = (
+            FILETIME::default(),
+            FILETIME::default(),
+            FILETIME::default(),
+            FILETIME::default(),
+        );
+        // SAFETY: quatre structures FILETIME valides et distinctes.
+        unsafe {
+            GetProcessTimes(
+                self.0,
+                &raw mut created,
+                &raw mut exited,
+                &raw mut kernel,
+                &raw mut user,
+            )
+        }?;
+        Ok(u64::from(created.dwHighDateTime) << 32 | u64::from(created.dwLowDateTime))
+    }
+}
+
+impl Drop for Process {
+    fn drop(&mut self) {
+        // SAFETY: handle possédé, fermé une seule fois.
+        if let Err(e) = unsafe { CloseHandle(self.0) } {
+            log::warn!("fermeture d'un handle de processus : {e}");
+        }
+    }
+}
+
+/// Ouvre le processus seulement s'il est toujours celui attendu (PID réutilisable, R-P1).
+///
+/// # Errors
+/// Accès refusé à un processus pourtant présent.
+pub(crate) fn verify(
+    expected: &ProcessInfo,
+    access: PROCESS_ACCESS_RIGHTS,
+) -> Result<Option<Process>, Error> {
+    let Ok(process) = Process::open(expected.key.pid, access) else {
+        return Ok(None); // déjà terminé
+    };
+    let actual = process.info(expected.key.pid)?;
+    let same = actual.key == expected.key && actual.image.eq_ignore_ascii_case(&expected.image);
+    Ok(same.then_some(process))
+}
+
+/// Résultat d'une demande de fermeture propre.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloseRequest {
+    /// `WM_CLOSE` envoyé à ce nombre de fenêtres principales.
+    Sent(usize),
+    /// Aucune fenêtre visible : fermeture propre impossible.
+    NoWindow,
+    /// Le processus n'est plus celui attendu (terminé ou PID réutilisé) : rien n'a été fait.
+    Gone,
+}
+
+/// Demande poliment la fermeture : `WM_CLOSE` aux fenêtres principales visibles du processus.
+///
+/// # Errors
+/// Processus présent mais inaccessible.
+pub fn request_close(expected: &ProcessInfo) -> Result<CloseRequest, Error> {
+    if verify(expected, PROCESS_ACCESS_RIGHTS(0))?.is_none() {
+        return Ok(CloseRequest::Gone);
+    }
+    let windows = main_windows(expected.key.pid);
+    for hwnd in &windows {
+        // SAFETY: message sans pointeur ; une fenêtre disparue fait seulement échouer l'envoi.
+        if let Err(e) = unsafe { PostMessageW(Some(*hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) } {
+            log::debug!("WM_CLOSE non envoyé : {e}");
+        }
+    }
+    Ok(if windows.is_empty() {
+        CloseRequest::NoWindow
+    } else {
+        CloseRequest::Sent(windows.len())
+    })
+}
+
+/// Arrêt forcé, après vérification d'identité. L'appelant garantit R-P2
+/// (`forceKill` actif et instance ouverte par App Linker).
+///
+/// # Errors
+/// Accès refusé ou arrêt impossible.
+pub fn terminate(expected: &ProcessInfo) -> Result<bool, Error> {
+    let Some(process) = verify(expected, PROCESS_TERMINATE)? else {
+        return Ok(false);
+    };
+    // SAFETY: handle valide ouvert avec PROCESS_TERMINATE.
+    unsafe { TerminateProcess(process.handle(), 1) }?;
+    Ok(true)
+}
+
+/// Fenêtres de premier niveau visibles et sans propriétaire d'un processus.
+fn main_windows(pid: u32) -> Vec<HWND> {
+    struct Search {
+        pid: u32,
+        found: Vec<HWND>,
+    }
+    extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        // SAFETY: `lparam` pointe la `Search` de l'appelant, vivante pendant EnumWindows.
+        let search = unsafe { &mut *(lparam.0 as *mut Search) };
+        let mut pid = 0u32;
+        // SAFETY: fenêtre fournie par EnumWindows ; `pid` est un tampon valide.
+        unsafe { GetWindowThreadProcessId(hwnd, Some(&raw mut pid)) };
+        // SAFETY: fonctions de lecture sur une fenêtre fournie par EnumWindows.
+        let main = unsafe { IsWindowVisible(hwnd).as_bool() && GetWindow(hwnd, GW_OWNER).is_err() };
+        if pid == search.pid && main {
+            search.found.push(hwnd);
+        }
+        BOOL(1)
+    }
+    let mut search = Search {
+        pid,
+        found: Vec::new(),
+    };
+    // SAFETY: rappel synchrone ; `search` survit à l'appel.
+    if let Err(e) = unsafe { EnumWindows(Some(visit), LPARAM((&raw mut search) as isize)) } {
+        log::debug!("énumération des fenêtres : {e}");
+    }
+    search.found
+}
+
+/// Processus en cours dont le nom d'image passe `keep` (nom seul, ex. `Dofus.exe`),
+/// avec leur identité complète. Les processus inaccessibles sont ignorés.
+///
+/// # Errors
+/// Instantané impossible.
+pub fn snapshot(keep: impl Fn(&str) -> bool) -> Result<Vec<ProcessInfo>, Error> {
+    // SAFETY: instantané des processus, handle possédé par `Process` (fermé par Drop).
+    let snap = Process::from_owned(unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }?);
+    let mut entry = PROCESSENTRY32W {
+        dwSize: u32::try_from(size_of::<PROCESSENTRY32W>()).unwrap_or(0),
+        ..Default::default()
+    };
+    let mut found = Vec::new();
+    // SAFETY: `entry` initialisée avec sa taille ; handle d'instantané valide.
+    let mut more = unsafe { Process32FirstW(snap.handle(), &raw mut entry) }.is_ok();
+    while more {
+        let len = entry
+            .szExeFile
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(entry.szExeFile.len());
+        let name = String::from_utf16_lossy(&entry.szExeFile[..len]);
+        if keep(&name) {
+            let info = Process::open(entry.th32ProcessID, PROCESS_ACCESS_RIGHTS(0))
+                .and_then(|p| p.info(entry.th32ProcessID));
+            match info {
+                Ok(info) => found.push(info),
+                Err(e) => log::debug!("{name} ({}) inaccessible : {e}", entry.th32ProcessID),
+            }
+        }
+        // SAFETY: mêmes invariants que Process32FirstW.
+        more = unsafe { Process32NextW(snap.handle(), &raw mut entry) }.is_ok();
+    }
+    Ok(found)
+}

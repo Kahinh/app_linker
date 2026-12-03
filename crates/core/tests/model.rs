@@ -136,3 +136,17 @@ fn absolute_paths() {
     assert!(!abs(r"..\a.exe"));
     assert!(!abs("%oops"));
 }
+
+#[test]
+fn uris_are_restricted() {
+    use applinker_core::validate::is_allowed_uri;
+    assert!(is_allowed_uri("steam://rungameid/440"));
+    assert!(is_allowed_uri("discord://"));
+    assert!(
+        !is_allowed_uri(r"C:\evil.exe"),
+        "une lettre de lecteur n'est pas un schéma"
+    );
+    assert!(!is_allowed_uri("file:///C:/evil.exe"));
+    assert!(!is_allowed_uri("JavaScript:alert(1)"));
+    assert!(!is_allowed_uri("pas d'adresse"));
+}
