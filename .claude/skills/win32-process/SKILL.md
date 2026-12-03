@@ -48,6 +48,8 @@ description: Patterns Windows sûrs et sobres pour App Linker - détection des p
 ## Liens web (Future)
 - **Une seule fenêtre, plusieurs onglets.** Ne jamais boucler `ShellExecute` sur chaque URL (navigateur fermé → course au démarrage → plusieurs fenêtres).
 - Résoudre le navigateur par défaut : `AssocQueryStringW(ASSOCSTR_EXECUTABLE, L"https")` (ou ProgId `UrlAssociations\https\UserChoice`).
+- Lister les navigateurs installés (choix par lien) : clés `HKCU` et `HKLM\SOFTWARE\Clients\StartMenuInternet\*` (nom, icône `DefaultIcon`, commande `shell\open\command`) ; identifier la famille (Chromium, Firefox, autre) depuis l'exe.
+- Regrouper les liens **par navigateur** et lancer **une commande par navigateur**.
 - Familles connues → **une seule ligne de commande** avec toutes les URL :
   - Chromium (Edge, Chrome, Brave, Vivaldi, Opera) : `<exe> --new-window url1 url2 url3` → nouvelle fenêtre, un onglet par URL.
   - Firefox : `<exe> -new-window url1` puis `<exe> -new-tab url2` … (ou `<exe> url1 url2` pour la fenêtre courante).
