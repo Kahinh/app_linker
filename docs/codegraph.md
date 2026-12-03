@@ -53,6 +53,7 @@ _Généré à partir de V0.1 (`cargo tree --workspace --depth 1 -e normal`)._
 | `core::model`, `core::validate` | Modèle de configuration et validation (pur). |
 | `config` (`lib`, `migrate`, `merge`) | `ConfigStore` : chargement avec repli, migrations, écriture atomique, champs inconnus conservés. |
 | `platform::shell` | Contrat pur entre la boucle de messages et le résident (`ShellHandler`, `TrayView`, `ShellEvent`). |
+| `platform::autostart` (+ `windows::autostart`) | Démarrage avec Windows : entrée `HKCU\…\Run`, respect de `StartupApproved`. |
 | `platform::icons` | Icônes tray intégrées (PNG rendus par `tools/render-tray-icons.js`), choix de taille. |
 | `platform::windows::{tray, instance, system}` | Fenêtre cachée, icône et menu, boucle de messages ; mutex d'instance unique ; thème, langue, DPI. Seul code `unsafe`. |
 | `daemon::resident` | État affiché (actif, suspendu, erreur) et réaction aux commandes du menu. |
