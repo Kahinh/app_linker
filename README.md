@@ -2,7 +2,7 @@
 
 **Lancez une app, le reste suit.** App Linker est un utilitaire Windows ultra-léger qui démarre (et referme) automatiquement des applications liées entre elles.
 
-> 🚧 **Statut : cadrage (V0).** Le projet est en phase de spécification et de choix technique. Aucune version installable pour l'instant. Suivi : [epic #1](https://github.com/Kahinh/app_linker/issues/1).
+> 🚧 **Statut : V0.1 livrée** (squelette : zone de notification, démarrage avec Windows, configuration, journal). Le moteur qui lance et ferme les apps arrive en V0.2. Préversion portable : [nightly](https://github.com/Kahinh/app_linker/releases/tag/nightly) ([mode d'emploi](docs/nightly.md)). Suivi : [epic #1](https://github.com/Kahinh/app_linker/issues/1).
 
 ## Pourquoi
 
