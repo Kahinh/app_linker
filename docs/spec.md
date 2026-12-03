@@ -47,7 +47,7 @@ Validation : `mode = main` ⇒ `mainApp` défini, est une App et appartient à `
 ## 4. Comportement
 
 ### 4.1 Mode App principale
-1. Première instance de `mainApp` (origine indifférente) → lancer les autres éléments non déjà en cours, dans l'ordre, chacun après son `launchDelayMs`.
+1. Première instance d'origine `User` de `mainApp` → lancer les autres éléments non déjà en cours, dans l'ordre, chacun après son `launchDelayMs`.
 2. Instances supplémentaires de `mainApp` → rien.
 3. Dernière instance de `mainApp` terminée → attendre `closeDelayMs` ; si aucune instance n'est réapparue, appliquer `closePolicy`.
 4. Ouvrir/fermer une app liée n'agit jamais sur `mainApp`.

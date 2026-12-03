@@ -2,7 +2,7 @@
 
 mod common;
 
-use applinker_core::engine::{Command, FolderPhase, ProcessKey};
+use applinker_core::engine::{Command, Event, FolderPhase, ProcessKey};
 use applinker_core::{ClosePolicy, Config, Folder};
 use common::{Sim, app, closed_keys, group_folder, launch, main_folder};
 
@@ -151,4 +151,50 @@ fn s11_app_required_by_another_active_folder_is_kept() {
         vec![c],
         "Z fermée, Y conservée pour F3"
     );
+}
+
+// #22 : résolution entre dossiers.
+
+#[test]
+fn a_main_app_launched_by_app_linker_does_not_cascade() {
+    let mut cfg = group(ClosePolicy::AnyApp);
+    cfg.folders = vec![
+        group_folder("g", &["a", "b"]),
+        main_folder("m", "b", &["b", "c"]),
+    ];
+    let mut sim = Sim::new(cfg);
+    let (_, out) = sim.start(A);
+    assert_eq!(out, vec![launch("b")]);
+    sim.complete_launch("b", B);
+    assert!(sim.advance(60_000).is_empty(), "C n'est pas lancée");
+    assert_eq!(sim.phase("m"), FolderPhase::Idle);
+    let (_, out) = sim.start(B);
+    assert_eq!(
+        out,
+        vec![launch("c")],
+        "une B ouverte par l'utilisateur déclenche"
+    );
+}
+
+#[test]
+fn an_app_wanted_by_two_folders_at_once_is_launched_once() {
+    let cfg = config(vec![
+        group_folder("g", &["a", "c"]),
+        main_folder("m", "a", &["a", "b", "c"]),
+    ]);
+    let mut sim = Sim::new(cfg);
+    let (_, out) = sim.start(A);
+    assert_eq!(out, vec![launch("c"), launch("b")]);
+}
+
+#[test]
+fn disabling_a_running_group_closes_nothing() {
+    let mut sim = Sim::new(group(ClosePolicy::AnyApp));
+    let [a, ..] = open_b(&mut sim);
+    let mut cfg = sim.engine.config().clone();
+    cfg.folders[0].enabled = false;
+    assert!(sim.send(Event::ConfigChanged(cfg)).is_empty());
+    assert_eq!(sim.phase("g"), FolderPhase::Idle);
+    sim.exit(a);
+    assert!(sim.advance(60_000).is_empty());
 }
