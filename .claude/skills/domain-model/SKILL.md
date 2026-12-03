@@ -89,7 +89,9 @@ commandes  : Launch(app), Close{processus, app, force}, Notify(LaunchFailed | No
 - L'origine d'un processus (`User`/`AppLinker`) est déduite par le moteur : un processus qui apparaît pendant qu'un lancement de son app est en cours (commande envoyée ou fenêtre de grâce) est d'origine `AppLinker`.
 - Pas de minuteur périodique : l'appelant arme un seul minuteur ponctuel sur `next_deadline()` et renvoie `Tick`.
 - Clé d'identité d'un processus : PID + date de création ; `Close` porte aussi le chemin d'image pour la vérification.
-- Scénarios : `crates/core/tests/engine_*.rs`.
+- Les deux modes ne diffèrent que par le **déclencheur** (principale quelle que soit son origine / tout élément d'origine `User`) et la **condition de fermeture** (`closePolicy`) ; `never` remet le dossier au repos, sans rien fermer, quand plus aucun déclencheur ne tourne.
+- Déterministe : les échéances de dossiers sont traitées dans l'ordre de la configuration.
+- Scénarios : `crates/core/tests/engine_*.rs` (banc commun `tests/common`).
 
 ## Scénarios de référence
 - Dofus → Map Traveller (mode Principal, `withMain`), multicompte 2 clients : fermer le 1er ne fait rien, fermer le 2e ferme Map Traveller.

@@ -195,7 +195,7 @@ impl Engine {
         self.instances.insert(info.key, instance);
         if !self.paused {
             for app in &apps {
-                self.on_app_started(app, now, out);
+                self.on_app_started(app, origin, now, out);
             }
         }
     }
