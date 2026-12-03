@@ -1,0 +1,4 @@
+# Seuils de complexité (#49). Les dépasser exige de découper la fonction, ou une justification en PR.
+cognitive-complexity-threshold = 15
+too-many-lines-threshold = 60
+too-many-arguments-threshold = 5

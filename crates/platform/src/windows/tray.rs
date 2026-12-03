@@ -46,7 +46,7 @@ struct Context<'a> {
 /// Crée l'icône et traite les messages jusqu'à « Quitter ».
 ///
 /// # Errors
-/// Création de la fenêtre ou de l'icône impossible.
+/// Création de la fenêtre impossible ou boucle de messages en échec.
 pub fn run(handler: &mut dyn ShellHandler) -> Result<(), Error> {
     let hwnd = create_window()?;
     // SAFETY: nom constant terminé par NUL.
@@ -61,7 +61,12 @@ pub fn run(handler: &mut dyn ShellHandler) -> Result<(), Error> {
     // SAFETY: `ctx` vit jusqu'à la fin de cette fonction et n'est plus accédé que par `ptr` ;
     // le pointeur est retiré avant sa destruction et la fenêtre n'est utilisée que sur ce thread.
     unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, ptr as isize) };
-    let result = with_context(ptr, |ctx| add_icon(hwnd, ctx)).and_then(|()| pump());
+    // À l'ouverture de session, la barre des tâches peut ne pas être prête : l'icône sera
+    // ajoutée à la réception de `TaskbarCreated`, la surveillance continue en attendant.
+    if let Err(e) = with_context(ptr, |ctx| add_icon(hwnd, ctx)) {
+        log::warn!("zone de notification indisponible, icône différée : {e}");
+    }
+    let result = pump();
     with_context(ptr, |ctx| remove_icon(hwnd, ctx));
     // SAFETY: on retire le pointeur avant que `ctx` ne soit détruit.
     unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0) };

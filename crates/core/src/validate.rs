@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::fmt;
 
-use crate::model::{AppId, Config, FolderId, LaunchTarget, Mode};
+use crate::model::{AppId, Config, Folder, FolderId, LaunchTarget, Mode};
 
 /// Une incohérence de configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,10 +93,26 @@ impl Config {
     /// La liste des incohérences, dans l'ordre de découverte.
     pub fn validate(&self) -> Result<(), Vec<ValidationError>> {
         let mut errors = Vec::new();
+        let app_ids = self.check_apps(&mut errors);
+        let mut folder_ids = HashSet::new();
+        for folder in &self.folders {
+            if !folder_ids.insert(&folder.id) {
+                errors.push(ValidationError::DuplicateFolder(folder.id.clone()));
+            }
+            check_folder(folder, &app_ids, &mut errors);
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors)
+        }
+    }
 
-        let mut app_ids = HashSet::new();
+    /// Vérifie les apps et renvoie l'ensemble de leurs identifiants.
+    fn check_apps(&self, errors: &mut Vec<ValidationError>) -> HashSet<&AppId> {
+        let mut ids = HashSet::new();
         for app in &self.apps {
-            if !app_ids.insert(&app.id) {
+            if !ids.insert(&app.id) {
                 errors.push(ValidationError::DuplicateApp(app.id.clone()));
             }
             if app.name.trim().is_empty() {
@@ -114,51 +130,42 @@ impl Config {
                 _ => {}
             }
         }
+        ids
+    }
+}
 
-        let mut folder_ids = HashSet::new();
-        for folder in &self.folders {
-            let id = &folder.id;
-            if !folder_ids.insert(id) {
-                errors.push(ValidationError::DuplicateFolder(id.clone()));
-            }
-            if folder.name.trim().is_empty() {
-                errors.push(ValidationError::EmptyName);
-            }
-            let mut seen = HashSet::new();
-            for item in &folder.items {
-                if !app_ids.contains(item) {
-                    errors.push(ValidationError::UnknownItem {
-                        folder: id.clone(),
-                        app: item.clone(),
-                    });
-                }
-                if !seen.insert(item) {
-                    errors.push(ValidationError::DuplicateItem {
-                        folder: id.clone(),
-                        app: item.clone(),
-                    });
-                }
-            }
-            if seen.len() < 2 {
-                errors.push(ValidationError::TooFewItems(id.clone()));
-            }
-            match (folder.mode, &folder.main_app) {
-                (Mode::Main, None) => errors.push(ValidationError::MissingMainApp(id.clone())),
-                (Mode::Main, Some(main)) if !seen.contains(main) => {
-                    errors.push(ValidationError::MainAppNotInItems(id.clone()));
-                }
-                (Mode::Group, Some(_)) => errors.push(ValidationError::MainAppInGroup(id.clone())),
-                _ => {}
-            }
-            if !folder.effective_close_policy().fits(folder.mode) {
-                errors.push(ValidationError::PolicyDoesNotFitMode(id.clone()));
-            }
+fn check_folder(folder: &Folder, app_ids: &HashSet<&AppId>, errors: &mut Vec<ValidationError>) {
+    let id = &folder.id;
+    if folder.name.trim().is_empty() {
+        errors.push(ValidationError::EmptyName);
+    }
+    let mut seen = HashSet::new();
+    for item in &folder.items {
+        if !app_ids.contains(item) {
+            errors.push(ValidationError::UnknownItem {
+                folder: id.clone(),
+                app: item.clone(),
+            });
         }
-
-        if errors.is_empty() {
-            Ok(())
-        } else {
-            Err(errors)
+        if !seen.insert(item) {
+            errors.push(ValidationError::DuplicateItem {
+                folder: id.clone(),
+                app: item.clone(),
+            });
         }
+    }
+    if seen.len() < 2 {
+        errors.push(ValidationError::TooFewItems(id.clone()));
+    }
+    match (folder.mode, &folder.main_app) {
+        (Mode::Main, None) => errors.push(ValidationError::MissingMainApp(id.clone())),
+        (Mode::Main, Some(main)) if !seen.contains(main) => {
+            errors.push(ValidationError::MainAppNotInItems(id.clone()));
+        }
+        (Mode::Group, Some(_)) => errors.push(ValidationError::MainAppInGroup(id.clone())),
+        _ => {}
+    }
+    if !folder.effective_close_policy().fits(folder.mode) {
+        errors.push(ValidationError::PolicyDoesNotFitMode(id.clone()));
     }
 }

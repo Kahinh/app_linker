@@ -15,15 +15,18 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
+  # Budget de taille de applinker.exe (#49). Le relever exige une justification dans la PR.
+  SIZE_BUDGET_KB: 512
 
+# Actions épinglées par SHA de commit (Dependabot les met à jour).
 jobs:
   linux:
     name: Format, lint et tests (Linux)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4 # TODO(#49): épingler par SHA
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install stable --profile minimal -c clippy,rustfmt && rustup default stable
-      - uses: actions/cache@v4 # TODO(#49): épingler par SHA
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -33,14 +36,44 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      - name: Duplication de code (seuil 2 %)
+        run: npx -y jscpd@5.4.3 --config .jscpd.json
+
+  dependencies:
+    name: Dépendances (licences, doublons, sources)
+    runs-on: ubuntu-latest
+    env:
+      CARGO_DENY_VERSION: 0.22.3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-deny
+          key: cargo-deny-${{ env.CARGO_DENY_VERSION }}
+      - run: command -v cargo-deny || cargo install cargo-deny --version "$CARGO_DENY_VERSION" --locked
+      - run: cargo deny --locked check
+      - name: Nouvelles dépendances de la PR
+        if: github.event_name == 'pull_request'
+        run: |
+          added=$(git diff --unified=0 "origin/${{ github.base_ref }}" -- Cargo.lock | sed -n 's/^+name = "\(.*\)"/\1/p')
+          {
+            echo "### Dépendances ajoutées"
+            if [ -z "$added" ]; then echo "Aucune."; else
+              echo "Chaque ajout doit être justifié dans la PR (taille, RAM, maintenance)."
+              echo "$added" | sed 's/^/- /'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ -z "$added" ] || echo "::warning::Nouvelles dépendances : $(echo $added)"
 
   windows:
     name: Lint, tests et build (Windows)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4 # TODO(#49): épingler par SHA
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install stable --profile minimal -c clippy && rustup default stable
-      - uses: actions/cache@v4 # TODO(#49): épingler par SHA
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -53,9 +86,13 @@ jobs:
       - name: Taille du binaire
         shell: pwsh
         run: |
-          $size = (Get-Item target/release/applinker.exe).Length
-          "applinker.exe : $([math]::Round($size / 1KB)) Ko" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
-      - uses: actions/upload-artifact@v4 # TODO(#49): épingler par SHA
+          $kb = [math]::Round((Get-Item target/release/applinker.exe).Length / 1KB)
+          "applinker.exe : $kb Ko (budget : $env:SIZE_BUDGET_KB Ko)" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          if ($kb -gt [int]$env:SIZE_BUDGET_KB) { "::error::applinker.exe dépasse le budget de taille"; exit 1 }
+      - name: Mesure au repos (indicative)
+        shell: pwsh
+        run: ./tools/measure-idle.ps1 -Exe target/release/applinker.exe -Seconds 60
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: applinker-${{ github.sha }}
           path: target/release/applinker.exe
