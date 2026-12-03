@@ -1,0 +1,167 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use applinker_config::{ConfigError, ConfigStore, Origin};
+use applinker_core::{App, AppId, Config, Folder, FolderId, LaunchTarget, Mode};
+
+/// Dossier temporaire unique, supprimé à la fin du test.
+struct TempDir(PathBuf);
+impl TempDir {
+    fn new() -> Self {
+        static N: AtomicU32 = AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "applinker-config-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        Self(dir)
+    }
+}
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn app(id: &str) -> App {
+    serde_json::from_value(serde_json::json!({
+        "id": id, "name": id, "launch": { "exe": format!("C:\\Apps\\{id}.exe") }
+    }))
+    .unwrap()
+}
+
+fn sample() -> Config {
+    Config {
+        apps: vec![app("a"), app("b")],
+        folders: vec![Folder {
+            id: FolderId("f".into()),
+            name: "F".into(),
+            mode: Mode::Main,
+            main_app: Some(AppId("a".into())),
+            items: vec![AppId("a".into()), AppId("b".into())],
+            enabled: true,
+            close_policy: None,
+            close_scope: None,
+            close_delay_ms: None,
+        }],
+        ..Config::default()
+    }
+}
+
+#[test]
+fn missing_file_gives_default() {
+    let t = TempDir::new();
+    let loaded = ConfigStore::new(&t.0).load().unwrap();
+    assert_eq!(loaded.origin, Origin::Default);
+    assert_eq!(loaded.config, Config::default());
+    assert!(!t.0.exists(), "charger ne crée rien sur le disque");
+}
+
+#[test]
+fn save_then_load_round_trips() {
+    let t = TempDir::new();
+    let mut store = ConfigStore::new(&t.0);
+    store.save(&sample()).unwrap();
+    let loaded = ConfigStore::new(&t.0).load().unwrap();
+    assert_eq!(loaded.origin, Origin::Primary);
+    assert_eq!(loaded.config, sample());
+    assert!(
+        !t.0.join("config.json.tmp").exists(),
+        "pas de fichier temporaire résiduel"
+    );
+}
+
+#[test]
+fn corrupted_primary_falls_back_to_backup() {
+    let t = TempDir::new();
+    let mut store = ConfigStore::new(&t.0);
+    store.save(&sample()).unwrap();
+    store.save(&sample()).unwrap(); // crée la sauvegarde
+    fs::write(t.0.join("config.json"), "{ cassé").unwrap();
+
+    let loaded = ConfigStore::new(&t.0).load().unwrap();
+    assert_eq!(loaded.origin, Origin::Backup);
+    assert_eq!(loaded.config, sample());
+    assert!(matches!(loaded.primary_error, Some(ConfigError::Parse(_))));
+}
+
+#[test]
+fn corrupted_without_backup_is_an_error() {
+    let t = TempDir::new();
+    fs::create_dir_all(&t.0).unwrap();
+    fs::write(t.0.join("config.json"), "[]").unwrap();
+    assert!(ConfigStore::new(&t.0).load().is_err());
+}
+
+#[test]
+fn invalid_config_is_not_written() {
+    let t = TempDir::new();
+    let mut bad = sample();
+    bad.folders[0].items.pop();
+    assert!(matches!(
+        ConfigStore::new(&t.0).save(&bad),
+        Err(ConfigError::Invalid(_))
+    ));
+    assert!(!t.0.join("config.json").exists());
+}
+
+#[test]
+fn newer_schema_is_never_overwritten_by_backup() {
+    let t = TempDir::new();
+    let mut store = ConfigStore::new(&t.0);
+    store.save(&sample()).unwrap();
+    store.save(&sample()).unwrap();
+    fs::write(t.0.join("config.json"), r#"{ "schemaVersion": 7 }"#).unwrap();
+    assert!(matches!(
+        ConfigStore::new(&t.0).load(),
+        Err(ConfigError::TooNew { found: 7 })
+    ));
+}
+
+#[test]
+fn unknown_fields_are_preserved_on_save() {
+    let t = TempDir::new();
+    fs::create_dir_all(&t.0).unwrap();
+    let mut doc = serde_json::to_value(sample()).unwrap();
+    doc["futureFeature"] = serde_json::json!({ "on": true });
+    doc["apps"][0]["futurePlacement"] = serde_json::json!("left");
+    fs::write(t.0.join("config.json"), serde_json::to_vec(&doc).unwrap()).unwrap();
+
+    let mut store = ConfigStore::new(&t.0);
+    let mut config = store.load().unwrap().config;
+    config.apps[0].name = "Renommée".into();
+    store.save(&config).unwrap();
+
+    let written: serde_json::Value =
+        serde_json::from_slice(&fs::read(t.0.join("config.json")).unwrap()).unwrap();
+    assert_eq!(written["futureFeature"]["on"], true);
+    assert_eq!(written["apps"][0]["futurePlacement"], "left");
+    assert_eq!(written["apps"][0]["name"], "Renommée");
+}
+
+#[test]
+fn utf8_bom_is_accepted() {
+    let t = TempDir::new();
+    fs::create_dir_all(&t.0).unwrap();
+    let mut bytes = "\u{feff}".as_bytes().to_vec();
+    bytes.extend(serde_json::to_vec(&sample()).unwrap());
+    fs::write(t.0.join("config.json"), bytes).unwrap();
+    assert_eq!(ConfigStore::new(&t.0).load().unwrap().config, sample());
+}
+
+#[test]
+fn launch_target_variants_survive_disk() {
+    let t = TempDir::new();
+    let mut c = sample();
+    c.apps[1].launch = LaunchTarget::Uri {
+        uri: "steam://rungameid/1".into(),
+    };
+    c.apps[1].detect = vec!["game.exe".into()];
+    let mut store = ConfigStore::new(&t.0);
+    store.save(&c).unwrap();
+    assert_eq!(ConfigStore::new(&t.0).load().unwrap().config, c);
+}

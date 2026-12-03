@@ -1,0 +1,138 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+use applinker_core::{
+    AppId, ClosePolicy, CloseScope, Config, FolderId, LaunchTarget, Mode, ValidationError,
+};
+
+const SPEC_EXAMPLE: &str = r#"{
+  "schemaVersion": 1,
+  "settings": { "startWithWindows": true, "closeDelayMs": 5000, "language": "system" },
+  "apps": [
+    { "id": "dofus", "name": "Dofus", "launch": { "exe": "C:\\Users\\me\\AppData\\Local\\Ankama\\Dofus\\Dofus.exe" } },
+    { "id": "maptraveller", "name": "Map Traveller", "launch": { "exe": "C:\\Tools\\MapTraveller\\MapTraveller.exe" },
+      "detect": ["MapTraveller.exe"], "startMinimized": false },
+    { "id": "discord", "name": "Discord",
+      "launch": { "exe": "C:\\Users\\me\\AppData\\Local\\Discord\\Update.exe", "args": ["--processStart", "Discord.exe"] },
+      "detect": ["Discord.exe"], "startMinimized": true, "launchDelayMs": 3000 },
+    { "id": "spotify", "name": "Spotify", "launch": { "aumid": "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify" } },
+    { "id": "game", "name": "Jeu", "launch": { "uri": "steam://rungameid/42" }, "detect": ["game.exe"] }
+  ],
+  "folders": [
+    { "id": "f-dofus", "name": "Dofus", "mode": "main", "mainApp": "dofus",
+      "items": ["dofus", "maptraveller", "discord"], "closePolicy": "withMain" },
+    { "id": "f-stream", "name": "Stream", "mode": "group", "items": ["spotify", "game"] }
+  ]
+}"#;
+
+fn spec_config() -> Config {
+    serde_json::from_str(SPEC_EXAMPLE).expect("l'exemple de la spec doit être valide")
+}
+
+#[test]
+fn spec_example_parses_and_validates() {
+    let c = spec_config();
+    assert_eq!(c.apps.len(), 5);
+    assert_eq!(c.validate(), Ok(()));
+    let discord = c.app(&AppId("discord".into())).unwrap();
+    assert!(discord.start_minimized);
+    assert_eq!(discord.launch_delay_ms, 3000);
+    assert_eq!(discord.grace_ms, 30_000, "fenêtre de grâce par défaut");
+    assert!(matches!(&discord.launch, LaunchTarget::Exe { args, .. } if args.len() == 2));
+    assert!(matches!(c.apps[3].launch, LaunchTarget::Aumid { .. }));
+    assert!(matches!(c.apps[4].launch, LaunchTarget::Uri { .. }));
+}
+
+#[test]
+fn round_trip_is_stable() {
+    let c = spec_config();
+    let json = serde_json::to_string(&c).unwrap();
+    let back: Config = serde_json::from_str(&json).unwrap();
+    assert_eq!(c, back);
+    assert!(
+        !json.contains("forceKill"),
+        "les valeurs par défaut ne sont pas écrites"
+    );
+}
+
+#[test]
+fn close_defaults_depend_on_mode() {
+    let c = spec_config();
+    let main = &c.folders[0];
+    assert_eq!(main.effective_close_policy(), ClosePolicy::WithMain);
+    assert_eq!(main.effective_close_scope(), CloseScope::OpenedByAppLinker);
+    let group = &c.folders[1];
+    assert_eq!(group.mode, Mode::Group);
+    assert_eq!(group.effective_close_policy(), ClosePolicy::AnyApp);
+    assert_eq!(
+        group.effective_close_scope(),
+        CloseScope::All,
+        "« fermer une app ferme tout le groupe » ferme tout"
+    );
+    assert_eq!(group.effective_close_delay_ms(&c.settings), 5000);
+}
+
+#[test]
+fn validation_reports_every_problem() {
+    let mut c = spec_config();
+    c.apps[1].launch = LaunchTarget::Exe {
+        exe: "MapTraveller.exe".into(),
+        args: vec![],
+        working_dir: None,
+    };
+    c.apps.push(c.apps[0].clone());
+    let f = &mut c.folders[0];
+    f.items.push(AppId("ghost".into()));
+    f.close_policy = Some(ClosePolicy::AnyApp);
+    c.folders[1].main_app = Some(AppId("spotify".into()));
+    c.folders[1].items.truncate(1);
+
+    let errors = c.validate().unwrap_err();
+    let f0 = FolderId("f-dofus".into());
+    let f1 = FolderId("f-stream".into());
+    for expected in [
+        ValidationError::RelativeExePath(AppId("maptraveller".into())),
+        ValidationError::DuplicateApp(AppId("dofus".into())),
+        ValidationError::UnknownItem {
+            folder: f0.clone(),
+            app: AppId("ghost".into()),
+        },
+        ValidationError::PolicyDoesNotFitMode(f0),
+        ValidationError::MainAppInGroup(f1.clone()),
+        ValidationError::TooFewItems(f1),
+    ] {
+        assert!(
+            errors.contains(&expected),
+            "erreur attendue absente : {expected}\n{errors:?}"
+        );
+    }
+}
+
+#[test]
+fn main_mode_requires_main_app_in_items() {
+    let mut c = spec_config();
+    c.folders[0].main_app = None;
+    assert!(
+        c.validate()
+            .unwrap_err()
+            .contains(&ValidationError::MissingMainApp(FolderId("f-dofus".into())))
+    );
+    c.folders[0].main_app = Some(AppId("spotify".into()));
+    assert!(
+        c.validate()
+            .unwrap_err()
+            .contains(&ValidationError::MainAppNotInItems(FolderId(
+                "f-dofus".into()
+            )))
+    );
+}
+
+#[test]
+fn absolute_paths() {
+    use applinker_core::validate::is_absolute_windows_path as abs;
+    assert!(abs(r"C:\a.exe"));
+    assert!(abs("d:/a.exe"));
+    assert!(abs(r"\\srv\share\a.exe"));
+    assert!(abs(r"%LOCALAPPDATA%\Discord\Update.exe"));
+    assert!(!abs("a.exe"));
+    assert!(!abs(r"..\a.exe"));
+    assert!(!abs("%oops"));
+}
