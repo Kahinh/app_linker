@@ -16,5 +16,8 @@ Maquettes HTML haute fidélité produites avec le skill `design-mockup` (#6). Re
 | 09 | Choisir une app parmi les apps installées (recherche) | canevas v1 | à valider |
 | 08 | *(Future)* Lien web dans un dossier | canevas v1 (dans 03) | à valider |
 
-## Décisions
-_À compléter au fil des itérations._
+## Décisions (issue #6)
+- **Navigation** : barre latérale des dossiers (variante retenue, validée sur le canevas v1) ; la grille de dossiers est écartée car elle cache le détail et oblige à un clic de plus.
+- **Sélecteur de mode** : contrôle segmenté avec icône et phrase d'exemple.
+- **Identité** : motif « deux anneaux liés ». Icône d'app et icônes de la zone de notification dans [`../icons/`](../icons/) (actif, suspendu, problème ; barre des tâches claire et sombre).
+- **Tokens** : [`../tokens.json`](../tokens.json) fait foi ; les maquettes en dérivent.
