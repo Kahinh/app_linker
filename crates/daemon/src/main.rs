@@ -1,6 +1,53 @@
 //! `applinker.exe` — processus résident d'App Linker.
 #![cfg_attr(windows, windows_subsystem = "windows")]
+// Hors Windows, seuls les tests utilisent ces modules.
+#![cfg_attr(not(windows), allow(dead_code))]
 
-fn main() {
-    // Composition et boucle d'événements : #10 et suivantes.
+mod opener;
+mod resident;
+mod strings;
+
+#[cfg(windows)]
+fn main() -> std::process::ExitCode {
+    match run() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            log::error!("arrêt sur erreur : {e}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+/// Le résident ne tourne que sous Windows ; ailleurs, seuls les tests sont utiles.
+#[cfg(not(windows))]
+fn main() {}
+
+#[cfg(windows)]
+fn run() -> Result<(), applinker_platform::Error> {
+    use applinker_config::ConfigStore;
+    use applinker_platform as platform;
+
+    // `--background` : lancement automatique à l'ouverture de session, sans rien afficher.
+    let background = std::env::args().any(|a| a == "--background");
+    let Some(_instance) = platform::SingleInstance::acquire()? else {
+        if !background {
+            platform::notify_running_instance()?;
+        }
+        return Ok(());
+    };
+    platform::use_per_monitor_dpi();
+
+    let config_dir = applinker_config::default_dir();
+    let (language, unreadable) = match config_dir.as_ref().map(|d| ConfigStore::new(d).load()) {
+        Some(Ok(loaded)) => (loaded.config.settings.language, false),
+        Some(Err(e)) => {
+            log::error!("{e}");
+            ("system".to_owned(), true)
+        }
+        None => ("system".to_owned(), false),
+    };
+    let strings = strings::select(&language, platform::prefers_french());
+    let mut resident =
+        resident::Resident::new(strings, unreadable, opener::UiOpener { config_dir });
+    platform::run(&mut resident)
 }

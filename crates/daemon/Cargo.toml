@@ -15,6 +15,7 @@ applinker-core.workspace = true
 applinker-config.workspace = true
 applinker-ipc.workspace = true
 applinker-log.workspace = true
+log.workspace = true
 applinker-platform.workspace = true
 
 [lints]
