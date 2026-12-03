@@ -6,6 +6,7 @@
 mod folders;
 mod instances;
 mod launch;
+mod manual;
 pub mod signature;
 
 use std::collections::HashMap;
@@ -44,6 +45,23 @@ pub struct ProcessInfo {
 pub enum Origin {
     User,
     AppLinker,
+    /// Lancé par App Linker à la demande explicite de l'utilisateur (« Ouvrir le dossier ») :
+    /// déclenche comme une ouverture par l'utilisateur, se ferme comme ce qu'App Linker a ouvert.
+    Requested,
+}
+
+impl Origin {
+    /// Vaut une ouverture par l'utilisateur : peut déclencher un dossier.
+    #[must_use]
+    pub fn is_users_choice(self) -> bool {
+        self != Self::AppLinker
+    }
+
+    /// Démarré par App Linker : fermé par défaut, arrêt forcé possible si l'app l'autorise.
+    #[must_use]
+    pub fn is_launched_by_app_linker(self) -> bool {
+        self != Self::User
+    }
 }
 
 /// Entrée du moteur.
@@ -63,6 +81,10 @@ pub enum Event {
         startup: bool,
     },
     ConfigChanged(Config),
+    /// « Ouvrir le dossier » : comme si l'utilisateur ouvrait son déclencheur ; lance ce qui manque.
+    OpenFolder(FolderId),
+    /// « Fermer le dossier » : ferme ce qu'App Linker a ouvert, principale comprise.
+    CloseFolder(FolderId),
     Pause,
     Resume,
     /// L'échéance demandée par [`Engine::next_deadline`] est atteinte.
@@ -146,6 +168,10 @@ impl Engine {
                 self.reconcile(processes, startup, now, &mut out)
             }
             Event::ConfigChanged(config) => self.on_config(config, now),
+            Event::OpenFolder(id) if !self.paused => self.open_folder(&id, now, &mut out),
+            Event::CloseFolder(id) if !self.paused => self.close_folder(&id, now, &mut out),
+            // Suspendu : les actions manuelles sont ignorées, comme les autres événements.
+            Event::OpenFolder(_) | Event::CloseFolder(_) => {}
             Event::Pause => self.pause(),
             Event::Resume => {
                 self.paused = false;
@@ -270,15 +296,16 @@ impl Engine {
     /// Origine d'un nouveau processus : `AppLinker` si un lancement de l'une de ses apps était en cours.
     /// Dans tous les cas, l'app tourne : ses lancements en attente sont soldés.
     fn claim_origin(&mut self, apps: &[AppId]) -> Origin {
-        let ours = apps.iter().any(|a| self.launches.is_pending(a));
+        let pending = apps.iter().filter_map(|a| self.launches.pending_origin(a));
+        // Une demande explicite l'emporte : le processus vaut alors une ouverture par l'utilisateur.
+        let origin = pending.fold(Origin::User, |found, o| match (found, o) {
+            (Origin::Requested, _) | (_, Origin::Requested) => Origin::Requested,
+            _ => Origin::AppLinker,
+        });
         for app in apps {
             self.launches.detected(app);
         }
-        if ours {
-            Origin::AppLinker
-        } else {
-            Origin::User
-        }
+        origin
     }
 
     fn on_config(&mut self, config: Config, now: Millis) {

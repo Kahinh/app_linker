@@ -82,7 +82,8 @@ Par élément : écran (identifiant stable), zone (plein, moitiés, quarts, pers
 Implémenté dans `applinker_core::engine` (`Engine::handle(event, now) -> Vec<Command>`, puis `next_deadline()`).
 ```
 événements : Started(processus), Exited(clé), Launched(app), LaunchFailed{app, raison},
-             Reconcile{processus, startup}, ConfigChanged(config), Pause, Resume, Tick
+             Reconcile{processus, startup}, ConfigChanged(config), OpenFolder(dossier),
+             CloseFolder(dossier), Pause, Resume, Tick
 commandes  : Launch(app), Close{processus, app, force}, Notify(LaunchFailed | NotDetected)
 ```
 - Fonction pure, déterministe, sans I/O ; les effets sont exécutés par le contrôleur (`platform`).
@@ -90,6 +91,7 @@ commandes  : Launch(app), Close{processus, app, force}, Notify(LaunchFailed | No
 - Pas de minuteur périodique : l'appelant arme un seul minuteur ponctuel sur `next_deadline()` et renvoie `Tick`.
 - Clé d'identité d'un processus : PID + date de création ; `Close` porte aussi le chemin d'image pour la vérification.
 - Les deux modes ne diffèrent que par le **déclencheur** (principale quelle que soit son origine / tout élément d'origine `User`) et la **condition de fermeture** (`closePolicy`) ; `never` remet le dossier au repos, sans rien fermer, quand plus aucun déclencheur ne tourne.
+- Origine `Requested` : processus lancé par « Ouvrir le dossier » (la principale, ou le premier élément d'un groupe). Il déclenche comme une ouverture par l'utilisateur, mais se ferme comme ce qu'App Linker a ouvert. « Fermer le dossier » ferme tout ce qu'App Linker a ouvert, principale comprise, sauf ce que requiert un autre dossier actif. Ces actions sont ignorées pendant la suspension.
 - Déterministe : les échéances de dossiers sont traitées dans l'ordre de la configuration.
 - Scénarios : `crates/core/tests/engine_*.rs` (banc commun `tests/common`).
 

@@ -9,16 +9,16 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconFromResourceEx, CreatePopupMenu, DestroyIcon, DestroyMenu, GetCursorPos,
-    HICON, HMENU, LR_DEFAULTCOLOR, MF_CHECKED, MF_DEFAULT, MF_POPUP, MF_SEPARATOR, MF_STRING,
-    MF_UNCHECKED, PostMessageW, SetForegroundWindow, TPM_RETURNCMD, TPM_RIGHTBUTTON,
-    TrackPopupMenu, WM_APP, WM_CONTEXTMENU, WM_LBUTTONDBLCLK, WM_NULL,
+    HICON, HMENU, LR_DEFAULTCOLOR, MF_CHECKED, MF_DEFAULT, MF_ENABLED, MF_GRAYED, MF_POPUP,
+    MF_SEPARATOR, MF_STRING, MF_UNCHECKED, PostMessageW, SetForegroundWindow, TPM_RETURNCMD,
+    TPM_RIGHTBUTTON, TrackPopupMenu, WM_APP, WM_CONTEXTMENU, WM_LBUTTONDBLCLK, WM_NULL,
 };
 use windows::core::PCWSTR;
 
 use super::Error;
 use super::system::{small_icon_px, taskbar};
 use crate::icons;
-use crate::shell::{ShellEvent, TrayView};
+use crate::shell::{FolderAction, ShellEvent, TrayView};
 
 /// Message de rappel de l'icône.
 pub(super) const MSG_TRAY: u32 = WM_APP + 1;
@@ -149,10 +149,8 @@ pub(super) fn show_menu(hwnd: HWND, view: &TrayView) -> Option<ShellEvent> {
         CMD_OPEN => Some(ShellEvent::Open),
         CMD_TOGGLE => Some(ShellEvent::TogglePause),
         CMD_QUIT => Some(ShellEvent::Quit),
-        id if (CMD_FOLDER..CMD_FOLDER + view.folders.len()).contains(&id) => {
-            Some(ShellEvent::ToggleFolder(id - CMD_FOLDER))
-        }
-        _ => None,
+        id => FolderAction::from_command(CMD_FOLDER, view.folders.len(), id)
+            .map(|(rank, action)| ShellEvent::Folder { rank, action }),
     }
 }
 
@@ -203,7 +201,8 @@ unsafe fn fill_and_track(hwnd: HWND, menu: HMENU, view: &TrayView) -> Result<usi
     }
 }
 
-/// Sous-menu « Dossiers » à cases cochées, détruit avec `menu` qui le possède.
+/// Un sous-menu par dossier : ouvrir, fermer, activé. Chaque sous-menu est rattaché à `menu`
+/// dès sa création : la destruction de `menu` le libère, même en cas d'erreur.
 ///
 /// # Safety
 /// `menu` est un menu valide.
@@ -211,30 +210,40 @@ unsafe fn append_folders(menu: HMENU, view: &TrayView) -> Result<(), Error> {
     if view.folders.is_empty() {
         return Ok(());
     }
-    let title = wide(&view.folders_label);
-    // SAFETY: le sous-menu est rattaché à `menu` dès sa création, qui le détruira même en
-    // cas d'erreur ; les tampons UTF-16 sont copiés par AppendMenuW.
-    unsafe {
-        let sub = CreatePopupMenu()?;
-        if let Err(e) = AppendMenuW(menu, MF_POPUP, sub.0 as usize, PCWSTR(title.as_ptr())) {
-            DestroyMenu(sub)?;
-            return Err(e);
-        }
-        for (rank, folder) in view.folders.iter().enumerate() {
-            let label = wide(&folder.label);
+    // SAFETY: menu valide.
+    unsafe { AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null())? };
+    for (rank, folder) in view.folders.iter().enumerate() {
+        let title = wide(&folder.label);
+        // SAFETY: voir la documentation de la fonction ; tampons copiés par AppendMenuW.
+        unsafe {
+            let sub = CreatePopupMenu()?;
+            if let Err(e) = AppendMenuW(menu, MF_POPUP, sub.0 as usize, PCWSTR(title.as_ptr())) {
+                DestroyMenu(sub)?;
+                return Err(e);
+            }
+            let items = [
+                (FolderAction::Open, &view.open_folder_label, !folder.enabled),
+                (FolderAction::Close, &view.close_folder_label, !folder.open),
+            ];
+            for (action, label, grayed) in items {
+                let label = wide(label);
+                let state = if grayed { MF_GRAYED } else { MF_ENABLED };
+                let id = action.command(CMD_FOLDER, rank);
+                AppendMenuW(sub, MF_STRING | state, id, PCWSTR(label.as_ptr()))?;
+            }
+            AppendMenuW(sub, MF_SEPARATOR, 0, PCWSTR::null())?;
+            let label = wide(&view.enabled_label);
             let check = if folder.enabled {
                 MF_CHECKED
             } else {
                 MF_UNCHECKED
             };
-            AppendMenuW(
-                sub,
-                MF_STRING | check,
-                CMD_FOLDER + rank,
-                PCWSTR(label.as_ptr()),
-            )?;
+            let id = FolderAction::ToggleEnabled.command(CMD_FOLDER, rank);
+            AppendMenuW(sub, MF_STRING | check, id, PCWSTR(label.as_ptr()))?;
         }
     }
+    // SAFETY: menu valide.
+    unsafe { AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null())? };
     Ok(())
 }
 
