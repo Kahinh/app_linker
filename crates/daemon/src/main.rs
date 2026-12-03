@@ -38,7 +38,7 @@ fn run() -> Result<(), applinker_platform::Error> {
     if let Some(dir) = applinker_log::default_dir() {
         applinker_log::init(dir);
     }
-    log::info!("démarrage, version {}", env!("CARGO_PKG_VERSION"));
+    log::info!("démarrage, version {}", version());
     platform::use_per_monitor_dpi();
 
     let config_dir = applinker_config::default_dir();
@@ -78,5 +78,14 @@ fn sync_autostart(enabled: bool) {
     match applinker_platform::sync_autostart(enabled, &exe) {
         Ok(state) => log::info!("démarrage avec Windows : {state:?}"),
         Err(e) => log::error!("démarrage avec Windows : {e}"),
+    }
+}
+
+/// Version et commit (`APPLINKER_COMMIT`, fourni par la CI de préversion), ex. `0.1.0 (3f2a9c1)`.
+fn version() -> String {
+    let base = env!("CARGO_PKG_VERSION");
+    match option_env!("APPLINKER_COMMIT") {
+        Some(commit) => format!("{base} ({})", &commit[..commit.len().min(7)]),
+        None => base.to_owned(),
     }
 }
