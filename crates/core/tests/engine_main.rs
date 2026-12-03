@@ -1,34 +1,17 @@
 //! Scénarios du mode App principale (`docs/spec.md` §7), horloge et processus simulés.
 
+mod common;
+
 use applinker_core::engine::{
-    Command, Engine, Event, FolderPhase, MAX_ATTEMPTS, Millis, Notice, ProcessInfo, ProcessKey,
+    Command, Event, FolderPhase, MAX_ATTEMPTS, Notice, ProcessInfo, ProcessKey,
 };
-use applinker_core::{
-    App, AppId, ClosePolicy, CloseScope, Config, Folder, FolderId, LaunchTarget, Mode,
-};
+use applinker_core::{ClosePolicy, CloseScope, Config, LaunchTarget};
+use common::{Sim, app, closed_keys, id, launch, main_folder};
 
 const DOFUS: &str = r"C:\Games\Dofus\Dofus.exe";
 const MAP: &str = r"C:\Tools\MapTraveller\MapTraveller.exe";
 const DISCORD_UPDATE: &str = r"C:\Discord\Update.exe";
 const DISCORD: &str = r"C:\Discord\app-1.0\Discord.exe";
-
-fn app(id: &str, exe: &str) -> App {
-    App::exe(id, exe)
-}
-
-fn main_folder(id: &str, main: &str, items: &[&str]) -> Folder {
-    Folder {
-        id: FolderId(id.into()),
-        name: id.into(),
-        mode: Mode::Main,
-        main_app: Some(AppId(main.into())),
-        items: items.iter().map(|i| AppId((*i).into())).collect(),
-        enabled: true,
-        close_policy: None,
-        close_scope: None,
-        close_delay_ms: None,
-    }
-}
 
 fn dofus_config() -> Config {
     let mut discord = app("discord", DISCORD_UPDATE);
@@ -39,88 +22,6 @@ fn dofus_config() -> Config {
         folders: vec![main_folder("f", "dofus", &["dofus", "map"])],
         ..Config::default()
     }
-}
-
-fn id(s: &str) -> AppId {
-    AppId(s.into())
-}
-
-fn launch(s: &str) -> Command {
-    Command::Launch(id(s))
-}
-
-/// Simulateur : horloge, PID et exécution « parfaite » optionnelle des lancements.
-struct Sim {
-    engine: Engine,
-    now: Millis,
-    next_pid: u32,
-}
-
-impl Sim {
-    fn new(config: Config) -> Self {
-        Self {
-            engine: Engine::new(config),
-            now: 0,
-            next_pid: 100,
-        }
-    }
-
-    fn send(&mut self, event: Event) -> Vec<Command> {
-        self.engine.handle(event, self.now)
-    }
-
-    fn start(&mut self, image: &str) -> (ProcessKey, Vec<Command>) {
-        self.next_pid += 4;
-        let key = ProcessKey {
-            pid: self.next_pid,
-            created: self.now,
-        };
-        let out = self.send(Event::Started(ProcessInfo {
-            key,
-            image: image.into(),
-        }));
-        (key, out)
-    }
-
-    fn exit(&mut self, key: ProcessKey) -> Vec<Command> {
-        self.send(Event::Exited(key))
-    }
-
-    /// Avance l'horloge en livrant les Tick aux échéances demandées.
-    fn advance(&mut self, ms: Millis) -> Vec<Command> {
-        let end = self.now + ms;
-        let mut out = Vec::new();
-        while let Some(at) = self.engine.next_deadline().filter(|&at| at <= end) {
-            self.now = self.now.max(at);
-            out.extend(self.send(Event::Tick));
-        }
-        self.now = end;
-        out
-    }
-
-    /// Le contrôleur lance l'app et son processus apparaît.
-    fn complete_launch(&mut self, app: &str, image: &str) -> ProcessKey {
-        assert!(self.send(Event::Launched(id(app))).is_empty());
-        let (key, out) = self.start(image);
-        assert!(
-            out.is_empty(),
-            "un processus lancé par App Linker ne déclenche rien : {out:?}"
-        );
-        key
-    }
-
-    fn phase(&self, folder: &str) -> FolderPhase {
-        self.engine.phase(&FolderId(folder.into()))
-    }
-}
-
-fn closed_keys(out: &[Command]) -> Vec<ProcessKey> {
-    out.iter()
-        .filter_map(|c| match c {
-            Command::Close { process, .. } => Some(process.key),
-            _ => None,
-        })
-        .collect()
 }
 
 #[test]

@@ -1,0 +1,154 @@
+//! Scénarios du mode Groupe et des dossiers croisés (`docs/spec.md` §7, S6–S11).
+
+mod common;
+
+use applinker_core::engine::{Command, FolderPhase, ProcessKey};
+use applinker_core::{ClosePolicy, Config, Folder};
+use common::{Sim, app, closed_keys, group_folder, launch, main_folder};
+
+const A: &str = r"C:\Apps\A.exe";
+const B: &str = r"C:\Apps\B.exe";
+const C: &str = r"C:\Apps\C.exe";
+const D: &str = r"C:\Apps\D.exe";
+
+fn config(folders: Vec<Folder>) -> Config {
+    Config {
+        apps: vec![app("a", A), app("b", B), app("c", C)],
+        folders,
+        ..Config::default()
+    }
+}
+
+fn group(policy: ClosePolicy) -> Config {
+    let mut folder = group_folder("g", &["a", "b", "c"]);
+    folder.close_policy = Some(policy);
+    config(vec![folder])
+}
+
+/// L'utilisateur ouvre B ; App Linker lance A puis C.
+fn open_b(sim: &mut Sim) -> [ProcessKey; 3] {
+    let (b, out) = sim.start(B);
+    assert_eq!(out, vec![launch("a"), launch("c")], "ordre du dossier");
+    let a = sim.complete_launch("a", A);
+    let c = sim.complete_launch("c", C);
+    [a, b, c]
+}
+
+#[test]
+fn s6_opening_any_item_launches_the_others() {
+    let mut sim = Sim::new(group(ClosePolicy::AnyApp));
+    open_b(&mut sim);
+    assert_eq!(sim.phase("g"), FolderPhase::Active);
+}
+
+#[test]
+fn s7_closing_any_app_closes_the_others_once_without_loop() {
+    let mut sim = Sim::new(group(ClosePolicy::AnyApp));
+    let [a, b, c] = open_b(&mut sim);
+    sim.exit(a);
+    let out = sim.advance(5_000);
+    assert_eq!(closed_keys(&out), vec![b, c]);
+    assert!(
+        out.iter().all(
+            |cmd| !matches!(cmd, Command::Close { process, force: true, .. } if process.key == b)
+        ),
+        "B, ouverte par l'utilisateur, n'est jamais tuée"
+    );
+    assert!(sim.exit(b).is_empty());
+    assert!(
+        sim.exit(c).is_empty(),
+        "les fermetures ne redéclenchent rien"
+    );
+    assert!(sim.advance(60_000).is_empty());
+    assert_eq!(sim.phase("g"), FolderPhase::Idle);
+}
+
+#[test]
+fn s8_s9_last_trigger_waits_for_the_apps_the_user_opened() {
+    let mut sim = Sim::new(group(ClosePolicy::LastTrigger));
+    let [a, b, c] = open_b(&mut sim);
+    sim.exit(a);
+    assert!(sim.advance(60_000).is_empty(), "S8 : fermer A ne fait rien");
+    assert_eq!(sim.phase("g"), FolderPhase::Active);
+    sim.exit(b);
+    assert_eq!(
+        closed_keys(&sim.advance(5_000)),
+        vec![c],
+        "S9 : A n'est pas relancée, C est fermée"
+    );
+}
+
+#[test]
+fn apps_launched_by_app_linker_never_trigger() {
+    let mut cfg = group(ClosePolicy::AnyApp);
+    cfg.folders = vec![
+        main_folder("m", "a", &["a", "b"]),
+        group_folder("g", &["b", "c"]),
+    ];
+    let mut sim = Sim::new(cfg);
+    let (_, out) = sim.start(A);
+    assert_eq!(out, vec![launch("b")]);
+    sim.complete_launch("b", B);
+    assert_eq!(sim.phase("g"), FolderPhase::Idle, "pas de cascade");
+}
+
+#[test]
+fn reopening_during_the_delay_cancels_the_close() {
+    let mut sim = Sim::new(group(ClosePolicy::AnyApp));
+    let [a, ..] = open_b(&mut sim);
+    sim.exit(a);
+    sim.advance(2_000);
+    let (_, out) = sim.start(A);
+    assert!(out.is_empty(), "rien n'est relancé");
+    assert!(sim.advance(60_000).is_empty());
+    assert_eq!(sim.phase("g"), FolderPhase::Active);
+}
+
+#[test]
+fn never_policy_lets_the_group_rest_when_its_triggers_are_gone() {
+    let mut sim = Sim::new(group(ClosePolicy::Never));
+    let [a, b, _] = open_b(&mut sim);
+    sim.exit(a);
+    assert_eq!(sim.phase("g"), FolderPhase::Active);
+    sim.exit(b);
+    assert!(sim.advance(60_000).is_empty());
+    assert_eq!(sim.phase("g"), FolderPhase::Idle);
+}
+
+#[test]
+fn s10_opening_x_launches_the_group_and_the_main_folder_items() {
+    let mut f1 = group_folder("f1", &["a", "b"]);
+    f1.close_policy = Some(ClosePolicy::AnyApp);
+    let f2 = main_folder("f2", "a", &["a", "c"]);
+    let mut sim = Sim::new(config(vec![f1, f2]));
+    let (a, out) = sim.start(A);
+    assert_eq!(out, vec![launch("b"), launch("c")]);
+    let b = sim.complete_launch("b", B);
+    let c = sim.complete_launch("c", C);
+    sim.exit(a);
+    let mut closed = closed_keys(&sim.advance(5_000));
+    closed.sort();
+    assert_eq!(closed, vec![b, c], "fermer X ferme Y et Z");
+}
+
+#[test]
+fn s11_app_required_by_another_active_folder_is_kept() {
+    let mut f1 = group_folder("f1", &["a", "b"]);
+    f1.close_policy = Some(ClosePolicy::AnyApp);
+    let f2 = main_folder("f2", "a", &["a", "c"]);
+    let f3 = main_folder("f3", "d", &["d", "b"]);
+    let mut cfg = config(vec![f1, f2, f3]);
+    cfg.apps.push(app("d", D));
+    let mut sim = Sim::new(cfg);
+    sim.start(D);
+    sim.complete_launch("b", B);
+    let (a, out) = sim.start(A);
+    assert_eq!(out, vec![launch("c")], "B tourne déjà");
+    let c = sim.complete_launch("c", C);
+    sim.exit(a);
+    assert_eq!(
+        closed_keys(&sim.advance(5_000)),
+        vec![c],
+        "Z fermée, Y conservée pour F3"
+    );
+}

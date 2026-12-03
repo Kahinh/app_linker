@@ -1,6 +1,7 @@
 //! Machine à états des dossiers : Idle → Active → PendingClose → Closing → Idle.
 //!
-//! Mode App principale (#17). Le mode Groupe arrive avec #21 : ses dossiers restent inactifs.
+//! Mode App principale (#17) et mode Groupe (#21) : seuls changent le déclencheur et la
+//! condition de fermeture ; activation, anti-rebond et fermeture sont communs.
 
 use std::collections::HashSet;
 
@@ -44,18 +45,30 @@ impl Phase {
     }
 }
 
-/// Dossiers pris en charge par le moteur : activés, en mode App principale.
-fn handled(folder: &Folder) -> Option<&AppId> {
-    match (folder.enabled, folder.mode, &folder.main_app) {
-        (true, Mode::Main, Some(main)) => Some(main),
-        _ => None,
+/// Dossiers pris en charge par le moteur : activés et bien formés.
+fn handled(folder: &Folder) -> bool {
+    folder.enabled && (folder.mode == Mode::Group || folder.main_app.is_some())
+}
+
+/// Une instance de `app`, d'origine `origin`, déclenche-t-elle `folder` ?
+/// Mode App principale : la principale, quelle que soit son origine (`docs/spec.md` §4.1).
+/// Mode Groupe : n'importe quel élément, seulement s'il a été ouvert par l'utilisateur.
+fn triggers(folder: &Folder, app: &AppId, origin: Origin) -> bool {
+    match folder.mode {
+        Mode::Main => folder.main_app.as_ref() == Some(app),
+        Mode::Group => origin == Origin::User && folder.items.contains(app),
     }
 }
 
 impl Engine {
-    /// Mode App principale : l'origine de la principale est indifférente (`docs/spec.md` §4.1).
-    pub(super) fn on_app_started(&mut self, app: &AppId, now: Millis, out: &mut Vec<Command>) {
-        for id in self.folders_with_main(app) {
+    pub(super) fn on_app_started(
+        &mut self,
+        app: &AppId,
+        origin: Origin,
+        now: Millis,
+        out: &mut Vec<Command>,
+    ) {
+        for id in self.folders_triggered_by(app, origin) {
             match self.phases.get(&id) {
                 None => self.activate(&id, true, now, out),
                 Some(Phase::PendingClose { .. }) => {
@@ -67,18 +80,31 @@ impl Engine {
         }
     }
 
+    /// Une instance de `app` s'est terminée : chaque dossier actif qui la contient
+    /// évalue sa condition de fermeture (`closePolicy`).
     pub(super) fn on_app_exited(&mut self, app: &AppId, now: Millis) {
-        if self.instances.is_running(app) {
-            return; // multicompte : une autre instance tourne encore
-        }
-        for id in self.folders_with_main(app) {
-            if self.phases.get(&id) != Some(&Phase::Active) {
-                continue;
-            }
-            let Some(folder) = self.folder(&id) else {
+        // Multicompte : l'app n'est « fermée » qu'avec sa dernière instance.
+        let gone = !self.instances.is_running(app);
+        let active: Vec<FolderId> = self
+            .phases
+            .iter()
+            .filter(|(_, p)| **p == Phase::Active)
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in active {
+            let Some(folder) = self.folder(&id).filter(|f| f.items.contains(app)) else {
                 continue;
             };
-            if folder.effective_close_policy() == ClosePolicy::Never {
+            let policy = folder.effective_close_policy();
+            let ends = match policy {
+                ClosePolicy::WithMain => gone && folder.main_app.as_ref() == Some(app),
+                ClosePolicy::AnyApp => gone,
+                ClosePolicy::LastTrigger | ClosePolicy::Never => !self.has_trigger(folder),
+            };
+            if !ends {
+                continue;
+            }
+            if policy == ClosePolicy::Never {
                 self.phases.remove(&id);
             } else {
                 let until =
@@ -89,7 +115,6 @@ impl Engine {
         self.cancel_unwanted_launches();
     }
 
-    /// Une app fermée par le dossier vient de se terminer : sa sortie ne déclenche rien d'autre.
     pub(super) fn closing_progress(&mut self, key: ProcessKey) {
         self.phases.retain(|_, phase| match phase {
             Phase::Closing { remaining, .. } => {
@@ -120,17 +145,17 @@ impl Engine {
     /// (réconciliation, reprise, changement de configuration). Lance les éléments manquants
     /// seulement si `launch`.
     pub(super) fn sync_phases(&mut self, launch: bool, now: Millis, out: &mut Vec<Command>) {
-        let handled: Vec<(FolderId, AppId)> = self
+        let handled: Vec<(FolderId, bool)> = self
             .config
             .folders
             .iter()
-            .filter_map(|f| handled(f).map(|main| (f.id.clone(), main.clone())))
+            .filter(|f| handled(f))
+            .map(|f| (f.id.clone(), self.has_trigger(f)))
             .collect();
         self.phases
             .retain(|id, _| handled.iter().any(|(h, _)| h == id));
-        for (id, main) in handled {
-            let running = self.instances.is_running(&main);
-            match (self.phases.get(&id), running) {
+        for (id, triggered) in handled {
+            match (self.phases.get(&id), triggered) {
                 (None, true) => self.activate(&id, launch, now, out),
                 (Some(Phase::PendingClose { .. }), true) => {
                     self.phases.insert(id, Phase::Active);
@@ -249,13 +274,22 @@ impl Engine {
         self.launches.cancel_unless(|app| wanted.contains(app));
     }
 
-    fn folders_with_main(&self, app: &AppId) -> Vec<FolderId> {
+    fn folders_triggered_by(&self, app: &AppId, origin: Origin) -> Vec<FolderId> {
         self.config
             .folders
             .iter()
-            .filter(|f| handled(f) == Some(app))
+            .filter(|f| handled(f) && triggers(f, app, origin))
             .map(|f| f.id.clone())
             .collect()
+    }
+
+    /// Un déclencheur du dossier tourne encore.
+    fn has_trigger(&self, folder: &Folder) -> bool {
+        folder.items.iter().any(|app| {
+            self.instances
+                .of(app)
+                .any(|(_, i)| triggers(folder, app, i.origin))
+        })
     }
 
     fn folder(&self, id: &FolderId) -> Option<&Folder> {
