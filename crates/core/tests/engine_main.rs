@@ -517,3 +517,32 @@ fn tray_app_without_force_kill_is_only_asked_to_close() {
         "arrêt forcé seulement si l'app l'autorise : {out:?}"
     );
 }
+
+#[test]
+fn folders_sharing_a_main_app_launch_each_item_once() {
+    let mut config = dofus_config();
+    config.apps[2].launch_delay_ms = 0;
+    config
+        .folders
+        .push(main_folder("g", "dofus", &["dofus", "discord", "map"]));
+    let mut sim = Sim::new(config);
+    let (dofus, out) = sim.start(DOFUS);
+    assert_eq!(out, vec![launch("map"), launch("discord")]);
+    let map = sim.complete_launch("map", MAP);
+    let discord = sim.complete_launch("discord", DISCORD);
+    sim.exit(dofus);
+    let mut closed = closed_keys(&sim.advance(5_000));
+    closed.sort();
+    assert_eq!(closed, vec![map, discord], "chaque app fermée une fois");
+    assert_eq!(
+        (sim.phase("f"), sim.phase("g")),
+        (FolderPhase::Idle, FolderPhase::Closing),
+        "f passe en premier et laisse ses apps à g, encore en attente"
+    );
+    sim.exit(map);
+    sim.exit(discord);
+    assert_eq!(
+        (sim.phase("f"), sim.phase("g")),
+        (FolderPhase::Idle, FolderPhase::Idle)
+    );
+}
