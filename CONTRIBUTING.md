@@ -11,3 +11,17 @@ Portées : `core`, `platform`, `ui`, `tray`, `config`, `update`, `ci`.
 
 ## Principes
 Sobriété, UX soignée, code bien factorisé : voir [`CLAUDE.md`](CLAUDE.md) et [`docs/`](docs/).
+
+## Garde-fous de la CI
+
+| Contrôle | Seuil | Où |
+|---|---|---|
+| Formatage, lint | `cargo fmt`, `clippy -D warnings` (Linux et cible Windows) | `Cargo.toml` `[workspace.lints]` |
+| Complexité | complexité cognitive ≤ 15, fonction ≤ 60 lignes, ≤ 5 arguments | `clippy.toml` |
+| Duplication | ≤ 2 % de code dupliqué (blocs de 60 jetons) | `.jscpd.json` |
+| Dépendances | licences permissives, aucune version en double, crates.io uniquement, aucune version retirée ; tout ajout listé dans le résumé de la PR | `deny.toml` |
+| Taille | `applinker.exe` ≤ 512 Ko (profil release : `opt-level = "s"`, LTO, `codegen-units = 1`, `panic = "abort"`, strip) | `SIZE_BUDGET_KB` dans `ci.yml` |
+| Repos (indicatif) | RAM privée < 20 Mo, CPU moyen < 0,1 % sur 60 s, avertissement si dépassé | `tools/measure-idle.ps1` |
+| Actions | épinglées par SHA, mises à jour par Dependabot | `.github/workflows/` |
+
+Relever un seuil se justifie dans la PR, chiffres à l'appui.

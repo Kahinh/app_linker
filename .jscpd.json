@@ -1,0 +1,10 @@
+{
+  "path": ["crates"],
+  "format": ["rust"],
+  "minTokens": 60,
+  "threshold": 2,
+  "ignore": ["**/target/**"],
+  "reporters": ["console"],
+  "absolute": false,
+  "gitignore": true
+}
