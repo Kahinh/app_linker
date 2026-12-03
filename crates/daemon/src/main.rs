@@ -43,7 +43,10 @@ fn run() -> Result<(), applinker_platform::Error> {
 
     let config_dir = applinker_config::default_dir();
     let (language, unreadable) = match config_dir.as_ref().map(|d| ConfigStore::new(d).load()) {
-        Some(Ok(loaded)) => (loaded.config.settings.language, false),
+        Some(Ok(loaded)) => {
+            sync_autostart(loaded.config.settings.start_with_windows);
+            (loaded.config.settings.language, false)
+        }
         Some(Err(e)) => {
             log::error!("{e}");
             ("system".to_owned(), true)
@@ -56,4 +59,24 @@ fn run() -> Result<(), applinker_platform::Error> {
     let result = platform::run(&mut resident);
     log::info!("arrêt");
     result
+}
+
+/// Réécrit l'entrée de démarrage si le réglage ou le chemin de l'exécutable a changé
+/// (après une mise à jour notamment). Les builds de développement n'y touchent pas.
+#[cfg(windows)]
+fn sync_autostart(enabled: bool) {
+    if cfg!(debug_assertions) {
+        return;
+    }
+    let exe = match std::env::current_exe() {
+        Ok(exe) => exe.to_string_lossy().into_owned(),
+        Err(e) => {
+            log::error!("chemin de l'exécutable : {e}");
+            return;
+        }
+    };
+    match applinker_platform::sync_autostart(enabled, &exe) {
+        Ok(state) => log::info!("démarrage avec Windows : {state:?}"),
+        Err(e) => log::error!("démarrage avec Windows : {e}"),
+    }
 }
