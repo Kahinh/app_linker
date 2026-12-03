@@ -15,6 +15,8 @@ pub enum ValidationError {
     EmptyLaunchTarget(AppId),
     /// URI sans schéma ou à schéma dangereux (`file:`, `javascript:`, `data:`, `vbscript:`), règle R-L1.
     UnsafeUri(AppId),
+    /// App lancée par URI ou AUMID sans `detect` : rien ne permettrait de la reconnaître.
+    MissingDetection(AppId),
     UnknownItem {
         folder: FolderId,
         app: AppId,
@@ -45,6 +47,9 @@ impl fmt::Display for ValidationError {
             }
             Self::EmptyLaunchTarget(a) => write!(f, "app « {} » : rien à lancer", a.0),
             Self::UnsafeUri(a) => write!(f, "app « {} » : adresse refusée", a.0),
+            Self::MissingDetection(a) => {
+                write!(f, "app « {} » : indiquer le processus à surveiller", a.0)
+            }
             Self::UnknownItem { folder, app } => {
                 write!(f, "dossier « {} » : app inconnue « {} »", folder.0, app.0)
             }
@@ -155,6 +160,10 @@ impl Config {
                     errors.push(ValidationError::UnsafeUri(app.id.clone()));
                 }
                 _ => {}
+            }
+            let by_shell = !matches!(app.launch, LaunchTarget::Exe { .. });
+            if by_shell && app.detect.is_empty() {
+                errors.push(ValidationError::MissingDetection(app.id.clone()));
             }
         }
         ids

@@ -4,9 +4,9 @@ use std::collections::HashSet;
 
 use applinker_core::engine::{Millis, ProcessInfo, ProcessKey};
 use applinker_core::{App, AppId, Config, Folder, FolderId, LaunchTarget, Mode};
-use applinker_platform::shell::{Flow, ShellEvent, ShellHandler, System, TrayState};
+use applinker_platform::shell::{CloseOutcome, Flow, ShellEvent, ShellHandler, System, TrayState};
 
-use super::{FORCE_AFTER_MS, Opener, Resident, SAFETY_NET_MS};
+use super::{FORCE_AFTER_MS, Opener, Resident, SAFETY_NET_MS, SHELL_CHECK_BEFORE_GRACE_END_MS};
 use crate::strings::FR;
 
 const DOFUS: &str = r"C:\Games\Dofus.exe";
@@ -60,8 +60,9 @@ impl System for Fake {
         self.running.push(info.clone());
         Ok(Some(info))
     }
-    fn close(&mut self, process: &ProcessInfo, force_after_ms: Option<u32>) {
+    fn close(&mut self, process: &ProcessInfo, force_after_ms: Option<u32>) -> CloseOutcome {
         self.closed.push((process.key, force_after_ms));
+        CloseOutcome::Requested
     }
     fn snapshot(&mut self) -> Vec<ProcessInfo> {
         self.running.clone()
@@ -235,4 +236,50 @@ fn open_and_quit() {
 fn unreadable_config_shows_error() {
     let r = Resident::new(&FR, Config::default(), true, Count::default());
     assert_eq!(r.view().state, TrayState::Error);
+}
+
+#[test]
+fn shell_launched_app_is_found_before_grace_ends_and_closed() {
+    let mut cfg = config();
+    cfg.apps[1].launch = LaunchTarget::Uri {
+        uri: "steam://rungameid/1".into(),
+    };
+    cfg.apps[1].detect = vec!["Map.exe".into()];
+    let grace = Millis::from(cfg.apps[1].grace_ms);
+    let mut r = resident(cfg);
+    let mut sys = Fake::default();
+    let dofus = start(&mut r, &mut sys, DOFUS);
+    assert_eq!(
+        sys.deadline,
+        Some(grace - SHELL_CHECK_BEFORE_GRACE_END_MS),
+        "instantané avant la fin de la grâce"
+    );
+    // Le jeu tourne, mais sa fenêtre n'a pas été vue par le shell hook.
+    sys.next_pid += 4;
+    let map = ProcessKey {
+        pid: sys.next_pid,
+        created: 1,
+    };
+    sys.running.push(ProcessInfo {
+        key: map,
+        image: MAP.into(),
+    });
+    deliver_deadline(&mut r, &mut sys);
+    assert_eq!(sys.deadline, None, "reconnu : plus d'attente");
+    r.on_event(ShellEvent::ProcessExited(dofus), &mut sys);
+    deliver_deadline(&mut r, &mut sys);
+    assert_eq!(sys.closed, vec![(map, None)], "origine App Linker : fermé");
+}
+
+#[test]
+fn store_apps_need_the_safety_net() {
+    let mut cfg = config();
+    cfg.apps[1].launch = LaunchTarget::Aumid {
+        aumid: "Vendor.Map_1!App".into(),
+    };
+    cfg.apps[1].detect = vec!["Map.exe".into()];
+    let mut r = resident(cfg);
+    let mut sys = Fake::default();
+    r.on_event(ShellEvent::Reconcile { startup: true }, &mut sys);
+    assert_eq!(sys.deadline, Some(SAFETY_NET_MS));
 }

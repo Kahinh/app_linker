@@ -13,7 +13,8 @@ const SPEC_EXAMPLE: &str = r#"{
     { "id": "discord", "name": "Discord",
       "launch": { "exe": "C:\\Users\\me\\AppData\\Local\\Discord\\Update.exe", "args": ["--processStart", "Discord.exe"] },
       "detect": ["Discord.exe"], "startMinimized": true, "launchDelayMs": 3000 },
-    { "id": "spotify", "name": "Spotify", "launch": { "aumid": "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify" } },
+    { "id": "spotify", "name": "Spotify", "launch": { "aumid": "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify" },
+      "detect": ["Spotify.exe"] },
     { "id": "game", "name": "Jeu", "launch": { "uri": "steam://rungameid/42" }, "detect": ["game.exe"] }
   ],
   "folders": [
@@ -149,4 +150,16 @@ fn uris_are_restricted() {
     assert!(!is_allowed_uri("file:///C:/evil.exe"));
     assert!(!is_allowed_uri("JavaScript:alert(1)"));
     assert!(!is_allowed_uri("pas d'adresse"));
+}
+
+#[test]
+fn shell_launched_apps_need_a_detection_signature() {
+    let mut c = spec_config();
+    c.apps[3].detect.clear();
+    assert_eq!(
+        c.validate(),
+        Err(vec![ValidationError::MissingDetection(AppId(
+            "spotify".into()
+        ))])
+    );
 }

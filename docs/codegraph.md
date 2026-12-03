@@ -58,6 +58,7 @@ _Généré par `python3 tools/codegraph.py` (vérifié en CI : arêtes interdite
 | `config` (`lib`, `migrate`, `merge`) | `ConfigStore` : chargement avec repli, migrations, écriture atomique, champs inconnus conservés. |
 | `platform::shell` | Contrat pur entre la boucle de messages et le résident (`ShellHandler`, `System`, `ShellEvent`, `TrayView`). |
 | `platform::autostart` (+ `windows::autostart`) | Démarrage avec Windows : entrée `HKCU\…\Run`, respect de `StartupApproved`. |
+| `platform::tree` | Arbre des processus : seule la racine d'une app multi-processus est retenue. |
 | `platform::icons` | Icônes tray intégrées (PNG rendus par `tools/render-tray-icons.js`), choix de taille. |
 | `platform::windows::{process, launch}` + `platform::cmdline` | Contrôleur : lancement (exe avec ligne de commande échappée, URI, AUMID), vérification d'identité (PID + création + chemin), `WM_CLOSE`, arrêt forcé vérifié, instantané des processus. |
 | `platform::windows::event_loop` | Fenêtre cachée et boucle de messages unique ; implémente `System` (lancer, fermer, instantané, échéance) ; shell hook, veille, déverrouillage. |

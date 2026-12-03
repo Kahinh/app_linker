@@ -49,6 +49,21 @@ pub enum Flow {
     Exit,
 }
 
+/// Résultat d'une demande de fermeture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloseOutcome {
+    /// `WM_CLOSE` envoyé ; l'arrêt forcé suivra au besoin s'il est autorisé.
+    Requested,
+    /// Aucune fenêtre à fermer : arrêté de force, comme l'autorise l'app.
+    Forced,
+    /// Aucune fenêtre et arrêt forcé non autorisé : l'app reste ouverte.
+    NoWindow,
+    /// Déjà terminé, ou ce n'est plus le processus attendu : rien n'a été fait.
+    Gone,
+    /// Échec système (journalisé).
+    Failed,
+}
+
 /// Services système offerts au résident pendant le traitement d'un événement.
 pub trait System {
     /// Temps monotone en millisecondes.
@@ -63,7 +78,7 @@ pub trait System {
         minimized: bool,
     ) -> Result<Option<ProcessInfo>, String>;
     /// Fermeture propre ; arrêt forcé après `force_after_ms` si fourni (et immédiat sans fenêtre).
-    fn close(&mut self, process: &ProcessInfo, force_after_ms: Option<u32>);
+    fn close(&mut self, process: &ProcessInfo, force_after_ms: Option<u32>) -> CloseOutcome;
     /// Processus en cours portant un nom retenu, désormais surveillés.
     fn snapshot(&mut self) -> Vec<ProcessInfo>;
     /// Noms d'image (minuscules, ex. `dofus.exe`) dont les processus doivent être surveillés.

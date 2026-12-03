@@ -12,7 +12,7 @@ use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
 
 use super::process::{CloseRequest, Process, request_close, snapshot, terminate, verify};
 use super::waits::Waits;
-use crate::shell::ShellEvent;
+use crate::shell::{CloseOutcome, ShellEvent};
 
 /// Raison d'une attente.
 enum Purpose {
@@ -75,17 +75,21 @@ impl Monitor {
     }
 
     /// Fermeture propre, puis arrêt forcé après `force_after_ms` si fourni.
-    pub fn close(&mut self, process: &ProcessInfo, force_after_ms: Option<u32>) {
-        let request = request_close(process);
-        match (request, force_after_ms) {
-            (Ok(CloseRequest::Sent(_)), Some(ms)) => self.force_later(process, ms),
+    pub fn close(&mut self, process: &ProcessInfo, force_after_ms: Option<u32>) -> CloseOutcome {
+        match (request_close(process), force_after_ms) {
+            (Ok(CloseRequest::Sent(_)), ms) => {
+                if let Some(ms) = ms {
+                    self.force_later(process, ms);
+                }
+                CloseOutcome::Requested
+            }
             (Ok(CloseRequest::NoWindow), Some(_)) => force_now(process),
-            (Ok(CloseRequest::NoWindow), None) => log::info!(
-                "{} : aucune fenêtre, fermeture propre impossible",
-                process.image
-            ),
-            (Ok(_), _) => {}
-            (Err(e), _) => log::warn!("fermeture de {} : {e}", process.image),
+            (Ok(CloseRequest::NoWindow), None) => CloseOutcome::NoWindow,
+            (Ok(CloseRequest::Gone), _) => CloseOutcome::Gone,
+            (Err(e), _) => {
+                log::warn!("fermeture de {} : {e}", process.image);
+                CloseOutcome::Failed
+            }
         }
     }
 
@@ -142,10 +146,16 @@ impl Monitor {
 }
 
 /// R-P2 : appelé seulement quand le moteur a autorisé l'arrêt forcé.
-fn force_now(process: &ProcessInfo) {
+fn force_now(process: &ProcessInfo) -> CloseOutcome {
     match terminate(process) {
-        Ok(true) => log::info!("{} arrêté de force", process.image),
-        Ok(false) => {}
-        Err(e) => log::warn!("arrêt forcé de {} : {e}", process.image),
+        Ok(true) => {
+            log::info!("{} arrêté de force", process.image);
+            CloseOutcome::Forced
+        }
+        Ok(false) => CloseOutcome::Gone,
+        Err(e) => {
+            log::warn!("arrêt forcé de {} : {e}", process.image);
+            CloseOutcome::Failed
+        }
     }
 }

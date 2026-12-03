@@ -28,7 +28,7 @@ use super::monitor::Monitor;
 use super::tray::{self, Click, MSG_TRAY, TrayIcon};
 use super::waits::{self, MSG_WAIT_DONE};
 use super::{Error, MSG_OPEN, WINDOW_CLASS};
-use crate::shell::{Flow, ShellEvent, ShellHandler, System};
+use crate::shell::{CloseOutcome, Flow, ShellEvent, ShellHandler, System};
 
 const TIMER_ID: usize = 1;
 
@@ -65,8 +65,8 @@ impl System for Services<'_> {
         Ok(created)
     }
 
-    fn close(&mut self, process: &ProcessInfo, force_after_ms: Option<u32>) {
-        self.monitor.close(process, force_after_ms);
+    fn close(&mut self, process: &ProcessInfo, force_after_ms: Option<u32>) -> CloseOutcome {
+        self.monitor.close(process, force_after_ms)
     }
 
     fn snapshot(&mut self) -> Vec<ProcessInfo> {

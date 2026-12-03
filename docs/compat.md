@@ -1,6 +1,6 @@
 # Compatibilité des apps réelles
 
-> Issue #50. Inventaire de référence des comportements d'apps courantes et de la stratégie **générique** d'App Linker pour chacun. Les comportements notés « à confirmer » seront vérifiés par les tests d'intégration Windows (V0.2, #56) et ce tableau mis à jour.
+> Issue #50. Inventaire de référence des comportements d'apps courantes et de la stratégie **générique** d'App Linker pour chacun. Les comportements notés « à confirmer » restent à vérifier sur les apps réelles ; la stratégie générique est couverte par les tests listés en fin de page (#56).
 
 ## Principes retenus
 1. **Aucun code spécifique à une app.** Chaque cas se règle avec les options génériques du modèle (`docs/spec.md` §2).
@@ -36,5 +36,16 @@
 ## Énumération des apps installées (pour #68)
 Sources croisées : `shell:AppsFolder` (référence), raccourcis `Programs` (utilisateur + commun), clés `Uninstall`. Chaque entrée produit `launch` + `detect` par défaut ; une entrée identifiée comme launcher (connue par son schéma `Update.exe --processStart` ou après « Détecter automatiquement ») reçoit sa signature dédiée.
 
-## Scénarios de test dérivés (V0.2, #56)
-C1 launcher qui quitte en < 2 s · C2 app qui se réduit dans le tray sur `WM_CLOSE` · C3 hand-off vers instance existante · C4 multi-processus même nom · C5 processus élevé · C6 exe introuvable · C7 lancement par URI · C8 lancement par AUMID.
+## Scénarios de test (V0.2, #56)
+
+| Cas | Comportement d'App Linker | Test |
+|---|---|---|
+| C1 launcher qui quitte vite | Sortie du launcher ignorée ; l'app détectée dans la grâce est attribuée à App Linker | `engine_main::s13_launcher_hands_off_within_grace_window` |
+| C2 réduit dans le tray | `WM_CLOSE` seulement ; sans fenêtre et sans `forceKill`, l'app reste ouverte et le journal le dit (« activer l'arrêt forcé ») | `engine_main::tray_app_without_force_kill_is_only_asked_to_close`, `CloseOutcome::NoWindow` |
+| C3 hand-off | Une app déjà ouverte n'est pas relancée ni fermée | `engine_main::s5_app_opened_by_user_is_left_alone` |
+| C4 multi-processus | L'instantané ne rend que la racine (parent d'un autre nom) | `platform::tree` |
+| C5 élevé | Jamais d'élévation ; raison remontée après les tentatives | `engine_main::elevation_is_never_requested_and_the_reason_is_reported` |
+| C6 introuvable | Tentatives plafonnées puis signalement | `engine_main::s12_failed_launch_is_retried_then_reported` |
+| C7 URI | `detect` obligatoire ; instantané peu avant la fin de la grâce pour attribuer l'app même si sa fenêtre n'a pas été vue | `model::shell_launched_apps_need_a_detection_signature`, `resident_tests::shell_launched_app_is_found_before_grace_ends_and_closed`, `engine_main::protocol_launch_is_attributed_when_the_game_appears_late` |
+| C8 AUMID | Idem C7 ; la fenêtre appartient à `ApplicationFrameHost`, d'où le filet de sécurité (60 s) pour les ouvertures par l'utilisateur | `resident_tests::store_apps_need_the_safety_net` |
+| Dossier versionné | `matchByName` | `engine_main::versioned_folder_is_followed_by_image_name` |
