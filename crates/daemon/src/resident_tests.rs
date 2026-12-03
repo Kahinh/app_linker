@@ -6,17 +6,31 @@ use applinker_core::engine::{Millis, ProcessInfo, ProcessKey};
 use applinker_core::{App, AppId, Config, Folder, FolderId, LaunchTarget, Mode};
 use applinker_platform::shell::{CloseOutcome, Flow, ShellEvent, ShellHandler, System, TrayState};
 
-use super::{FORCE_AFTER_MS, Opener, Resident, SAFETY_NET_MS, SHELL_CHECK_BEFORE_GRACE_END_MS};
+use super::{FORCE_AFTER_MS, Host, Resident, SAFETY_NET_MS, SHELL_CHECK_BEFORE_GRACE_END_MS};
 use crate::strings::FR;
 
 const DOFUS: &str = r"C:\Games\Dofus.exe";
 const MAP: &str = r"C:\Tools\Map.exe";
 
+/// Poste simulé : compte les ouvertures ; la configuration « sur disque » est `disk`.
 #[derive(Default)]
-struct Count(u32);
-impl Opener for Count {
+struct Count {
+    opened: u32,
+    disk: Option<Config>,
+}
+impl Host for Count {
     fn open(&mut self) {
-        self.0 += 1;
+        self.opened += 1;
+    }
+    fn set_folder_enabled(&mut self, folder: &FolderId, enabled: bool) -> Result<Config, String> {
+        let disk = self.disk.as_mut().ok_or("lecture seule")?;
+        let target = disk
+            .folders
+            .iter_mut()
+            .find(|f| &f.id == folder)
+            .ok_or("absent")?;
+        target.enabled = enabled;
+        Ok(disk.clone())
     }
 }
 
@@ -228,7 +242,7 @@ fn open_and_quit() {
     let mut r = resident(config());
     let mut sys = Fake::default();
     r.on_event(ShellEvent::Open, &mut sys);
-    assert_eq!(r.opener.0, 1);
+    assert_eq!(r.host.opened, 1);
     assert_eq!(r.on_event(ShellEvent::Quit, &mut sys), Flow::Exit);
 }
 
@@ -282,4 +296,46 @@ fn store_apps_need_the_safety_net() {
     let mut sys = Fake::default();
     r.on_event(ShellEvent::Reconcile { startup: true }, &mut sys);
     assert_eq!(sys.deadline, Some(SAFETY_NET_MS));
+}
+
+#[test]
+fn folders_are_listed_and_toggled_from_the_menu() {
+    let mut r = Resident::new(
+        &FR,
+        config(),
+        false,
+        Count {
+            disk: Some(config()),
+            ..Count::default()
+        },
+    );
+    let mut sys = Fake::default();
+    r.on_event(ShellEvent::Reconcile { startup: true }, &mut sys);
+    assert_eq!(r.view().folders_label, "Dossiers");
+    assert!(r.view().folders[0].enabled);
+
+    r.on_event(ShellEvent::ToggleFolder(0), &mut sys);
+    assert!(!r.view().folders[0].enabled, "enregistré puis appliqué");
+    assert!(sys.names.is_empty(), "plus rien à surveiller");
+    start(&mut r, &mut sys, DOFUS);
+    assert!(
+        sys.launched.is_empty(),
+        "dossier désactivé : rien ne se passe"
+    );
+
+    r.on_event(ShellEvent::ToggleFolder(0), &mut sys);
+    assert_eq!(sys.names.len(), 2);
+    assert!(
+        sys.launched.is_empty(),
+        "réactivé alors que Dofus tourne : actif, sans lancement en rafale"
+    );
+}
+
+#[test]
+fn a_folder_that_cannot_be_saved_stays_as_it_was() {
+    let mut r = resident(config());
+    let mut sys = Fake::default();
+    r.on_event(ShellEvent::ToggleFolder(0), &mut sys);
+    assert!(r.view().folders[0].enabled);
+    r.on_event(ShellEvent::ToggleFolder(7), &mut sys);
 }

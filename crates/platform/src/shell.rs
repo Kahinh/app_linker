@@ -21,6 +21,16 @@ pub struct TrayView {
     pub open_label: String,
     pub toggle_label: String,
     pub quit_label: String,
+    /// Titre du sous-menu des dossiers ; sans dossier, le sous-menu n'est pas affiché.
+    pub folders_label: String,
+    pub folders: Vec<FolderEntry>,
+}
+
+/// Un dossier dans le menu : cocher l'active, décocher la désactive.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderEntry {
+    pub label: String,
+    pub enabled: bool,
 }
 
 /// Événement remonté par la boucle de messages.
@@ -32,6 +42,8 @@ pub enum ShellEvent {
     TogglePause,
     /// « Quitter ».
     Quit,
+    /// Activer / désactiver le dossier de rang donné dans [`TrayView::folders`].
+    ToggleFolder(usize),
     /// Un processus surveillé (nom d'image retenu par [`System::set_watched_names`]) est apparu.
     ProcessStarted(ProcessInfo),
     /// Un processus surveillé s'est terminé.

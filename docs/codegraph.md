@@ -66,4 +66,4 @@ _Généré par `python3 tools/codegraph.py` (vérifié en CI : arêtes interdite
 | `platform::windows::{tray, instance, system}` | Icône et menu de notification ; mutex d'instance unique ; thème, langue, DPI. |
 | `daemon::resident` | Relie boucle, moteur et contrôleur : exécute les commandes du moteur, réinjecte leurs résultats, arme l'unique échéance, filet de sécurité à 60 s seulement pour les apps sans fenêtre. |
 | `log` | Journal fichier rotatif (3 × 1 Mo), horodatage UTC sans dépendance. |
-| `daemon::strings`, `daemon::opener` | Textes FR/EN du menu ; ouverture de l'interface. |
+| `daemon::strings`, `daemon::host` | Textes FR/EN du menu ; services du poste (ouvrir l'interface, enregistrer l'activation d'un dossier en relisant le fichier). |

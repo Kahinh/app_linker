@@ -3,7 +3,7 @@
 // Hors Windows, seuls les tests utilisent ces modules.
 #![cfg_attr(not(windows), allow(dead_code))]
 
-mod opener;
+mod host;
 mod resident;
 mod strings;
 
@@ -49,9 +49,8 @@ fn run() -> Result<(), applinker_platform::Error> {
         sync_autostart(config.settings.start_with_windows);
     }
     let strings = strings::select(&config.settings.language, platform::prefers_french());
-    let config = config.expanded(&|name| std::env::var(name).ok());
-    let opener = opener::UiOpener { config_dir };
-    let mut resident = resident::Resident::new(strings, config, unreadable, opener);
+    let host = host::DesktopHost { config_dir };
+    let mut resident = resident::Resident::new(strings, expand(config), unreadable, host);
     let result = platform::run(&mut resident);
     log::info!("arrêt");
     result
@@ -96,6 +95,11 @@ fn sync_autostart(enabled: bool) {
         Ok(state) => log::info!("démarrage avec Windows : {state:?}"),
         Err(e) => log::error!("démarrage avec Windows : {e}"),
     }
+}
+
+/// Développe les variables d'environnement (`%LOCALAPPDATA%`…) des chemins de la configuration.
+fn expand(config: applinker_core::Config) -> applinker_core::Config {
+    config.expanded(&|name| std::env::var(name).ok())
 }
 
 /// Version et commit (`APPLINKER_COMMIT`, fourni par la CI de préversion), ex. `0.1.0 (3f2a9c1)`.
