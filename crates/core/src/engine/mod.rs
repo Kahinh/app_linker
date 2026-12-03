@@ -1,0 +1,286 @@
+//! RuleEngine : `handle(événement, maintenant) -> [commandes]`, pur et déterministe.
+//!
+//! Aucune I/O ni horloge : le temps est fourni par l'appelant, qui arme un seul minuteur
+//! ponctuel sur [`Engine::next_deadline`]. Sémantique : skill `domain-model`, `docs/spec.md` §4–6.
+
+mod folders;
+mod instances;
+mod launch;
+pub mod signature;
+
+use std::collections::HashMap;
+
+use crate::model::{AppId, Config, FolderId};
+use folders::Phase;
+use instances::{Instance, Instances, apps_matching};
+use launch::Launches;
+
+pub use launch::{MAX_ATTEMPTS, RETRY_STEP_MS};
+
+/// Temps monotone en millisecondes, fourni par l'appelant.
+pub type Millis = u64;
+
+/// Durée maximale d'une fermeture : au-delà, le dossier redevient inactif même si une app refuse de se fermer.
+pub const CLOSING_TIMEOUT_MS: Millis = 60_000;
+
+/// Identité d'un processus : le PID seul peut être réutilisé, la date de création non.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ProcessKey {
+    pub pid: u32,
+    /// Date de création (FILETIME, 100 ns).
+    pub created: u64,
+}
+
+/// Un processus observé.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProcessInfo {
+    pub key: ProcessKey,
+    /// Chemin complet de l'image.
+    pub image: String,
+}
+
+/// Qui a ouvert un processus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    User,
+    AppLinker,
+}
+
+/// Entrée du moteur.
+#[derive(Debug, Clone)]
+pub enum Event {
+    Started(ProcessInfo),
+    Exited(ProcessKey),
+    /// La cible de lancement a été démarrée (la signature de détection reste à observer).
+    Launched(AppId),
+    LaunchFailed {
+        app: AppId,
+        reason: String,
+    },
+    /// État complet des processus : au démarrage, à la reprise de veille, au déverrouillage.
+    Reconcile {
+        processes: Vec<ProcessInfo>,
+        startup: bool,
+    },
+    ConfigChanged(Config),
+    Pause,
+    Resume,
+    /// L'échéance demandée par [`Engine::next_deadline`] est atteinte.
+    Tick,
+}
+
+/// Sortie du moteur, exécutée par le contrôleur de processus.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Command {
+    Launch(AppId),
+    /// Fermeture propre ; `force` autorise l'arrêt forcé après le délai (apps ouvertes par App Linker seulement).
+    Close {
+        process: ProcessInfo,
+        app: AppId,
+        force: bool,
+    },
+    Notify(Notice),
+}
+
+/// Information à présenter à l'utilisateur.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Notice {
+    LaunchFailed {
+        app: AppId,
+        reason: String,
+    },
+    /// Lancé, mais la signature de détection n'est pas apparue dans la fenêtre de grâce.
+    NotDetected {
+        app: AppId,
+    },
+}
+
+/// Phase visible d'un dossier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderPhase {
+    Idle,
+    Active,
+    PendingClose,
+    Closing,
+}
+
+/// État du moteur.
+#[derive(Debug)]
+pub struct Engine {
+    config: Config,
+    instances: Instances,
+    launches: Launches,
+    phases: HashMap<FolderId, Phase>,
+    paused: bool,
+}
+
+impl Engine {
+    #[must_use]
+    pub fn new(config: Config) -> Self {
+        Self {
+            config,
+            instances: Instances::default(),
+            launches: Launches::default(),
+            phases: HashMap::new(),
+            paused: false,
+        }
+    }
+
+    /// Traite un événement et renvoie les commandes à exécuter, dans l'ordre.
+    pub fn handle(&mut self, event: Event, now: Millis) -> Vec<Command> {
+        let mut out = Vec::new();
+        match event {
+            Event::Started(info) => self.on_started(info, now, &mut out),
+            Event::Exited(key) => self.on_exited(key, now),
+            Event::Launched(app) => {
+                let grace = self
+                    .config
+                    .app(&app)
+                    .map_or(0, |a| Millis::from(a.grace_ms));
+                self.launches.launched(&app, grace, now);
+            }
+            Event::LaunchFailed { app, reason } => {
+                self.launches.failed(&app, reason, now, &mut out)
+            }
+            Event::Reconcile { processes, startup } => {
+                self.reconcile(processes, startup, now, &mut out)
+            }
+            Event::ConfigChanged(config) => self.on_config(config, now),
+            Event::Pause => self.pause(),
+            Event::Resume => {
+                self.paused = false;
+                self.sync_phases(false, now, &mut out);
+            }
+            Event::Tick => self.on_tick(now, &mut out),
+        }
+        out
+    }
+
+    /// Prochaine échéance à laquelle envoyer [`Event::Tick`], s'il y en a une.
+    #[must_use]
+    pub fn next_deadline(&self) -> Option<Millis> {
+        let folders = self.phases.values().filter_map(Phase::deadline);
+        folders.chain(self.launches.next_deadline()).min()
+    }
+
+    /// Phase d'un dossier (inactif s'il est inconnu ou désactivé).
+    #[must_use]
+    pub fn phase(&self, folder: &FolderId) -> FolderPhase {
+        self.phases
+            .get(folder)
+            .map_or(FolderPhase::Idle, Phase::visible)
+    }
+
+    #[must_use]
+    pub fn is_paused(&self) -> bool {
+        self.paused
+    }
+
+    fn on_started(&mut self, info: ProcessInfo, now: Millis, out: &mut Vec<Command>) {
+        let apps = apps_matching(&self.config, &info.image);
+        if apps.is_empty() {
+            return;
+        }
+        let origin = self.claim_origin(&apps);
+        let instance = Instance {
+            image: info.image,
+            apps: apps.clone(),
+            origin,
+        };
+        self.instances.insert(info.key, instance);
+        if !self.paused {
+            for app in &apps {
+                self.on_app_started(app, now, out);
+            }
+        }
+    }
+
+    fn on_exited(&mut self, key: ProcessKey, now: Millis) {
+        let Some(instance) = self.instances.remove(key) else {
+            return;
+        };
+        if self.paused {
+            return;
+        }
+        self.closing_progress(key);
+        for app in &instance.apps {
+            self.on_app_exited(app, now);
+        }
+    }
+
+    fn on_tick(&mut self, now: Millis, out: &mut Vec<Command>) {
+        self.launches.tick(now, out);
+        let due: Vec<FolderId> = self
+            .phases
+            .iter()
+            .filter(|(_, p)| p.deadline().is_some_and(|d| d <= now))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in due {
+            self.on_folder_deadline(&id, now, out);
+        }
+    }
+
+    fn reconcile(
+        &mut self,
+        processes: Vec<ProcessInfo>,
+        startup: bool,
+        now: Millis,
+        out: &mut Vec<Command>,
+    ) {
+        let mut fresh = Instances::default();
+        for info in processes {
+            let apps = apps_matching(&self.config, &info.image);
+            if apps.is_empty() {
+                continue;
+            }
+            // Déjà connu : on garde son origine ; sinon il était là avant nous (ou vient d'être lancé).
+            let origin = match self.instances.get(info.key) {
+                Some(known) => known.origin,
+                None => self.claim_origin(&apps),
+            };
+            fresh.insert(
+                info.key,
+                Instance {
+                    image: info.image,
+                    apps,
+                    origin,
+                },
+            );
+        }
+        self.instances = fresh;
+        if !self.paused {
+            let launch = startup && self.config.settings.launch_on_startup_reconcile;
+            self.sync_phases(launch, now, out);
+        }
+    }
+
+    /// Origine d'un nouveau processus : `AppLinker` si un lancement de l'une de ses apps était en cours.
+    /// Dans tous les cas, l'app tourne : ses lancements en attente sont soldés.
+    fn claim_origin(&mut self, apps: &[AppId]) -> Origin {
+        let ours = apps.iter().any(|a| self.launches.is_pending(a));
+        for app in apps {
+            self.launches.detected(app);
+        }
+        if ours {
+            Origin::AppLinker
+        } else {
+            Origin::User
+        }
+    }
+
+    fn on_config(&mut self, config: Config, now: Millis) {
+        self.config = config;
+        self.instances.rematch(&self.config);
+        let mut ignored = Vec::new();
+        if !self.paused {
+            self.sync_phases(false, now, &mut ignored);
+        }
+    }
+
+    fn pause(&mut self) {
+        self.paused = true;
+        self.phases.clear();
+        self.launches.cancel_unless(|_| false);
+    }
+}

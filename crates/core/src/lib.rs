@@ -3,6 +3,7 @@
 //! Ce crate est **pur** : aucune entrée/sortie, aucun appel système, horloge injectée.
 //! Voir `docs/spec.md` et le skill `domain-model`.
 
+pub mod engine;
 pub mod model;
 pub mod validate;
 
