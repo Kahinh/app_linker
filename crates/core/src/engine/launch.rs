@@ -1,0 +1,140 @@
+//! File de lancement : délais, attente de détection (fenêtre de grâce), tentatives plafonnées.
+
+use std::collections::HashMap;
+
+use super::{Command, Millis, Notice};
+use crate::model::AppId;
+
+/// Nombre maximal de tentatives pour un lancement en échec.
+pub const MAX_ATTEMPTS: u8 = 3;
+/// Attente avant une nouvelle tentative, multipliée par le rang de la tentative.
+pub const RETRY_STEP_MS: Millis = 2_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    /// Lancement programmé (délai de l'élément ou nouvelle tentative).
+    Due(Millis),
+    /// Commande envoyée, en attente du résultat.
+    Issued,
+    /// Lancement réussi, en attente de la signature de détection.
+    Grace(Millis),
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Entry {
+    stage: Stage,
+    attempts: u8,
+    /// Ordre de demande : les éléments dus au même instant partent dans l'ordre du dossier.
+    seq: u64,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct Launches {
+    entries: HashMap<AppId, Entry>,
+    next_seq: u64,
+}
+
+impl Launches {
+    /// Demande un lancement à `at` ; sans effet si l'app est déjà en cours de lancement.
+    pub fn request(&mut self, app: &AppId, at: Millis, now: Millis, out: &mut Vec<Command>) {
+        if self.entries.contains_key(app) {
+            return;
+        }
+        let seq = self.next_seq;
+        self.next_seq += 1;
+        self.entries.insert(
+            app.clone(),
+            Entry {
+                stage: Stage::Due(at),
+                attempts: 0,
+                seq,
+            },
+        );
+        if at <= now {
+            self.issue(app, out);
+        }
+    }
+
+    /// Un lancement est en cours pour cette app : ses nouveaux processus ont l'origine `AppLinker`.
+    pub fn is_pending(&self, app: &AppId) -> bool {
+        self.entries
+            .get(app)
+            .is_some_and(|e| matches!(e.stage, Stage::Issued | Stage::Grace(_)))
+    }
+
+    /// L'app tourne (lancée par nous ou par l'utilisateur) : plus rien à lancer.
+    pub fn detected(&mut self, app: &AppId) {
+        self.entries.remove(app);
+    }
+
+    pub fn launched(&mut self, app: &AppId, grace_ms: Millis, now: Millis) {
+        if let Some(entry) = self.entries.get_mut(app) {
+            entry.stage = Stage::Grace(now + grace_ms);
+        }
+    }
+
+    pub fn failed(&mut self, app: &AppId, reason: String, now: Millis, out: &mut Vec<Command>) {
+        let Some(entry) = self.entries.get_mut(app) else {
+            return;
+        };
+        if entry.attempts >= MAX_ATTEMPTS {
+            self.entries.remove(app);
+            out.push(Command::Notify(Notice::LaunchFailed {
+                app: app.clone(),
+                reason,
+            }));
+        } else {
+            entry.stage = Stage::Due(now + RETRY_STEP_MS * Millis::from(entry.attempts));
+        }
+    }
+
+    /// Lance ce qui est dû et abandonne les attentes de détection expirées.
+    pub fn tick(&mut self, now: Millis, out: &mut Vec<Command>) {
+        let mut due: Vec<(Millis, u64, AppId)> = self
+            .entries
+            .iter()
+            .filter_map(|(app, e)| match e.stage {
+                Stage::Due(at) if at <= now => Some((at, e.seq, app.clone())),
+                _ => None,
+            })
+            .collect();
+        due.sort();
+        for (_, _, app) in due {
+            self.issue(&app, out);
+        }
+        let expired: Vec<AppId> = self
+            .entries
+            .iter()
+            .filter(|(_, e)| matches!(e.stage, Stage::Grace(until) if until <= now))
+            .map(|(app, _)| app.clone())
+            .collect();
+        for app in expired {
+            self.entries.remove(&app);
+            out.push(Command::Notify(Notice::NotDetected { app }));
+        }
+    }
+
+    /// Abandonne les lancements programmés qui ne sont plus voulus (dossier fermé, suspension).
+    pub fn cancel_unless(&mut self, wanted: impl Fn(&AppId) -> bool) {
+        self.entries
+            .retain(|app, e| wanted(app) || !matches!(e.stage, Stage::Due(_)));
+    }
+
+    pub fn next_deadline(&self) -> Option<Millis> {
+        self.entries
+            .values()
+            .filter_map(|e| match e.stage {
+                Stage::Due(at) | Stage::Grace(at) => Some(at),
+                Stage::Issued => None,
+            })
+            .min()
+    }
+
+    fn issue(&mut self, app: &AppId, out: &mut Vec<Command>) {
+        if let Some(entry) = self.entries.get_mut(app) {
+            entry.stage = Stage::Issued;
+            entry.attempts += 1;
+            out.push(Command::Launch(app.clone()));
+        }
+    }
+}

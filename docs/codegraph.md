@@ -53,6 +53,7 @@ _Généré par `python3 tools/codegraph.py` (vérifié en CI : arêtes interdite
 | Module | Rôle |
 |---|---|
 | `core::model`, `core::validate` | Modèle de configuration et validation (pur). |
+| `core::engine` (`folders`, `instances`, `launch`, `signature`) | RuleEngine pur : machine à états des dossiers, processus suivis et origine, file de lancement (délais, grâce, tentatives), correspondance des signatures. |
 | `config` (`lib`, `migrate`, `merge`) | `ConfigStore` : chargement avec repli, migrations, écriture atomique, champs inconnus conservés. |
 | `platform::shell` | Contrat pur entre la boucle de messages et le résident (`ShellHandler`, `TrayView`, `ShellEvent`). |
 | `platform::autostart` (+ `windows::autostart`) | Démarrage avec Windows : entrée `HKCU\…\Run`, respect de `StartupApproved`. |
