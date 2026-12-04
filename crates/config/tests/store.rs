@@ -328,3 +328,32 @@ fn leftover_temp_file_is_ignored_then_replaced() {
     store.save(&sample()).unwrap();
     assert!(!t.0.join("config.json.tmp").exists());
 }
+
+#[test]
+fn a_change_made_elsewhere_is_not_overwritten() {
+    let t = TempDir::new();
+    ConfigStore::new(&t.0).save(&sample()).unwrap();
+    let mut ui = ConfigStore::new(&t.0);
+    let mut seen = ui.load().unwrap().config;
+
+    // Le menu de l'icône désactive le dossier pendant que l'interface est ouverte.
+    let mut tray = ConfigStore::new(&t.0);
+    let mut toggled = tray.load().unwrap().config;
+    toggled.folders[0].enabled = false;
+    tray.save(&toggled).unwrap();
+
+    assert!(ui.changed_elsewhere());
+    seen.apps[1].name = "B renommée".into();
+    assert!(matches!(ui.save(&seen), Err(ConfigError::Changed)));
+    let mut fresh = ui.load().unwrap().config;
+    assert!(
+        !fresh.folders[0].enabled,
+        "le changement du menu est conservé"
+    );
+    assert!(!ui.changed_elsewhere());
+    fresh.apps[1].name = "B renommée".into();
+    ui.save(&fresh).unwrap();
+    // Ses propres enregistrements successifs ne sont pas pris pour un changement extérieur.
+    fresh.apps[0].name = "A renommée".into();
+    ui.save(&fresh).unwrap();
+}

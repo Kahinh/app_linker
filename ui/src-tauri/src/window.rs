@@ -17,9 +17,15 @@ pub fn uses_mica() -> bool {
     }
 }
 
-/// Créée masquée, affichée quand la page a fini de charger : pas d'éclair blanc. L'affichage part
-/// d'ici et non de la page : WebView2 suspend le rendu (et `requestAnimationFrame`) d'une fenêtre
-/// masquée.
+/// Exécuté par WebView2 avant les scripts de la page (non soumis à la CSP).
+const MICA_FIRST: &str = "(() => { const set = () => document.documentElement && \
+    (document.documentElement.dataset.material = 'mica'); \
+    if (!set()) document.addEventListener('readystatechange', set, { once: true }); })();";
+
+/// Avec Mica (Windows 11), affichée dès sa création : le matériau remplit la fenêtre le temps que
+/// WebView2 démarre (l'essentiel de l'ouverture, #142). Sans Mica, créée masquée et affichée quand
+/// la page a fini de charger : pas d'éclair blanc. L'affichage part d'ici et non de la page :
+/// WebView2 suspend le rendu (et `requestAnimationFrame`) d'une fenêtre masquée.
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("App Linker")
@@ -28,16 +34,15 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .center()
         .visible(false)
         .on_page_load(|window, payload| {
-            log::info!("page : {:?}", payload.event());
-            if payload.event() != PageLoadEvent::Finished {
-                return;
-            }
-            match window.show() {
-                Ok(()) => crate::placement::maximize_if_needed(&window),
-                Err(e) => log::error!("fenêtre non affichée : {e}"),
+            log::info!("page : {:?} ({} ms)", payload.event(), crate::elapsed_ms());
+            if payload.event() == PageLoadEvent::Finished && !window.is_visible().unwrap_or(true) {
+                show(&window);
             }
         });
     if uses_mica() {
+        // Matériau posé avant le premier rendu : sans lui, le fond uni de la page passerait
+        // entre le Mica de l'ouverture et celui que la page applique après avoir lu l'apparence.
+        builder = builder.initialization_script(MICA_FIRST);
         builder = builder.transparent(true).effects(WindowEffectsConfig {
             effects: vec![Effect::Mica],
             ..WindowEffectsConfig::default()
@@ -46,7 +51,20 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let window = builder.build()?;
     crate::placement::restore(&window);
     crate::placement::remember(&window);
+    if uses_mica() {
+        show(&window);
+    }
     Ok(())
+}
+
+fn show(window: &tauri::WebviewWindow) {
+    match window.show() {
+        Ok(()) => {
+            log::info!("fenêtre affichée ({} ms)", crate::elapsed_ms());
+            crate::placement::maximize_if_needed(window);
+        }
+        Err(e) => log::error!("fenêtre non affichée : {e}"),
+    }
 }
 
 /// Seconde ouverture (menu du tray, double-clic) : la fenêtre existante revient devant.

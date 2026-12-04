@@ -104,6 +104,12 @@ $yes = { param($ok) if ($ok) { 'oui' } else { 'NON' } }
     "| Processus terminé à la fermeture | $(& $yes $cold.Closed) | $(& $yes $warm.Closed) | oui |",
     "| WebView2 restants après fermeture | $($cold.Left) | $($warm.Left) | 0 |"
 ) | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+# Décomposition de la dernière ouverture (à chaud), d'après le journal de l'interface.
+$log = Join-Path $env:LOCALAPPDATA 'AppLinker\logs\ui\applinker.log'
+$lines = @(Get-Content $log -ErrorAction SilentlyContinue)
+$from = [Array]::FindLastIndex([string[]] $lines, [Predicate[string]] { param($l) $l -match "ouverture de l'interface" })
+$steps = if ($from -ge 0) { $lines[$from..($lines.Count - 1)] }
+if ($steps) { (@('', '```') + $steps + '```') | Tee-Object -Append $env:GITHUB_STEP_SUMMARY }
 if (-not ($cold.Closed -and $warm.Closed)) { "::error::l'interface ne s'est pas terminée à la fermeture"; exit 1 }
 if ($cold.Left + $warm.Left -gt 0) { "::error::processus WebView2 résiduels après fermeture"; exit 1 }
 if ($warm.OpenMs -ge 500) { "::warning::ouverture de l'interface à chaud au-delà de 500 ms : $($warm.OpenMs) ms" }

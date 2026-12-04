@@ -76,7 +76,13 @@ fn save(placement: &Placement) {
     let Some(path) = path() else { return };
     let written = serde_json::to_vec(placement)
         .map_err(|e| e.to_string())
-        .and_then(|bytes| std::fs::write(&path, bytes).map_err(|e| e.to_string()));
+        .and_then(|bytes| {
+            // Première ouverture, aucune configuration encore enregistrée : dossier à créer.
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            }
+            std::fs::write(&path, bytes).map_err(|e| e.to_string())
+        });
     if let Err(e) = written {
         log::warn!("position de la fenêtre non enregistrée : {e}");
     }

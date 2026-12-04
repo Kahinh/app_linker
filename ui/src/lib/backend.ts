@@ -32,6 +32,13 @@ export interface Activity {
 export interface SaveError {
   message: string;
   problems: string[];
+  /** Fichier modifié ailleurs (menu de l'icône) depuis sa lecture : rien n'a été écrit. */
+  changed?: boolean;
+}
+
+/** La configuration a changé sur le disque depuis sa lecture par l'interface. */
+export async function configChanged(): Promise<boolean> {
+  return inTauri ? invoke('config_changed') : false;
 }
 
 export async function loadConfig(): Promise<{ config: Config; recovered: boolean }> {

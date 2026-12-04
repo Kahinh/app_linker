@@ -25,7 +25,8 @@ export type Notice = {
 
 class FoldersStore {
   config: Config | null = $state(null);
-  resident: backend.ResidentState | null = $state(null);
+  /** `undefined` tant que l'état n'a pas été lu ; `null` si le résident ne tourne pas. */
+  resident: backend.ResidentState | null | undefined = $state(undefined);
   /** Le résident tourne mais ne répond pas (pipe indisponible). */
   unreachable = $state(false);
   #selected: string | null = $state(null);
@@ -91,7 +92,19 @@ class FoldersStore {
       this.unreadable = true;
       this.notice = { severity: 'critical', message: t.loadFailed };
     }
-    await this.refresh();
+  }
+
+  /** Au retour du focus : relit la configuration si elle a changé ailleurs (menu de l'icône). */
+  async reloadIfChanged(): Promise<void> {
+    if (!this.config || this.unreadable) return;
+    if (await backend.configChanged().catch(() => false)) await this.reload();
+  }
+
+  /** Relit la configuration modifiée ailleurs, en gardant le dossier sélectionné s'il existe encore. */
+  async reload(): Promise<void> {
+    const selected = this.selected;
+    await this.load();
+    if (this.config?.folders.some((f) => f.id === selected)) this.selected = selected;
   }
 
   /** Relit l'état du résident (au retour du focus et après chaque action). */
@@ -116,6 +129,11 @@ class FoldersStore {
       return true;
     } catch (e) {
       this.config = previous;
+      if ((e as backend.SaveError | undefined)?.changed) {
+        await this.reload();
+        this.notice = { severity: 'warning', message: t.changedElsewhere };
+        return false;
+      }
       const problems = (e as backend.SaveError | undefined)?.problems ?? [];
       const detail = problems.length ? problems.join(' ; ') : String((e as backend.SaveError)?.message ?? e);
       this.notice = { severity: 'critical', message: `${t.saveFailed} ${detail}` };

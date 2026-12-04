@@ -18,11 +18,13 @@
   let creating = $state(false);
 
   // L'état du résident (dossiers ouverts, apps en cours) est relu au retour du focus, et toutes
-  // les 5 s tant que la fenêtre a le focus : rien quand elle est en arrière-plan.
+  // les 5 s tant que la fenêtre a le focus : rien quand elle est en arrière-plan. La
+  // configuration aussi, au retour du focus, si le menu de l'icône l'a modifiée.
   $effect(() => {
     const refresh = () => void store.refresh();
     let timer: ReturnType<typeof setInterval> | undefined;
     const start = () => {
+      void store.reloadIfChanged();
       refresh();
       timer ??= setInterval(refresh, 5000);
     };
