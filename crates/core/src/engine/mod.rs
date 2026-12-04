@@ -203,6 +203,12 @@ impl Engine {
         self.instances.is_running(app)
     }
 
+    /// Un lancement de l'app est programmé ou attend sa détection.
+    #[must_use]
+    pub fn is_launching(&self, app: &AppId) -> bool {
+        self.launches.is_pending(app)
+    }
+
     #[must_use]
     pub fn config(&self) -> &Config {
         &self.config

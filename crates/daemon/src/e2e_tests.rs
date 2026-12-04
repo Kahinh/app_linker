@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use applinker_core::engine::{ProcessInfo, ProcessKey};
 use applinker_core::{App, AppId, Config, Folder, FolderId, LaunchTarget, Mode};
 use applinker_ipc::{Activity, ActivityKind, Request, Response};
-use applinker_platform::shell::{Flow, ShellEvent, ShellHandler, System, TrayView};
+use applinker_platform::shell::{Flow, FolderAction, ShellEvent, ShellHandler, System, TrayView};
 
 use crate::resident::{FORCE_AFTER_MS, Host, Resident};
 use crate::strings::FR;
@@ -111,6 +111,10 @@ struct Seen {
     /// Processus surveillés encore présents à la fin (après `Scenario::linger`).
     survivors: Vec<ProcessInfo>,
     elapsed: Duration,
+    /// Actions du menu de l'icône après le dernier événement.
+    menu: Vec<String>,
+    /// Le dossier a été fermé depuis le menu.
+    closed_from_menu: bool,
 }
 
 impl Seen {
@@ -137,6 +141,8 @@ struct Scenario {
     done: fn(&Seen) -> bool,
     /// Attente après la fin, avant de relever les processus restants.
     linger: Duration,
+    /// L'utilisateur passe par le menu de l'icône (#129) au lieu d'ouvrir la principale.
+    by_menu: bool,
 }
 
 impl Scenario {
@@ -158,6 +164,7 @@ impl Scenario {
             main_target,
             done: self.done,
             linger: self.linger,
+            by_menu: self.by_menu,
             seen: Seen::default(),
         };
         let started = Instant::now();
@@ -191,6 +198,7 @@ struct User {
     main_target: LaunchTarget,
     done: fn(&Seen) -> bool,
     linger: Duration,
+    by_menu: bool,
     seen: Seen,
 }
 
@@ -217,6 +225,36 @@ impl User {
     }
 }
 
+impl User {
+    /// Ouvre le dossier depuis le menu au démarrage, puis le ferme dès que le menu le montre
+    /// entièrement ouvert.
+    fn use_menu(&mut self, startup: bool, sys: &mut dyn System) {
+        let view = self.resident.view();
+        self.seen.menu = view.actions.iter().map(|a| a.menu_text()).collect();
+        let fully_open = matches!(
+            &view.actions[..],
+            [only] if only.action == FolderAction::Close && only.enabled
+        );
+        let action = if startup {
+            FolderAction::Open
+        } else if fully_open && !self.seen.closed_from_menu {
+            self.seen.closed_from_menu = true;
+            FolderAction::Close
+        } else {
+            return;
+        };
+        self.resident
+            .on_event(ShellEvent::Folder { rank: 0, action }, sys);
+        self.seen.menu = self
+            .resident
+            .view()
+            .actions
+            .iter()
+            .map(|a| a.menu_text())
+            .collect();
+    }
+}
+
 impl ShellHandler for User {
     fn view(&self) -> TrayView {
         self.resident.view()
@@ -232,8 +270,10 @@ impl ShellHandler for User {
             self.seen.exited.push(*key);
         }
         let flow = self.resident.on_event(event, sys);
-        if startup {
+        if startup && !self.by_menu {
             self.open_main(sys);
+        } else if self.by_menu {
+            self.use_menu(startup, sys);
         }
         self.seen.activity = self.activity(sys);
         if !(self.done)(&self.seen) {
@@ -270,6 +310,7 @@ fn main_app_drives_linked_app_end_to_end() {
         config: folder_of(main, linked),
         done: |seen| seen.exited.len() >= 2,
         linger: Duration::ZERO,
+        by_menu: false,
     }
     .run();
     assert_eq!(
@@ -298,6 +339,7 @@ fn app_with_a_window_closes_cleanly() {
         config: folder_of(main, linked),
         done: |seen| seen.exited.len() >= 2,
         linger: Duration::ZERO,
+        by_menu: false,
     }
     .run();
     assert_eq!(
@@ -330,6 +372,7 @@ fn app_refusing_to_close_is_left_open_without_force_kill() {
         config: folder_of(main, linked),
         done: |seen| seen.count(ActivityKind::Closed, "linked") > 0,
         linger: Duration::from_secs(3),
+        by_menu: false,
     }
     .run();
     assert!(
@@ -356,6 +399,7 @@ fn app_refusing_to_close_is_stopped_with_force_kill() {
         config: folder_of(main, linked),
         done: |seen| seen.exited.len() >= 2,
         linger: Duration::ZERO,
+        by_menu: false,
     }
     .run();
     assert!(
@@ -382,6 +426,7 @@ fn crashed_linked_app_is_neither_relaunched_nor_closed() {
         config: folder_of(main, linked),
         done: Seen::main_exited,
         linger: Duration::from_millis(500),
+        by_menu: false,
     }
     .run();
     let log = names(&seen);
@@ -408,6 +453,7 @@ fn slow_starting_app_is_followed_and_closed() {
         config: folder_of(main, linked),
         done: |seen| seen.exited.len() >= 2,
         linger: Duration::ZERO,
+        by_menu: false,
     }
     .run();
     assert_eq!(
@@ -437,6 +483,7 @@ fn missing_linked_app_is_reported_and_the_folder_goes_on() {
         config: folder_of(main, linked),
         done: Seen::main_exited,
         linger: Duration::ZERO,
+        by_menu: false,
     }
     .run();
     let log = names(&seen);
@@ -446,4 +493,36 @@ fn missing_linked_app_is_reported_and_the_folder_goes_on() {
         "un seul échec signalé, après les tentatives plafonnées : {log:?}"
     );
     assert_eq!(seen.count(ActivityKind::Launched, "linked"), 0, "{log:?}");
+}
+
+#[test]
+fn folder_is_opened_then_closed_from_the_tray_menu() {
+    let main = App::new(
+        "main",
+        "Principale",
+        fakeapp("menu", "al-menu-main.exe", &[]),
+    );
+    let linked = App::new("linked", "Liée", fakeapp("menu", "al-menu-linked.exe", &[]));
+    let seen = Scenario {
+        name: "menu",
+        config: folder_of(main, linked),
+        done: |seen| seen.exited.len() >= 2,
+        linger: Duration::ZERO,
+        by_menu: true,
+    }
+    .run();
+    let log = names(&seen);
+    assert!(
+        seen.closed_from_menu,
+        "le menu a montré le dossier ouvert : {log:?}"
+    );
+    for app in ["main", "linked"] {
+        assert_eq!(
+            seen.count(ActivityKind::Launched, app),
+            1,
+            "{app} : {log:?}"
+        );
+        assert_eq!(seen.count(ActivityKind::Closed, app), 1, "{app} : {log:?}");
+    }
+    assert_eq!(seen.menu, ["Ouvrir Test"], "le menu suit l'état observé");
 }

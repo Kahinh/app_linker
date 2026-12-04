@@ -75,6 +75,7 @@ _Généré par `python3 tools/codegraph.py` (vérifié en CI : arêtes interdite
 | `daemon::requests` | Réponses du résident aux demandes de l'interface. |
 | `daemon::activity` | Journal d'activité borné (50 actions) : ouvertures et fermetures de dossiers, lancements, échecs avec raison ; alimenté par les événements traités, rien de périodique. |
 | `log` | Journal fichier rotatif (3 × 1 Mo), horodatage UTC sans dépendance. `log::crash` : rapport local à chaque panique (`crash-*.txt`, 5 gardés), signalé une fois au lancement suivant. `log::diagnostic` : diagnostic exportable (configuration, journaux, rapports, chemins personnels masquables) en zip sans compression ni dépendance. |
+| `daemon::menu` | Entrées du menu consacrées aux dossiers (#129) : état observé d'un dossier (fermé, ouverture, partiel, ouvert, fermeture) et action directe qui en découle ; cases « Activé ». Pur. |
 | `daemon::strings`, `daemon::host` | Textes FR/EN du menu ; services du poste (ouvrir l'interface, enregistrer l'activation d'un dossier en relisant le fichier). |
 
 ## Interface (`ui/`, hors espace de travail Cargo)

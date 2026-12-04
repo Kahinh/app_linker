@@ -252,9 +252,9 @@ fn tooltip_counts_open_folders() {
     start(&mut r, &mut sys, DOFUS);
     assert_eq!(r.view().tooltip, "App Linker — 1 dossier ouvert");
     assert_eq!(
-        r.view().folders[0].status,
-        "Ouvert",
-        "état du dossier dans le menu"
+        labels(&r),
+        ["Fermer Dofus"],
+        "action du dossier dans le menu"
     );
 }
 
@@ -369,11 +369,15 @@ fn folders_are_listed_and_toggled_from_the_menu() {
     );
     let mut sys = Fake::default();
     r.on_event(ShellEvent::Reconcile { startup: true }, &mut sys);
-    assert_eq!(r.view().enabled_label, "Activé");
-    assert!(r.view().folders[0].enabled);
+    assert_eq!(r.view().toggles_label, "Dossiers activés");
+    assert!(r.view().toggles[0].enabled);
 
     r.on_event(toggle(0), &mut sys);
-    assert!(!r.view().folders[0].enabled, "enregistré puis appliqué");
+    assert!(!r.view().toggles[0].enabled, "enregistré puis appliqué");
+    assert!(
+        r.view().actions.is_empty(),
+        "un dossier désactivé n'est pas proposé"
+    );
     assert!(sys.names.is_empty(), "plus rien à surveiller");
     start(&mut r, &mut sys, DOFUS);
     assert!(
@@ -394,7 +398,7 @@ fn a_folder_that_cannot_be_saved_stays_as_it_was() {
     let mut r = resident(config());
     let mut sys = Fake::default();
     r.on_event(toggle(0), &mut sys);
-    assert!(r.view().folders[0].enabled);
+    assert!(r.view().toggles[0].enabled);
     r.on_event(toggle(7), &mut sys);
 }
 
@@ -410,19 +414,140 @@ fn a_folder_is_opened_and_closed_from_the_menu() {
     let mut r = resident(config());
     let mut sys = Fake::default();
     let folder = |action| ShellEvent::Folder { rank: 0, action };
-    assert!(!r.view().folders[0].open);
+    assert_eq!(labels(&r), ["Ouvrir Dofus"]);
     r.on_event(folder(FolderAction::Open), &mut sys);
     assert_eq!(
         sys.launched,
         [DOFUS, MAP],
         "la principale, puis ce qu'elle déclenche comme si l'utilisateur l'ouvrait"
     );
-    assert!(r.view().folders[0].open);
+    assert_eq!(labels(&r), ["Fermer Dofus"]);
     r.on_event(folder(FolderAction::Close), &mut sys);
     assert_eq!(
         sys.closed.len(),
         2,
         "principale et app liée, ouvertes par App Linker"
+    );
+}
+
+/// Libellés des actions directes du menu, entrées grisées entre crochets, état après `\t`.
+fn labels(r: &Resident<Count>) -> Vec<String> {
+    r.view()
+        .actions
+        .iter()
+        .map(|item| {
+            let text = item.menu_text();
+            if item.enabled {
+                text
+            } else {
+                format!("[{text}]")
+            }
+        })
+        .collect()
+}
+
+fn exit_all(r: &mut Resident<Count>, sys: &mut Fake) {
+    for info in std::mem::take(&mut sys.running) {
+        r.on_event(ShellEvent::ProcessExited(info.key), sys);
+    }
+}
+
+#[test]
+fn menu_follows_the_observed_state_of_the_folder() {
+    let mut r = resident(config());
+    let mut sys = Fake::default();
+    let folder = |action| ShellEvent::Folder { rank: 0, action };
+    r.on_event(ShellEvent::Reconcile { startup: true }, &mut sys);
+    assert_eq!(labels(&r), ["Ouvrir Dofus"], "fermé");
+
+    start(&mut r, &mut sys, MAP);
+    assert_eq!(
+        labels(&r),
+        ["Ouvrir Dofus\t1/2", "Fermer Dofus"],
+        "app liée ouverte à la main : partiel, sans rien lancer"
+    );
+    assert!(sys.launched.is_empty());
+
+    r.on_event(folder(FolderAction::Open), &mut sys);
+    assert_eq!(sys.launched, [DOFUS], "seule l'app manquante est lancée");
+    assert_eq!(labels(&r), ["Fermer Dofus"], "ouvert");
+
+    r.on_event(folder(FolderAction::Close), &mut sys);
+    assert_eq!(labels(&r), ["[Fermeture de Dofus…]"], "fermeture en cours");
+    r.on_event(folder(FolderAction::Close), &mut sys);
+    assert_eq!(
+        sys.closed.len(),
+        1,
+        "second clic sans effet : Dofus seul, lancé par App Linker"
+    );
+
+    exit_all(&mut r, &mut sys);
+    assert_eq!(
+        labels(&r),
+        ["Ouvrir Dofus"],
+        "l'état observé, pas le dernier clic"
+    );
+}
+
+#[test]
+fn menu_shows_a_pending_launch_and_ignores_repeated_clicks() {
+    let mut r = resident(config());
+    let mut sys = Fake {
+        fail: true,
+        ..Fake::default()
+    };
+    let open = ShellEvent::Folder {
+        rank: 0,
+        action: FolderAction::Open,
+    };
+    r.on_event(open.clone(), &mut sys);
+    assert_eq!(
+        labels(&r),
+        ["[Ouverture de Dofus…]"],
+        "nouvelle tentative programmée"
+    );
+    r.on_event(open, &mut sys);
+    assert_eq!(
+        sys.launched,
+        [DOFUS],
+        "pas de second lancement pendant l'ouverture"
+    );
+}
+
+#[test]
+fn menu_actions_are_grayed_while_paused() {
+    let mut r = resident(config());
+    let mut sys = Fake::default();
+    r.on_event(ShellEvent::TogglePause, &mut sys);
+    assert_eq!(labels(&r), ["[Ouvrir Dofus]"]);
+}
+
+#[test]
+fn menu_lists_only_enabled_folders_with_apps_but_toggles_every_folder() {
+    let mut cfg = config();
+    let mut off = cfg.folders[0].clone();
+    off.id = FolderId("off".into());
+    off.name = "Jeux & co".into();
+    off.enabled = false;
+    let mut empty = off.clone();
+    empty.id = FolderId("empty".into());
+    empty.enabled = true;
+    empty.mode = Mode::Group;
+    empty.main_app = None;
+    empty.items.clear();
+    cfg.folders.extend([off, empty]);
+    let r = resident(cfg);
+    let view = r.view();
+    assert_eq!(labels(&r), ["Ouvrir Dofus"]);
+    assert_eq!(view.actions[0].rank, 0);
+    let toggles: Vec<_> = view
+        .toggles
+        .iter()
+        .map(|t| (t.label.as_str(), t.enabled))
+        .collect();
+    assert_eq!(
+        toggles,
+        [("Dofus", true), ("Jeux & co", false), ("Jeux & co", true)]
     );
 }
 

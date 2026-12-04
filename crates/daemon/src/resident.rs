@@ -5,13 +5,13 @@ use std::collections::{HashSet, VecDeque};
 use applinker_core::engine::{Command, Engine, Event, FolderPhase, Millis, Notice, signature};
 use applinker_core::{AppId, Config, FolderId, LaunchTarget};
 use applinker_platform::shell::{
-    CloseOutcome, Flow, FolderAction, FolderEntry, ShellEvent, ShellHandler, System, TrayState,
-    TrayView,
+    CloseOutcome, Flow, FolderAction, ShellEvent, ShellHandler, System, TrayState, TrayView,
 };
 
 use applinker_ipc::ActivityKind;
 
 use crate::activity::Journal;
+use crate::menu;
 use crate::strings::Strings;
 
 /// Délai entre `WM_CLOSE` et l'arrêt forcé, quand celui-ci est autorisé.
@@ -326,31 +326,9 @@ impl<H: Host> ShellHandler for Resident<H> {
             }
             .to_owned(),
             quit_label: s.quit.to_owned(),
-            folders: self
-                .engine
-                .config()
-                .folders
-                .iter()
-                .map(|f| {
-                    let open = self.engine.phase(&f.id) != FolderPhase::Idle;
-                    let status = if !f.enabled {
-                        s.folder_off
-                    } else if open {
-                        s.folder_open
-                    } else {
-                        ""
-                    };
-                    FolderEntry {
-                        label: f.name.clone(),
-                        enabled: f.enabled,
-                        open,
-                        status: status.to_owned(),
-                    }
-                })
-                .collect(),
-            open_folder_label: s.open_folder.to_owned(),
-            close_folder_label: s.close_folder.to_owned(),
-            enabled_label: s.enabled.to_owned(),
+            actions: menu::actions(&self.engine, s),
+            toggles_label: s.enabled_folders.to_owned(),
+            toggles: menu::toggles(&self.engine),
         }
     }
 
