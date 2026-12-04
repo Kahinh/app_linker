@@ -78,6 +78,9 @@ pub struct Sources<'a> {
     pub config_dir: Option<&'a Path>,
     /// Dossier des journaux du résident (celui de l'interface est `ui` dedans).
     pub logs_dir: Option<&'a Path>,
+    /// Masquage de la configuration (arguments, requêtes d'URI) ; `None` : jointe telle quelle.
+    /// Un fichier qu'il ne sait pas lire n'est pas joint.
+    pub redact_config: Option<fn(&str) -> Option<String>>,
 }
 
 /// Fichiers du diagnostic, chemins personnels masqués si `masks` n'est pas vide.
@@ -87,7 +90,13 @@ pub fn collect(sources: &Sources, system: &str, masks: &Masks) -> Vec<Entry> {
     let mut entries = vec![("system.txt".to_owned(), masks.apply(system).into_bytes())];
     if let Some(dir) = sources.config_dir {
         for name in ["config.json", "config.json.bak"] {
-            add(&mut entries, &dir.join(name), name, masks);
+            add_config(
+                &mut entries,
+                &dir.join(name),
+                name,
+                masks,
+                sources.redact_config,
+            );
         }
     }
     if let Some(dir) = sources.logs_dir {
@@ -103,6 +112,29 @@ fn add_logs(entries: &mut Vec<Entry>, dir: &Path, prefix: &str, masks: &Masks) {
         if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
             add(entries, &path, &format!("{prefix}/{name}"), masks);
         }
+    }
+}
+
+fn add_config(
+    entries: &mut Vec<Entry>,
+    path: &Path,
+    name: &str,
+    masks: &Masks,
+    redact: Option<fn(&str) -> Option<String>>,
+) {
+    let Some(redact) = redact else {
+        return add(entries, path, name, masks);
+    };
+    let Ok(bytes) = fs::read(path) else {
+        return add(entries, path, name, masks); // absent ou illisible : signalé comme ailleurs
+    };
+    let text = String::from_utf8_lossy(&bytes);
+    match redact(&text) {
+        Some(redacted) => entries.push((name.to_owned(), masks.apply(&redacted).into_bytes())),
+        None => entries.push((
+            format!("{name}.masqué.txt"),
+            "Fichier illisible : non joint, pour ne rien divulguer.".into(),
+        )),
     }
 }
 

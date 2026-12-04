@@ -58,6 +58,8 @@ fn export(owner: isize, mask: bool, title: &str, filter: &str) -> Result<Option<
     let sources = Sources {
         config_dir: config_dir.as_deref(),
         logs_dir: logs_dir.as_deref(),
+        // Arguments et requêtes d'URI masqués avec le reste (#141).
+        redact_config: mask.then_some(applinker_config::redact as fn(&str) -> Option<String>),
     };
     let archive = zip(&collect(&sources, &system_info(), &masks));
     std::fs::write(&path, archive).map_err(|e| e.to_string())?;

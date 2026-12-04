@@ -27,7 +27,8 @@ App Linker s'exécute **dans la session de l'utilisateur, sans élévation**. Il
 - **R-P1** Toute action sur un processus vérifie `(pid, creation_time, image_path)` juste avant l'action.
 - **R-P2** `TerminateProcess` uniquement si `forceKill` est activé pour l'app **et** l'instance est d'origine `AppLinker`.
 - **R-P3** Jamais d'élévation, de `runas`, d'injection, de lecture mémoire, de hook global de clavier/souris.
-- **R-P4** `CreateProcessW` reçoit un `lpApplicationName` explicite et une ligne de commande construite par un échappement conforme aux règles de `CommandLineToArgvW` ; jamais de concaténation brute ni de passage par `cmd.exe`.
+- **R-P4** `CreateProcessW` reçoit un `lpApplicationName` explicite et une ligne de commande construite par un échappement conforme aux règles de `CommandLineToArgvW` ; jamais de concaténation brute ni de passage par `cmd.exe`. Un script `.bat`/`.cmd` (que Windows confie à `cmd.exe`) n'accepte aucun argument (classe « BatBadBut », #141).
+- **R-P5** Après expansion des variables, l'exe et le dossier de départ doivent être enracinés (`C:\…`, `\\serveur\…`), sinon le lancement est refusé ; un AUMID se limite à `[A-Za-z0-9._!-]`, sans `..` (#141).
 
 ### Configuration
 - **R-C1** Fichier dans le profil utilisateur, ACL héritées (lisible par l'utilisateur seul).
@@ -55,9 +56,11 @@ App Linker s'exécute **dans la session de l'utilisateur, sans élévation**. Il
 - **R-G2** Actions tierces épinglées par SHA de commit.
 - **R-G3** Aucun secret accessible aux workflows déclenchés par des PR de forks (`pull_request`, jamais `pull_request_target` avec checkout du code de la PR).
 
+- **R-C5** L'interface ne sonde jamais un chemin réseau (`\\serveur\…`) sans action de l'utilisateur : ni icône, ni vérification de présence (connexion SMB, empreinte NTLM, #141).
+
 ### Confidentialité
-- **R-V1** Aucune télémétrie. Seule requête réseau : la vérification de mise à jour (une fois au démarrage d'App Linker, et à l'ouverture de l'interface ; désactivable).
-- **R-V2** Logs et rapports de plantage locaux et bornés (`logs\crash-*.txt`, 5 au plus) ; le diagnostic exportable (#64) est un fichier que l'utilisateur enregistre et transmet lui-même, nom d'utilisateur masqué dans les chemins par défaut.
+- **R-V1** Aucune télémétrie. Seule requête réseau : la vérification de mise à jour (une fois au démarrage d'App Linker ; désactivable).
+- **R-V2** Logs et rapports de plantage locaux et bornés (`logs\crash-*.txt`, 5 au plus) ; le diagnostic exportable (#64) est un fichier que l'utilisateur enregistre et transmet lui-même, par défaut nom d'utilisateur masqué dans les chemins, arguments des apps et requêtes/fragments d'URI masqués dans la configuration jointe (#141).
 
 ## Revue
 Toute PR touchant `ProcessController`, `ConfigStore`, l'IPC, l'Updater, les liens ou `.github/workflows` passe par l'agent `security-auditor`, qui cite les règles `R-x` concernées.

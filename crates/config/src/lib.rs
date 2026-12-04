@@ -10,6 +10,9 @@
 //! - Aucune écriture hors des appels explicites à [`ConfigStore::save`].
 
 mod merge;
+mod redact;
+
+pub use redact::redact;
 mod migrate;
 
 use std::fmt;

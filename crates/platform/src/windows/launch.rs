@@ -6,7 +6,7 @@ use std::path::Path;
 
 use applinker_core::LaunchTarget;
 use applinker_core::engine::ProcessInfo;
-use applinker_core::validate::is_allowed_uri;
+use applinker_core::validate::{is_allowed_uri, is_rooted_windows_path, is_valid_aumid};
 use windows::Win32::Foundation::{
     CloseHandle, ERROR_ACCESS_DENIED, ERROR_DIRECTORY, ERROR_ELEVATION_REQUIRED,
     ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, WIN32_ERROR,
@@ -33,6 +33,8 @@ pub enum LaunchError {
     AccessDenied,
     /// Adresse refusée par la règle R-L1.
     UnsafeUri,
+    /// Chemin encore relatif une fois les variables développées (variable inconnue, #141).
+    UnresolvedPath,
     Other(windows::core::Error),
 }
 
@@ -43,6 +45,9 @@ impl fmt::Display for LaunchError {
             Self::ElevationRequired => f.write_str("droits d'administrateur requis"),
             Self::AccessDenied => f.write_str("accès refusé"),
             Self::UnsafeUri => f.write_str("adresse refusée"),
+            Self::UnresolvedPath => {
+                f.write_str("chemin incomplet (variable d'environnement inconnue ?)")
+            }
             Self::Other(e) => write!(f, "{e}"),
         }
     }
@@ -75,6 +80,7 @@ pub fn launch(target: &LaunchTarget, minimized: bool) -> Result<Option<ProcessIn
         } => launch_exe(exe, args, working_dir.as_deref(), minimized).map(Some),
         LaunchTarget::Uri { uri } if !is_allowed_uri(uri) => Err(LaunchError::UnsafeUri),
         LaunchTarget::Uri { uri } => shell_open(uri, minimized).map(|()| None),
+        LaunchTarget::Aumid { aumid } if !is_valid_aumid(aumid) => Err(LaunchError::UnsafeUri),
         LaunchTarget::Aumid { aumid } => {
             shell_open(&format!(r"shell:AppsFolder\{aumid}"), minimized).map(|()| None)
         }
@@ -87,6 +93,11 @@ fn launch_exe(
     working_dir: Option<&str>,
     minimized: bool,
 ) -> Result<ProcessInfo, LaunchError> {
+    let working_dir = working_dir.filter(|d| !d.trim().is_empty());
+    // Revalidé après expansion : jamais de résolution depuis le dossier du résident.
+    if !is_rooted_windows_path(exe) || working_dir.is_some_and(|d| !is_rooted_windows_path(d)) {
+        return Err(LaunchError::UnresolvedPath);
+    }
     let mut line: Vec<u16> = cmdline::build(exe, args)
         .encode_utf16()
         .chain([0])

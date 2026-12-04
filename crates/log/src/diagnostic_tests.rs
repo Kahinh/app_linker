@@ -105,6 +105,7 @@ fn collect_takes_config_logs_and_crash_reports_masked() {
     let sources = Sources {
         config_dir: Some(&t.0),
         logs_dir: Some(&logs),
+        redact_config: None,
     };
     let entries = collect(&sources, "Windows build 26100", &masks());
     let names: Vec<&str> = entries.iter().map(|(n, _)| n.as_str()).collect();
@@ -125,4 +126,28 @@ fn collect_takes_config_logs_and_crash_reports_masked() {
     };
     assert_eq!(text("config.json"), r#"{"exe": "%USERPROFILE%\\a.exe"}"#);
     assert_eq!(text("logs/ui/applinker.log"), "ui %USERPROFILE%");
+}
+
+#[test]
+fn configuration_is_redacted_when_asked_and_withheld_when_unreadable() {
+    let t = TempDir::new("redact");
+    fs::write(t.0.join("config.json"), "args: --token=secret").unwrap();
+    fs::write(t.0.join("config.json.bak"), "garder").unwrap();
+    let sources = Sources {
+        config_dir: Some(&t.0),
+        logs_dir: None,
+        redact_config: Some(|text| (text != "args: --token=secret").then(|| format!("[{text}]"))),
+    };
+    let entries = collect(&sources, "", &Masks::default());
+    let names: Vec<&str> = entries.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(
+        names,
+        ["system.txt", "config.json.masqué.txt", "config.json.bak"]
+    );
+    assert!(
+        !entries
+            .iter()
+            .any(|(_, b)| String::from_utf8_lossy(b).contains("secret"))
+    );
+    assert_eq!(entries[2].1, b"[garder]");
 }

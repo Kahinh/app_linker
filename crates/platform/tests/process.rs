@@ -100,4 +100,21 @@ fn launch_errors_are_typed() {
         launch(&unsafe_uri, false),
         Err(LaunchError::UnsafeUri)
     ));
+    // Variable inconnue laissée telle quelle : jamais résolue depuis le dossier courant (#141).
+    let unresolved = LaunchTarget::Exe {
+        exe: r"%APPLINKER_ABSENT%\cmd.exe".into(),
+        args: vec![],
+        working_dir: None,
+    };
+    assert!(matches!(
+        launch(&unresolved, false),
+        Err(LaunchError::UnresolvedPath)
+    ));
+    let escaping = LaunchTarget::Aumid {
+        aumid: r"..\..\Windows\System32\cmd.exe".into(),
+    };
+    assert!(matches!(
+        launch(&escaping, false),
+        Err(LaunchError::UnsafeUri)
+    ));
 }
