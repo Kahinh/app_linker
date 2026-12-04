@@ -37,3 +37,30 @@ const WINDOW_CLASS: windows::core::PCWSTR = windows::core::w!("AppLinker.Residen
 
 /// Demande d'ouverture envoyée par une seconde instance.
 const MSG_OPEN: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 2;
+
+/// COM initialisé en STA pour le thread courant, le temps de vie de la garde : requis par les
+/// API du shell (`ShellExecuteExW`, catalogue d'apps).
+struct Com(bool);
+
+impl Com {
+    fn init() -> Self {
+        use windows::Win32::System::Com::{
+            COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx,
+        };
+        // SAFETY: appel sans pointeur ; un thread déjà initialisé autrement répond RPC_E_CHANGED_MODE
+        // et reste utilisable tel quel (pas de désinitialisation dans ce cas).
+        Self(
+            unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) }
+                .is_ok(),
+        )
+    }
+}
+
+impl Drop for Com {
+    fn drop(&mut self) {
+        if self.0 {
+            // SAFETY: équilibre l'initialisation réussie de ce thread.
+            unsafe { windows::Win32::System::Com::CoUninitialize() };
+        }
+    }
+}

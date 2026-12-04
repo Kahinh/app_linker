@@ -21,10 +21,7 @@ use windows::Win32::Storage::FileSystem::{
 use windows::Win32::Storage::Packaging::Appx::{
     GetPackagePathByFullName, GetPackagesByPackageFamily,
 };
-use windows::Win32::System::Com::{
-    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
-    CoTaskMemFree, CoUninitialize,
-};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree};
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{
     BHID_EnumItems, FOS_FILEMUSTEXIST, FOS_NODEREFERENCELINKS, FOS_OVERWRITEPROMPT, FileOpenDialog,
@@ -57,32 +54,12 @@ const SHELL_PROCESSES: [&str; 9] = [
     "applinker-ui.exe",
 ];
 
-/// COM initialisé pour le thread courant le temps d'un appel.
-struct Com(bool);
-
-impl Com {
-    fn init() -> Self {
-        // SAFETY: appel sans pointeur ; un thread déjà initialisé autrement répond RPC_E_CHANGED_MODE
-        // et reste utilisable tel quel (pas de désinitialisation dans ce cas).
-        Self(unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok())
-    }
-}
-
-impl Drop for Com {
-    fn drop(&mut self) {
-        if self.0 {
-            // SAFETY: équilibre l'initialisation réussie de ce thread.
-            unsafe { CoUninitialize() };
-        }
-    }
-}
-
 /// Apps de la liste « Toutes les applications », sans désinstalleurs ni doublons, triées par nom.
 ///
 /// # Errors
 /// Dossier des applications inaccessible.
 pub fn installed_apps() -> Result<Vec<Entry>, Error> {
-    let _com = Com::init();
+    let _com = super::Com::init();
     // SAFETY: nom constant ; interface demandée par le paramètre de type.
     let folder: IShellItem = unsafe { SHCreateItemFromParsingName(w!("shell:AppsFolder"), None) }?;
     // SAFETY: gestionnaire d'énumération standard d'un dossier.
@@ -286,7 +263,7 @@ fn query<'a>(data: &'a [u8], path: &str) -> Option<&'a [u8]> {
 /// # Errors
 /// Fichier inaccessible.
 pub fn describe_file(path: &str) -> Result<Entry, Error> {
-    let _com = Com::init();
+    let _com = super::Com::init();
     // SAFETY: chemin valide pendant l'appel.
     let item: IShellItem = unsafe { SHCreateItemFromParsingName(&HSTRING::from(path), None) }?;
     if path.to_lowercase().ends_with(".url") {
@@ -364,7 +341,7 @@ pub fn running_apps() -> Vec<Entry> {
 /// # Errors
 /// Élément introuvable ou icône illisible.
 pub fn icon_png(parsing_name: &str, size: u32) -> Result<Vec<u8>, Error> {
-    let _com = Com::init();
+    let _com = super::Com::init();
     // SAFETY: désignation valide pendant l'appel.
     let factory: IShellItemImageFactory =
         unsafe { SHCreateItemFromParsingName(&HSTRING::from(parsing_name), None) }?;
@@ -451,7 +428,7 @@ fn straight_rgba(mut pixels: Vec<u8>) -> Vec<u8> {
 /// # Errors
 /// Boîte de dialogue indisponible.
 pub fn pick_file(owner: isize, title: &str, filter_name: &str) -> Result<Option<String>, Error> {
-    let _com = Com::init();
+    let _com = super::Com::init();
     // SAFETY: classe système standard.
     let dialog: IFileOpenDialog =
         unsafe { CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER) }?;
@@ -486,7 +463,7 @@ pub fn pick_save_path(
     file_name: &str,
     extension: &str,
 ) -> Result<Option<String>, Error> {
-    let _com = Com::init();
+    let _com = super::Com::init();
     // SAFETY: classe système standard.
     let dialog: IFileSaveDialog =
         unsafe { CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER) }?;

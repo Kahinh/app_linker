@@ -6,11 +6,11 @@
 
 use std::collections::HashMap;
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicIsize, AtomicUsize, Ordering};
 
-use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{HANDLE, HWND, INVALID_HANDLE_VALUE, LPARAM, WPARAM};
 use windows::Win32::System::Threading::{
-    RegisterWaitForSingleObject, UnregisterWait, WT_EXECUTEONLYONCE,
+    RegisterWaitForSingleObject, UnregisterWait, UnregisterWaitEx, WT_EXECUTEONLYONCE,
 };
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
@@ -22,6 +22,9 @@ pub(super) const MSG_WAIT_DONE: u32 = windows::Win32::UI::WindowsAndMessaging::W
 
 /// Fenêtre destinataire des rappels (une seule par processus).
 static TARGET: AtomicIsize = AtomicIsize::new(0);
+/// Identifiants uniques dans le processus : un message d'une boucle précédente ne peut pas
+/// être pris pour une attente en cours.
+static NEXT_ID: AtomicUsize = AtomicUsize::new(1);
 
 pub(super) fn set_target(hwnd: HWND) {
     TARGET.store(hwnd.0 as isize, Ordering::Release);
@@ -36,15 +39,23 @@ struct Entry<T> {
 
 /// Attentes en cours, chacune associée à une étiquette.
 pub(super) struct Waits<T> {
-    next_id: usize,
     entries: HashMap<usize, Entry<T>>,
 }
 
 impl<T> Default for Waits<T> {
     fn default() -> Self {
         Self {
-            next_id: 1,
             entries: HashMap::new(),
+        }
+    }
+}
+
+impl<T> Drop for Waits<T> {
+    fn drop(&mut self) {
+        for entry in self.entries.values() {
+            // SAFETY: attente enregistrée et pas encore désenregistrée. `INVALID_HANDLE_VALUE` :
+            // attend la fin d'un rappel en cours avant que le handle du processus soit fermé.
+            let _ = unsafe { UnregisterWaitEx(entry.wait, Some(INVALID_HANDLE_VALUE)) };
         }
     }
 }
@@ -52,8 +63,7 @@ impl<T> Default for Waits<T> {
 impl<T> Waits<T> {
     /// Attend la fin de `process` (au plus `timeout_ms`, `INFINITE` sinon).
     pub fn register(&mut self, process: Process, timeout_ms: u32, tag: T) -> Result<(), Error> {
-        let id = self.next_id;
-        self.next_id += 1;
+        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
         let mut wait = HANDLE::default();
         // SAFETY: handle de processus ouvert avec SYNCHRONIZE et gardé jusqu'à `complete` ;
         // le contexte est un simple entier, sans pointeur à faire vivre.
@@ -109,5 +119,8 @@ pub(super) fn post(msg: u32) {
 fn post_with(msg: u32, wparam: WPARAM, lparam: LPARAM) {
     let hwnd = HWND(TARGET.load(Ordering::Acquire) as *mut c_void);
     // SAFETY: message sans pointeur ; si la fenêtre n'existe plus, l'envoi échoue sans effet.
-    let _ = unsafe { PostMessageW(Some(hwnd), msg, wparam, lparam) };
+    if let Err(e) = unsafe { PostMessageW(Some(hwnd), msg, wparam, lparam) } {
+        // File pleine ou fenêtre détruite (arrêt) : l'événement est perdu, à savoir.
+        log::warn!("message {msg:#x} non transmis au résident : {e}");
+    }
 }
