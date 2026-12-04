@@ -145,6 +145,8 @@ jobs:
         working-directory: ui
       - run: cargo clippy --locked --all-targets -- -D warnings
         working-directory: ui/src-tauri
+      - run: cargo test --locked
+        working-directory: ui/src-tauri
       - run: cargo build --release --locked
         working-directory: ui/src-tauri
       - name: Taille de l'interface (indicative)

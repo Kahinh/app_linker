@@ -29,10 +29,12 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .visible(false)
         .on_page_load(|window, payload| {
             log::info!("page : {:?}", payload.event());
-            if payload.event() == PageLoadEvent::Finished
-                && let Err(e) = window.show()
-            {
-                log::error!("fenêtre non affichée : {e}");
+            if payload.event() != PageLoadEvent::Finished {
+                return;
+            }
+            match window.show() {
+                Ok(()) => crate::placement::maximize_if_needed(&window),
+                Err(e) => log::error!("fenêtre non affichée : {e}"),
             }
         });
     if uses_mica() {
@@ -41,7 +43,10 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
             ..WindowEffectsConfig::default()
         });
     }
-    builder.build().map(drop)
+    let window = builder.build()?;
+    crate::placement::restore(&window);
+    crate::placement::remember(&window);
+    Ok(())
 }
 
 /// Seconde ouverture (menu du tray, double-clic) : la fenêtre existante revient devant.

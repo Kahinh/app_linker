@@ -1,12 +1,14 @@
 //! Réglages système lus ponctuellement : thème de la barre des tâches, langue, échelle.
 
+use windows::Win32::Foundation::POINT;
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
+use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint};
 use windows::Win32::System::Registry::{
     HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW,
 };
 use windows::Win32::UI::HiDpi::{
-    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForSystem, GetSystemMetricsForDpi,
-    SetProcessDpiAwarenessContext,
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForMonitor, GetDpiForSystem,
+    GetSystemMetricsForDpi, MDT_EFFECTIVE_DPI, SetProcessDpiAwarenessContext,
 };
 use windows::Win32::UI::WindowsAndMessaging::SM_CXSMICON;
 use windows::core::w;
@@ -81,8 +83,26 @@ pub(super) fn taskbar() -> Taskbar {
 }
 
 /// Taille en pixels d'une petite icône à l'échelle actuelle.
+/// Taille d'une petite icône à l'échelle actuelle de l'écran principal (celui de la zone de
+/// notification) ; contrairement à `GetDpiForSystem`, suit un changement d'échelle sans fermer
+/// la session.
 pub(super) fn small_icon_px() -> u32 {
-    // SAFETY: fonctions sans pointeur.
-    let px = unsafe { GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForSystem()) };
+    let dpi = primary_dpi();
+    // SAFETY: fonction sans pointeur.
+    let px = unsafe { GetSystemMetricsForDpi(SM_CXSMICON, dpi) };
     u32::try_from(px).unwrap_or(16)
+}
+
+fn primary_dpi() -> u32 {
+    let (mut x, mut y) = (0, 0);
+    // SAFETY: l'écran principal existe toujours (MONITOR_DEFAULTTOPRIMARY) ; sorties locales.
+    let read = unsafe {
+        let monitor = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
+        GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &raw mut x, &raw mut y)
+    };
+    match read {
+        Ok(()) if x > 0 => x,
+        // SAFETY: fonction sans pointeur.
+        _ => unsafe { GetDpiForSystem() },
+    }
 }

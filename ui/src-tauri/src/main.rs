@@ -7,6 +7,7 @@
 mod about;
 mod appearance;
 mod picker;
+mod placement;
 mod resident;
 mod store;
 mod window;
