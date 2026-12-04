@@ -123,6 +123,9 @@ pub async fn running_apps() -> Result<Vec<PickerApp>, String> {
 /// Icône en URL `data:` ; `None` si Windows n'en fournit pas.
 #[tauri::command]
 pub async fn app_icon(icon: String, size: u32) -> Result<Option<String>, String> {
+    if is_network_path(&icon) {
+        return Ok(None);
+    }
     blocking(move || system::icon(&icon, size.clamp(16, 256))).await
 }
 
@@ -149,10 +152,17 @@ pub async fn missing_files(paths: Vec<String>) -> Result<Vec<String>, String> {
     blocking(move || {
         paths
             .into_iter()
-            .filter(|p| !std::path::Path::new(p).is_file())
+            .filter(|p| !is_network_path(p) && !std::path::Path::new(p).is_file())
             .collect()
     })
     .await
+}
+
+/// Chemin réseau (`\\serveur\…`) : le sonder sans action de l'utilisateur ouvrirait une
+/// connexion SMB et enverrait son empreinte NTLM au serveur (#141).
+fn is_network_path(path: &str) -> bool {
+    let p = path.trim_start();
+    p.starts_with(r"\\") || p.starts_with("//")
 }
 
 #[cfg(windows)]
@@ -163,4 +173,16 @@ pub fn owner_of(window: &tauri::WebviewWindow) -> isize {
 #[cfg(not(windows))]
 pub fn owner_of(_: &tauri::WebviewWindow) -> isize {
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_network_path;
+
+    #[test]
+    fn network_paths_are_recognized() {
+        assert!(is_network_path(r"\\srv\partage\a.exe"));
+        assert!(is_network_path("//srv/partage/a.exe"));
+        assert!(!is_network_path(r"C:\Apps\a.exe"));
+    }
 }

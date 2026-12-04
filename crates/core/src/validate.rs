@@ -12,7 +12,13 @@ pub enum ValidationError {
     DuplicateFolder(FolderId),
     EmptyName,
     RelativeExePath(AppId),
+    /// Dossier de départ relatif : il serait résolu depuis le dossier du résident (#141).
+    RelativeWorkingDir(AppId),
     EmptyLaunchTarget(AppId),
+    /// AUMID hors de `[A-Za-z0-9._!-]` ou contenant `..` : `shell:AppsFolder\…` ouvrirait autre chose (#141).
+    InvalidAumid(AppId),
+    /// `.bat` / `.cmd` avec arguments : `cmd.exe` réinterprète la ligne (classe « BatBadBut », #141).
+    ScriptWithArguments(AppId),
     /// URI sans schéma ou à schéma dangereux (`file:`, `javascript:`, `data:`, `vbscript:`), règle R-L1.
     UnsafeUri(AppId),
     /// App lancée par URI ou AUMID sans `detect` : rien ne permettrait de la reconnaître.
@@ -40,21 +46,16 @@ pub enum ValidationError {
 impl fmt::Display for ValidationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::RelativeExePath(a)
+            | Self::RelativeWorkingDir(a)
+            | Self::EmptyLaunchTarget(a)
+            | Self::UnsafeUri(a)
+            | Self::InvalidAumid(a)
+            | Self::ScriptWithArguments(a)
+            | Self::MissingDetection(a) => write!(f, "app « {} » : {}", a.0, self.app_problem()),
             Self::DuplicateApp(a) => write!(f, "app « {} » définie deux fois", a.0),
             Self::DuplicateFolder(d) => write!(f, "dossier « {} » défini deux fois", d.0),
             Self::EmptyName => f.write_str("un nom est vide"),
-            Self::RelativeExePath(a) => {
-                write!(
-                    f,
-                    "app « {} » : le chemin de l'exécutable doit être absolu",
-                    a.0
-                )
-            }
-            Self::EmptyLaunchTarget(a) => write!(f, "app « {} » : rien à lancer", a.0),
-            Self::UnsafeUri(a) => write!(f, "app « {} » : adresse refusée", a.0),
-            Self::MissingDetection(a) => {
-                write!(f, "app « {} » : indiquer le processus à surveiller", a.0)
-            }
             Self::DuplicateTarget { first, second } => {
                 write!(f, "app « {} » : identique à « {} »", second.0, first.0)
             }
@@ -97,15 +98,40 @@ impl fmt::Display for ValidationError {
     }
 }
 
+impl ValidationError {
+    /// Problème propre à la cible de lancement d'une app.
+    fn app_problem(&self) -> &'static str {
+        match self {
+            Self::RelativeExePath(_) => "le chemin de l'exécutable doit être absolu",
+            Self::RelativeWorkingDir(_) => "le dossier de départ doit être absolu",
+            Self::EmptyLaunchTarget(_) => "rien à lancer",
+            Self::UnsafeUri(_) => "adresse refusée",
+            Self::InvalidAumid(_) => "identifiant d'app du Store invalide",
+            Self::ScriptWithArguments(_) => {
+                "un script .bat ou .cmd ne peut pas recevoir d'arguments"
+            }
+            Self::MissingDetection(_) => "indiquer le processus à surveiller",
+            _ => "configuration invalide",
+        }
+    }
+}
+
 impl std::error::Error for ValidationError {}
 
 /// Un chemin Windows absolu : `C:\…`, `\\serveur\…` ou commençant par une variable (`%LOCALAPPDATA%\…`).
 #[must_use]
 pub fn is_absolute_windows_path(p: &str) -> bool {
+    is_rooted_windows_path(p) || (p.starts_with('%') && p[1..].contains('%'))
+}
+
+/// Un chemin Windows enraciné, variables déjà développées : `C:\…` ou `\\serveur\…`.
+/// Une variable inconnue reste telle quelle et rendrait le chemin relatif (#141).
+#[must_use]
+pub fn is_rooted_windows_path(p: &str) -> bool {
     let b = p.as_bytes();
     let drive =
         b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/');
-    drive || p.starts_with(r"\\") || (p.starts_with('%') && p[1..].contains('%'))
+    drive || p.starts_with(r"\\")
 }
 
 /// Schémas qui ouvrent un fichier, un script, une recherche ou un outil de Windows : refusés,
@@ -181,19 +207,8 @@ impl Config {
             if app.name.trim().is_empty() {
                 errors.push(ValidationError::EmptyName);
             }
-            match &app.launch {
-                LaunchTarget::Exe { exe, .. } if !is_absolute_windows_path(exe) => {
-                    errors.push(ValidationError::RelativeExePath(app.id.clone()));
-                }
-                LaunchTarget::Uri { uri: s } | LaunchTarget::Aumid { aumid: s }
-                    if s.trim().is_empty() =>
-                {
-                    errors.push(ValidationError::EmptyLaunchTarget(app.id.clone()));
-                }
-                LaunchTarget::Uri { uri } if !is_allowed_uri(uri) => {
-                    errors.push(ValidationError::UnsafeUri(app.id.clone()));
-                }
-                _ => {}
+            if let Some(error) = launch_error(&app.launch) {
+                errors.push(error(app.id.clone()));
             }
             let by_shell = !matches!(app.launch, LaunchTarget::Exe { .. });
             if by_shell && app.detect.is_empty() {
@@ -202,6 +217,49 @@ impl Config {
         }
         ids
     }
+}
+
+/// Ce qui rend une cible de lancement inutilisable ou dangereuse.
+fn launch_error(launch: &LaunchTarget) -> Option<fn(AppId) -> ValidationError> {
+    match launch {
+        LaunchTarget::Exe { exe, .. } if !is_absolute_windows_path(exe) => {
+            Some(ValidationError::RelativeExePath)
+        }
+        LaunchTarget::Exe {
+            working_dir: Some(dir),
+            ..
+        } if !dir.trim().is_empty() && !is_absolute_windows_path(dir) => {
+            Some(ValidationError::RelativeWorkingDir)
+        }
+        LaunchTarget::Exe { exe, args, .. } if is_script(exe) && !args.is_empty() => {
+            Some(ValidationError::ScriptWithArguments)
+        }
+        LaunchTarget::Uri { uri: s } | LaunchTarget::Aumid { aumid: s } if s.trim().is_empty() => {
+            Some(ValidationError::EmptyLaunchTarget)
+        }
+        LaunchTarget::Uri { uri } if !is_allowed_uri(uri) => Some(ValidationError::UnsafeUri),
+        LaunchTarget::Aumid { aumid } if !is_valid_aumid(aumid) => {
+            Some(ValidationError::InvalidAumid)
+        }
+        _ => None,
+    }
+}
+
+/// Script exécuté par `cmd.exe` quand `CreateProcessW` le lance.
+#[must_use]
+pub fn is_script(exe: &str) -> bool {
+    let ext = exe.rsplit_once('.').map_or("", |(_, e)| e);
+    ext.eq_ignore_ascii_case("bat") || ext.eq_ignore_ascii_case("cmd")
+}
+
+/// AUMID d'app empaquetée (`Famille_hash!App`) : rien qui puisse sortir de `shell:AppsFolder`.
+#[must_use]
+pub fn is_valid_aumid(aumid: &str) -> bool {
+    !aumid.is_empty()
+        && !aumid.contains("..")
+        && aumid
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '!' | '-'))
 }
 
 /// Même cible et même signature : Windows ignore la casse des chemins.

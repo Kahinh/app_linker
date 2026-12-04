@@ -139,6 +139,63 @@ fn absolute_paths() {
 }
 
 #[test]
+fn paths_are_rooted_once_expanded() {
+    use applinker_core::validate::is_rooted_windows_path as rooted;
+    assert!(rooted(r"C:\a.exe"));
+    assert!(rooted(r"\\srv\share\a.exe"));
+    assert!(
+        !rooted(r"%OOPS%\a.exe"),
+        "variable inconnue, non développée"
+    );
+    assert!(!rooted(r"a\b.exe"));
+}
+
+#[test]
+fn store_ids_cannot_leave_the_apps_folder() {
+    use applinker_core::validate::is_valid_aumid as ok;
+    assert!(ok("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"));
+    assert!(ok("Microsoft.WindowsTerminal_8wekyb3d8bbwe!App"));
+    assert!(!ok(r"..\..\Windows\System32\cmd.exe"));
+    assert!(!ok("A..B!App"));
+    assert!(!ok("Famille!App /c calc"));
+    assert!(!ok(""));
+}
+
+#[test]
+fn launch_targets_are_checked() {
+    let mut c = spec_config();
+    let id = c.apps[0].id.clone();
+    c.apps[0].launch = LaunchTarget::Exe {
+        exe: r"C:\Outils\lancer.CMD".into(),
+        args: vec!["&calc".into()],
+        working_dir: None,
+    };
+    assert!(
+        c.validate()
+            .unwrap_err()
+            .contains(&ValidationError::ScriptWithArguments(id.clone()))
+    );
+    c.apps[0].launch = LaunchTarget::Exe {
+        exe: r"C:\Outils\lancer.cmd".into(),
+        args: vec![],
+        working_dir: Some(r"Outils".into()),
+    };
+    assert!(
+        c.validate()
+            .unwrap_err()
+            .contains(&ValidationError::RelativeWorkingDir(id.clone()))
+    );
+    c.apps[0].launch = LaunchTarget::Aumid {
+        aumid: "x/../y".into(),
+    };
+    assert!(
+        c.validate()
+            .unwrap_err()
+            .contains(&ValidationError::InvalidAumid(id))
+    );
+}
+
+#[test]
 fn uris_are_restricted() {
     use applinker_core::validate::is_allowed_uri;
     assert!(is_allowed_uri("steam://rungameid/440"));
