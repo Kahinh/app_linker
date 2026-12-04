@@ -49,43 +49,58 @@ function MainWindow([int] $processId) {
     Windows $processId | Where-Object { $_.Visible -and $_.Title -eq 'App Linker' } | Select-Object -First 1
 }
 
-$watch = [Diagnostics.Stopwatch]::StartNew()
-$proc = Start-Process -FilePath $Exe -PassThru
-$main = $null
-while (-not $main -and $watch.ElapsedMilliseconds -lt 15000 -and -not $proc.HasExited) {
-    Start-Sleep -Milliseconds 20
-    $main = MainWindow $proc.Id
+function Cycle {
+    # Une ouverture puis une fermeture ; $null si la fenêtre n'apparaît pas.
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $proc = Start-Process -FilePath $Exe -PassThru
+    $main = $null
+    while (-not $main -and $watch.ElapsedMilliseconds -lt 15000 -and -not $proc.HasExited) {
+        Start-Sleep -Milliseconds 20
+        $main = MainWindow $proc.Id
+    }
+    $openMs = $watch.ElapsedMilliseconds
+    if (-not $main) {
+        Windows $proc.Id | Format-Table -AutoSize | Out-String | Write-Host
+        if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
+        return $null
+    }
+    Start-Sleep -Seconds 3   # chargement terminé
+    $views = @(WebViews)
+    $proc.Refresh()
+    $viewBytes = ($views | ForEach-Object { (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).PrivateMemorySize64 } |
+        Measure-Object -Sum).Sum
+    [void][Native.Win]::PostMessage($main.Handle, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)   # WM_CLOSE, comme le bouton ×
+    $closed = $proc.WaitForExit(10000)
+    if (-not $closed) { Stop-Process -Id $proc.Id -Force }
+    Start-Sleep -Seconds 2   # les processus WebView2 suivent leur hôte
+    [pscustomobject]@{
+        OpenMs = $openMs
+        Views  = $views.Count
+        RamMb  = ($proc.PrivateMemorySize64 + $viewBytes) / 1MB
+        Closed = $closed
+        Left   = @(WebViews).Count
+    }
 }
-$openMs = $watch.ElapsedMilliseconds
-Windows $proc.Id | Format-Table -AutoSize | Out-String | Write-Host
-if (-not $main) {
+
+# Premier lancement à froid (WebView2 jamais démarré sur la machine), puis à chaud : l'usage courant.
+$cold = Cycle
+$warm = if ($cold) { Cycle }
+if (-not $warm) {
     "Interface : fenêtre non affichée en 15 s (WebView2 absent du runner ?), mesure impossible." |
         Tee-Object -Append $env:GITHUB_STEP_SUMMARY
-    if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
     exit 0
 }
-Start-Sleep -Seconds 3   # chargement terminé
-$views = @(WebViews)
-$proc.Refresh()
-$uiMb = $proc.PrivateMemorySize64 / 1MB
-$viewMb = ($views | ForEach-Object { (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).PrivateMemorySize64 } |
-    Measure-Object -Sum).Sum / 1MB
-
-[void][Native.Win]::PostMessage($main.Handle, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)   # WM_CLOSE, comme le bouton ×
-$closed = $proc.WaitForExit(10000)
-Start-Sleep -Seconds 2   # les processus WebView2 suivent leur hôte
-$left = @(WebViews)
-$report = @(
+$yes = { param($ok) if ($ok) { 'oui' } else { 'NON' } }
+@(
     '### Interface : ouverture et fermeture',
     '',
-    '| Mesure | Valeur | Cible |',
-    '|---|---|---|',
-    "| Ouverture (lancement → fenêtre affichée) | $openMs ms | < 500 ms |",
-    ('| RAM privée, fenêtre ouverte (hôte + {0} WebView2) | {1:N1} Mo | — |' -f $views.Count, ($uiMb + $viewMb)),
-    "| Processus terminé à la fermeture | $(if ($closed) { 'oui' } else { 'NON' }) | oui |",
-    "| WebView2 restants après fermeture | $($left.Count) | 0 |"
-)
-$report | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
-if (-not $closed) { Windows $proc.Id | Format-Table -AutoSize | Out-String | Write-Host; Stop-Process -Id $proc.Id -Force; "::error::l'interface ne s'est pas terminée à la fermeture"; exit 1 }
-if ($left.Count -gt 0) { "::error::processus WebView2 résiduels après fermeture"; exit 1 }
-if ($openMs -ge 500) { "::warning::ouverture de l'interface au-delà de 500 ms : $openMs ms" }
+    '| Mesure | À froid | À chaud | Cible |',
+    '|---|---|---|---|',
+    "| Ouverture (lancement → fenêtre affichée) | $($cold.OpenMs) ms | $($warm.OpenMs) ms | < 500 ms à chaud |",
+    ('| RAM privée, fenêtre ouverte (hôte + WebView2) | {0:N1} Mo ({1}) | {2:N1} Mo ({3}) | — |' -f $cold.RamMb, $cold.Views, $warm.RamMb, $warm.Views),
+    "| Processus terminé à la fermeture | $(& $yes $cold.Closed) | $(& $yes $warm.Closed) | oui |",
+    "| WebView2 restants après fermeture | $($cold.Left) | $($warm.Left) | 0 |"
+) | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+if (-not ($cold.Closed -and $warm.Closed)) { "::error::l'interface ne s'est pas terminée à la fermeture"; exit 1 }
+if ($cold.Left + $warm.Left -gt 0) { "::error::processus WebView2 résiduels après fermeture"; exit 1 }
+if ($warm.OpenMs -ge 500) { "::warning::ouverture de l'interface à chaud au-delà de 500 ms : $($warm.OpenMs) ms" }
