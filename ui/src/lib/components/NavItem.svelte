@@ -3,6 +3,7 @@
 
   let {
     label,
+    detail,
     selected = false,
     status,
     statusLabel,
@@ -10,6 +11,8 @@
     leading,
   }: {
     label: string;
+    /** Seconde ligne : mode, apps en cours ou « Désactivé ». */
+    detail?: string;
     selected?: boolean;
     /** Pastille : dossier ouvert, désactivé ou en erreur. */
     status?: 'open' | 'off' | 'error';
@@ -23,7 +26,10 @@
 <button class="item" class:off={status === 'off'} aria-current={selected ? 'page' : undefined} {onclick}>
   <span class="indicator" aria-hidden="true"></span>
   {#if leading}<span class="leading">{@render leading()}</span>{/if}
-  <span class="label">{label}</span>
+  <span class="text">
+    <span class="label">{label}</span>
+    {#if detail}<span class="detail type-caption">{detail}</span>{/if}
+  </span>
   {#if status && status !== 'off'}
     <span class="status {status}" title={statusLabel}></span>
   {/if}
@@ -68,11 +74,24 @@
   [aria-current='page'] .indicator {
     block-size: 16px;
   }
-  .label {
+  .text {
     flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+    padding-block: var(--space-1);
+  }
+  .label,
+  .detail {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .detail {
+    color: var(--color-fg-secondary);
+  }
+  [aria-current='page'] .label {
+    font-weight: var(--type-body-strong-weight);
   }
   .off .label,
   .off .leading {

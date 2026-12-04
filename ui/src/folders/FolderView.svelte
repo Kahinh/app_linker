@@ -1,0 +1,224 @@
+<script lang="ts">
+  import AppCard from '../lib/components/AppCard.svelte';
+  import Button from '../lib/components/Button.svelte';
+  import SegmentedControl from '../lib/components/SegmentedControl.svelte';
+  import Switch from '../lib/components/Switch.svelte';
+  import { t } from '../lib/i18n';
+  import {
+    type Folder,
+    type Mode,
+    closePolicy,
+    closeScope,
+    moveFolder,
+    replaceFolder,
+    targetOf,
+    withClose,
+    withMode,
+  } from '../lib/model';
+  import CloseOptions from './CloseOptions.svelte';
+  import { store } from './store.svelte';
+
+  let { folder }: { folder: Folder } = $props();
+
+  const config = $derived(store.config);
+  const live = $derived(store.stateOf(folder.id));
+  const isOpen = $derived((live?.phase ?? 'idle') !== 'idle');
+  const appOf = (id: string) => config?.apps.find((a) => a.id === id);
+  const nameOf = (id: string) => appOf(id)?.name ?? id;
+  const mainName = $derived(folder.mainApp ? nameOf(folder.mainApp) : undefined);
+  const linked = $derived(folder.mode === 'main' ? folder.items.filter((i) => i !== folder.mainApp) : folder.items);
+  const index = $derived(config?.folders.findIndex((f) => f.id === folder.id) ?? -1);
+  const status = { running: t.running, launchedByUs: '' };
+
+  let draftName = $state('');
+  $effect(() => {
+    draftName = folder.name;
+  });
+
+  function save(next: Folder) {
+    if (config) void store.commit(replaceFolder(config, next));
+  }
+
+  function rename() {
+    const name = draftName.trim();
+    if (!name) draftName = folder.name;
+    else if (name !== folder.name) save({ ...folder, name });
+  }
+</script>
+
+<section class="folder" aria-labelledby="folder-title">
+  <header class="header">
+    <div class="identity">
+      <label class="visually-hidden" for="folder-title">{t.name}</label>
+      <input
+        id="folder-title"
+        class="title type-title"
+        bind:value={draftName}
+        onblur={rename}
+        onkeydown={(e) => {
+          if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
+          if (e.key === 'Escape') draftName = folder.name;
+        }}
+        spellcheck="false"
+        autocomplete="off"
+      />
+      <SegmentedControl
+        label={t.modeLabel}
+        value={folder.mode}
+        options={[
+          { value: 'group', label: t.modeGroup, icon: 'arrowRepeat' },
+          { value: 'main', label: t.modeMain, icon: 'arrowRight' },
+        ]}
+        onchange={(mode: Mode) => save(withMode(folder, mode))}
+      />
+      <p class="secondary hint">
+        {folder.mode === 'group' ? t.modeGroupHint : mainName ? t.modeMainHint(mainName) : t.modeMainHintNone}
+      </p>
+    </div>
+    <div class="toolbar">
+      <Switch label={t.enabled} checked={folder.enabled} onchange={(enabled) => save({ ...folder, enabled })} />
+      <Button variant="subtle" icon="chevronUp" label={t.moveUp} disabled={index <= 0}
+        onclick={() => config && store.commit(moveFolder(config, folder.id, -1))} />
+      <Button variant="subtle" icon="chevronDown" label={t.moveDown}
+        disabled={index < 0 || index >= (config?.folders.length ?? 0) - 1}
+        onclick={() => config && store.commit(moveFolder(config, folder.id, 1))} />
+      <Button variant="subtle" icon="delete" label={t.deleteFolder} onclick={() => store.remove(folder.id)} />
+    </div>
+  </header>
+
+  <div class="body">
+    <div class="apps">
+      {#if folder.mode === 'main' && folder.mainApp}
+        {@const main = appOf(folder.mainApp)}
+        <h3 class="section type-caption">{t.mainApp}</h3>
+        <AppCard
+          name={nameOf(folder.mainApp)}
+          detail={main ? targetOf(main) : ''}
+          running={live?.running.includes(folder.mainApp)}
+          statusText={status}
+        />
+        <h3 class="section type-caption">{t.linkedApps} · {linked.length}</h3>
+      {:else}
+        <h3 class="section type-caption">{t.groupApps} · {linked.length}</h3>
+      {/if}
+      <ul class="cards">
+        {#each linked as id (id)}
+          {@const app = appOf(id)}
+          <li>
+            <AppCard name={nameOf(id)} detail={app ? targetOf(app) : ''} running={live?.running.includes(id)} statusText={status}>
+              {#snippet actions()}
+                {#if folder.mode === 'main'}
+                  <Button variant="subtle" onclick={() => save({ ...folder, mainApp: id })}>{t.chooseMain}</Button>
+                {/if}
+              {/snippet}
+            </AppCard>
+          </li>
+        {/each}
+      </ul>
+    </div>
+
+    <aside class="side">
+      <CloseOptions
+        name="close-{folder.id}"
+        mode={folder.mode}
+        policy={closePolicy(folder)}
+        scope={closeScope(folder)}
+        {mainName}
+        delayMs={folder.closeDelayMs ?? config?.settings.closeDelayMs}
+        onchange={(policy, scope) => save(withClose(folder, policy, scope))}
+      />
+      <Button
+        disabled={!folder.enabled || store.resident === null || store.resident.paused}
+        onclick={() => store.act(folder.id, !isOpen)}
+      >
+        {isOpen ? t.closeFolder : t.openFolder}
+      </Button>
+    </aside>
+  </div>
+</section>
+
+<style>
+  .folder {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+    min-inline-size: 0;
+  }
+  .header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-4);
+    flex-wrap: wrap;
+  }
+  .identity {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-inline-size: 0;
+    flex: 1;
+  }
+  .title {
+    margin: 0;
+    padding: 0 var(--space-1);
+    margin-inline-start: calc(-1 * var(--space-1));
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-fg-primary);
+    font-family: inherit;
+    inline-size: 100%;
+    max-inline-size: 28ch;
+  }
+  .title:hover {
+    background: var(--color-bg-subtle-hover);
+  }
+  .title:focus-visible {
+    background: var(--color-bg-control-input);
+    border-color: var(--color-stroke-control);
+    border-block-end: 2px solid var(--color-accent-default);
+    outline: none;
+  }
+  .hint {
+    margin: 0;
+  }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .body {
+    display: flex;
+    gap: var(--space-6);
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .apps {
+    flex: 1 1 360px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-inline-size: 0;
+  }
+  .section {
+    margin: var(--space-2) 0 0;
+    color: var(--color-fg-secondary);
+    font-weight: var(--type-body-strong-weight);
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+  }
+  .cards {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .side {
+    flex: 0 1 300px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+</style>

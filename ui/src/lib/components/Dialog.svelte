@@ -6,7 +6,8 @@
     title,
     children,
     footer,
-  }: { open?: boolean; title: string; children: Snippet; footer?: Snippet } = $props();
+    wide = false,
+  }: { open?: boolean; title: string; children: Snippet; footer?: Snippet; wide?: boolean } = $props();
 
   let dialog: HTMLDialogElement | undefined = $state();
 
@@ -18,7 +19,7 @@
   });
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="dialog-title" onclose={() => (open = false)}>
+<dialog bind:this={dialog} class:wide aria-labelledby="dialog-title" onclose={() => (open = false)}>
   <div class="body">
     <h2 id="dialog-title" class="type-subtitle">{title}</h2>
     {@render children()}
@@ -35,6 +36,9 @@
     color: var(--color-fg-primary);
     background: var(--color-bg-layer-alt);
     box-shadow: var(--shadow-dialog);
+  }
+  .wide {
+    inline-size: min(880px, calc(100vw - var(--space-8)));
   }
   dialog[open] {
     animation: enter var(--motion-normal) var(--motion-decelerate);

@@ -1,10 +1,13 @@
 import './lib/base.css';
 import { mount } from 'svelte';
 import App from './App.svelte';
+import { store } from './folders/store.svelte';
+import { setLanguage } from './lib/i18n';
 import { followAppearance } from './lib/platform';
 
 const target = document.getElementById('app');
-void followAppearance(document).finally(() => {
-  // La fenêtre est affichée côté Rust à la fin du chargement de la page.
+// La fenêtre est affichée côté Rust à la fin du chargement de la page.
+void Promise.allSettled([followAppearance(document), store.load()]).then(() => {
+  setLanguage(store.config?.settings.language ?? 'system', navigator.language);
   if (target) mount(App, { target });
 });
