@@ -16,7 +16,7 @@ mod windows;
 
 #[cfg(windows)]
 pub use windows::{
-    CloseRequest, Error, LaunchError, SingleInstance, launch, notify_running_instance,
-    prefers_french, request_close, run, snapshot, supports_mica, sync_autostart, system_accent,
-    terminate, use_per_monitor_dpi,
+    CloseRequest, Error, LaunchError, SingleInstance, connect_resident, launch,
+    notify_running_instance, pipe_name, prefers_french, request_close, run, snapshot,
+    supports_mica, sync_autostart, system_accent, terminate, use_per_monitor_dpi,
 };

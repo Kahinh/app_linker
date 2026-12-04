@@ -1,8 +1,11 @@
 //! Boucle du résident sur un vrai Windows : instantané, lancement suivi, arrêt forcé
-//! d'un processus sans fenêtre, fin détectée par attente noyau, échéance ponctuelle.
+//! d'un processus sans fenêtre, fin détectée par attente noyau, échéance ponctuelle, et deux
+//! demandes de l'interface sur le pipe de l'IPC.
 #![cfg(windows)]
 
 use std::collections::HashSet;
+use std::io::{Read, Write};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 use applinker_core::LaunchTarget;
@@ -13,6 +16,22 @@ use applinker_platform::shell::{Flow, ShellEvent, ShellHandler, System, TrayStat
 struct Script {
     launched: Option<ProcessInfo>,
     steps: Vec<&'static str>,
+    requests: Vec<Vec<u8>>,
+    client: Option<JoinHandle<Vec<Vec<u8>>>>,
+}
+
+/// L'interface : deux demandes sur une même connexion, chacune suivie de sa réponse.
+fn client() -> Vec<Vec<u8>> {
+    let mut replies = Vec::new();
+    let Ok(mut pipe) = applinker_platform::connect_resident() else {
+        return replies;
+    };
+    for request in [&b"un"[..], b"deux"] {
+        let mut reply = [0u8; 64];
+        let read = pipe.write_all(request).and_then(|()| pipe.read(&mut reply));
+        replies.push(reply[..read.unwrap_or(0)].to_vec());
+    }
+    replies
 }
 
 impl ShellHandler for Script {
@@ -33,6 +52,7 @@ impl ShellHandler for Script {
     fn on_event(&mut self, event: ShellEvent, sys: &mut dyn System) -> Flow {
         match event {
             ShellEvent::Reconcile { startup: true } => {
+                self.client = Some(std::thread::spawn(client));
                 sys.set_watched_names(HashSet::from(["cmd.exe".to_owned()]));
                 let _ = sys.snapshot();
                 let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
@@ -57,6 +77,9 @@ impl ShellHandler for Script {
                 self.steps.push("exited");
                 sys.set_deadline(Some(sys.now() + 50));
             }
+            ShellEvent::Deadline if self.requests.len() < 2 => {
+                sys.set_deadline(Some(sys.now() + 50));
+            }
             ShellEvent::Deadline => {
                 self.steps.push("deadline");
                 return Flow::Exit;
@@ -64,6 +87,11 @@ impl ShellHandler for Script {
             _ => {}
         }
         Flow::Continue
+    }
+
+    fn on_request(&mut self, request: &[u8], _: &mut dyn System) -> Vec<u8> {
+        self.requests.push(request.to_vec());
+        [b"re:", request].concat()
     }
 }
 
@@ -78,4 +106,7 @@ fn launch_track_force_close_and_deadline() {
     let mut script = Script::default();
     assert!(applinker_platform::run(&mut script).is_ok());
     assert_eq!(script.steps, ["launched", "exited", "deadline"]);
+    assert_eq!(script.requests, [b"un".to_vec(), b"deux".to_vec()]);
+    let replies = script.client.take().map(|c| c.join().unwrap_or_default());
+    assert_eq!(replies, Some(vec![b"re:un".to_vec(), b"re:deux".to_vec()]));
 }

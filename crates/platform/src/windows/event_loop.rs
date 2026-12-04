@@ -25,6 +25,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{PCWSTR, w};
 
 use super::monitor::Monitor;
+use super::pipe::{MSG_PIPE, PipeServer};
 use super::tray::{self, Click, MSG_TRAY, TrayIcon};
 use super::waits::{self, MSG_WAIT_DONE};
 use super::{Error, MSG_OPEN, WINDOW_CLASS};
@@ -37,6 +38,8 @@ struct Context<'a> {
     handler: &'a mut dyn ShellHandler,
     tray: TrayIcon,
     monitor: Monitor,
+    /// IPC avec l'interface ; absent si le pipe n'a pas pu être créé (journalisé).
+    pipe: Option<PipeServer>,
     taskbar_created: u32,
     shell_hook: u32,
 }
@@ -111,6 +114,9 @@ pub fn run(handler: &mut dyn ShellHandler) -> Result<(), Error> {
         handler,
         tray: TrayIcon::default(),
         monitor: Monitor::default(),
+        pipe: PipeServer::start()
+            .inspect_err(|e| log::error!("IPC indisponible : {e}"))
+            .ok(),
         taskbar_created,
         shell_hook,
     };
@@ -235,6 +241,10 @@ fn route(hwnd: HWND, ctx: &mut Context, msg: u32, wparam: WPARAM, lparam: LPARAM
         MSG_OPEN => Some(ShellEvent::Open),
         MSG_TRAY => matches!(tray::click(lparam), Some(Click::Open)).then_some(ShellEvent::Open),
         MSG_WAIT_DONE => ctx.monitor.on_wait_done(wparam.0, lparam.0 != 0),
+        MSG_PIPE => {
+            answer(hwnd, ctx);
+            None
+        }
         WM_TIMER if wparam.0 == TIMER_ID => {
             // SAFETY: minuteur ponctuel : arrêté avant de traiter l'échéance (le résident le réarme).
             let _ = unsafe { KillTimer(Some(hwnd), TIMER_ID) };
@@ -276,6 +286,23 @@ fn dispatch(hwnd: HWND, ctx: &mut Context, event: ShellEvent) {
         Flow::Exit => unsafe { PostQuitMessage(0) },
         Flow::Continue => ctx.tray.refresh(hwnd, ctx.handler.view()),
     }
+}
+
+/// Demande de l'interface : traitée par le résident comme un événement, puis réponse.
+fn answer(hwnd: HWND, ctx: &mut Context) {
+    let Some(pipe) = ctx.pipe.as_mut() else {
+        return;
+    };
+    let Some(request) = pipe.on_signaled() else {
+        return;
+    };
+    let mut services = Services {
+        hwnd,
+        monitor: &mut ctx.monitor,
+    };
+    let response = ctx.handler.on_request(&request, &mut services);
+    pipe.reply(&response);
+    ctx.tray.refresh(hwnd, ctx.handler.view());
 }
 
 thread_local! {

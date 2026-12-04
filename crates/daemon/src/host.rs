@@ -23,12 +23,8 @@ impl Host for DesktopHost {
     }
 
     fn set_folder_enabled(&mut self, folder: &FolderId, enabled: bool) -> Result<Config, String> {
-        let dir = self
-            .config_dir
-            .as_ref()
-            .ok_or("dossier de configuration inconnu")?;
         // Relire le fichier : une modification faite à la main depuis le démarrage est conservée.
-        let mut store = ConfigStore::new(dir);
+        let mut store = self.store()?;
         let mut config = store.load().map_err(|e| e.to_string())?.config;
         let target = config
             .folders
@@ -39,9 +35,28 @@ impl Host for DesktopHost {
         store.save(&config).map_err(|e| e.to_string())?;
         Ok(crate::expand(config))
     }
+
+    fn reload(&mut self) -> Result<Config, String> {
+        let loaded = self.store()?.load().map_err(|e| e.to_string())?;
+        if let Some(e) = loaded.primary_error {
+            log::warn!("configuration principale illisible, sauvegarde utilisée : {e}");
+        }
+        #[cfg(windows)]
+        crate::sync_autostart(loaded.config.settings.start_with_windows);
+        log::info!("configuration rechargée à la demande de l'interface");
+        Ok(crate::expand(loaded.config))
+    }
 }
 
 impl DesktopHost {
+    fn store(&self) -> Result<ConfigStore, String> {
+        let dir = self
+            .config_dir
+            .as_ref()
+            .ok_or("dossier de configuration inconnu")?;
+        Ok(ConfigStore::new(dir))
+    }
+
     fn spawn(&self) -> std::io::Result<()> {
         let ui = std::env::current_exe()?.with_file_name("applinker-ui.exe");
         if ui.is_file() {

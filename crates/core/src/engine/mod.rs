@@ -197,6 +197,12 @@ impl Engine {
             .map_or(FolderPhase::Idle, Phase::visible)
     }
 
+    /// Au moins un processus de l'app est en cours.
+    #[must_use]
+    pub fn is_running(&self, app: &AppId) -> bool {
+        self.instances.is_running(app)
+    }
+
     #[must_use]
     pub fn config(&self) -> &Config {
         &self.config
