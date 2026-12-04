@@ -1,0 +1,122 @@
+# Guide d'App Linker
+
+App Linker ouvre et referme ensemble des apps que vous utilisez ensemble. Ce guide décrit tout ce que vous pouvez faire, dans l'ordre où vous en aurez besoin.
+
+- [Installer](#installer)
+- [Premier lancement](#premier-lancement)
+- [Dossiers](#dossiers)
+- [Les deux modes](#les-deux-modes)
+- [À la fermeture](#à-la-fermeture)
+- [Options d'une app](#options-dune-app)
+- [Zone de notification](#zone-de-notification)
+- [Paramètres](#paramètres)
+- [Activité et problèmes](#activité-et-problèmes)
+- [Raccourcis clavier](#raccourcis-clavier)
+- [Mises à jour](#mises-à-jour)
+- [Désinstaller](#désinstaller)
+- [Confidentialité](#confidentialité)
+
+## Installer
+1. Téléchargez l'installateur (`…-Setup.exe`) depuis la page [Releases](https://github.com/Kahinh/app_linker/releases) du projet.
+2. Lancez-le : l'installation se fait **pour votre compte uniquement, sans droits administrateur**, en quelques secondes. App Linker s'ouvre à la fin.
+
+Tant que l'installateur n'est pas signé (décision en cours, #44), Windows SmartScreen peut afficher « Windows a protégé votre ordinateur » : choisissez **Informations complémentaires**, puis **Exécuter quand même**.
+
+Où sont les fichiers :
+- le programme : `%LOCALAPPDATA%\AppLinker.App` ;
+- vos dossiers, réglages et journaux : `%LOCALAPPDATA%\AppLinker`. Ils survivent à une désinstallation si vous le souhaitez.
+
+## Premier lancement
+App Linker vous propose de relier tout de suite des apps : celles **ouvertes en ce moment** apparaissent en premier, les autres sont dans **Toutes les apps installées…**. Cochez au moins deux apps, choisissez comment elles sont liées (voir [les deux modes](#les-deux-modes)), puis **Créer le dossier**.
+
+« Démarrer avec Windows » est proposé dès ce moment : App Linker attend alors discrètement dans la zone de notification à chaque ouverture de session.
+
+## Dossiers
+Un **dossier** réunit des apps qui vont ensemble : un jeu et son outil compagnon, un logiciel de musique et son contrôleur… Une même app peut appartenir à plusieurs dossiers.
+
+![Écran Dossiers](images/dossiers-clair.png)
+
+Dans un dossier :
+- **Choisir une app** ajoute une app : installée, ouverte en ce moment, ou un fichier (`.exe`, raccourci `.lnk` ou `.url`). Vous pouvez aussi **glisser-déposer** une app ou un raccourci sur la fenêtre, ou sur un dossier de la liste.
+- Les apps se **réordonnent** par glisser-déposer (poignée à gauche) ou avec les flèches : c'est l'ordre d'ouverture.
+- **Activé** : un dossier désactivé ne réagit plus, sans rien fermer.
+- **Ouvrir le dossier** / **Fermer le dossier** (dans le menu du dossier ou de l'icône) agissent tout de suite, sans attendre qu'une app se lance.
+- Une suppression ou un retrait d'app peut être **annulé** quelques secondes avec **Annuler**.
+
+## Les deux modes
+| Mode | Ce qui se passe | Exemple |
+|---|---|---|
+| **App principale** (→) | Ouvrir l'app principale ouvre les **apps liées**. Les ouvrir, elles, ne lance pas l'app principale. | Ouvrir Dofus ouvre Map Traveller ; ouvrir Map Traveller seul ne lance pas Dofus. |
+| **Groupe** (⇄) | Ouvrir **l'une** des apps ouvre les autres. | Ouvrir OBS ouvre Spotify, et inversement. |
+
+Règles communes :
+- Seules les apps que **vous** ouvrez déclenchent un dossier ; ce qu'App Linker ouvre lui-même ne déclenche rien en cascade.
+- Une app déjà ouverte n'est jamais lancée une seconde fois.
+- **Multicompte** : plusieurs fenêtres de l'app principale (deux comptes d'un même jeu) ? Les apps liées ne s'ouvrent qu'une fois, et ne se ferment qu'avec la dernière fenêtre.
+- Une app partagée par deux dossiers ouverts reste ouverte tant que l'un d'eux en a besoin.
+
+## À la fermeture
+Chaque dossier choisit quand refermer ses apps :
+
+| Option | Mode | Quand |
+|---|---|---|
+| Fermer les apps liées avec l'app principale | App principale | Quand la dernière fenêtre de l'app principale se ferme. |
+| Fermer une app ferme tout le groupe | Groupe | Fermer l'une des apps ferme les autres. |
+| Fermer le groupe quand j'ai fermé mes apps | Groupe | Seulement quand les apps que vous avez ouvertes sont toutes fermées. |
+| Ne jamais fermer automatiquement | Les deux | Les apps restent ouvertes ; fermez le dossier quand vous voulez. |
+
+- App Linker ne referme que **ce qu'il a ouvert**. Cochez **Fermer aussi les apps que j'ai ouvertes moi-même** pour qu'il ferme tout le dossier (toujours proprement, jamais de force).
+- Le **délai avant de fermer** (Paramètres, 5 s par défaut) vous laisse le temps de rouvrir une app fermée par erreur : le dossier reste alors ouvert.
+- La fermeture est une demande polie, comme un clic sur la croix : une app peut demander d'enregistrer. Si elle ne répond pas, elle reste ouverte, sauf si vous avez coché **Forcer la fermeture si l'app ne répond pas** pour cette app (après 10 s, et seulement si App Linker l'a ouverte).
+
+## Options d'une app
+Le crayon d'une app ouvre ses options :
+- **Fichier à lancer**, **Arguments** (ex. un second compte : `--profile jeux`), **Dossier de départ** ; ou l'**Adresse** pour une app du Microsoft Store ou un lien `steam://`.
+- **Processus à surveiller** : pour un *launcher* (Ankama Launcher, Steam, Battle.net…), le programme qui reste ouvert, par exemple `Dofus.exe`. App Linker lance le launcher et suit le jeu.
+- **Forcer la fermeture si l'app ne répond pas** : en dernier recours, voir ci-dessus.
+
+« Fichier introuvable » signale une app désinstallée ou déplacée : modifiez son fichier ou retirez-la.
+
+## Zone de notification
+L'icône d'App Linker reste dans la zone de notification. Son menu permet de :
+- **Ouvrir App Linker** (ou un clic sur l'icône) ;
+- ouvrir, fermer, activer ou désactiver chaque dossier ;
+- **Suspendre** : plus aucun dossier ne réagit jusqu'à **Reprendre** (rien n'est fermé) ;
+- **Quitter** : App Linker s'arrête ; vos apps restent ouvertes.
+
+Fermer la fenêtre d'App Linker ne l'arrête pas : la fenêtre est libérée de la mémoire, l'icône et la surveillance continuent.
+
+## Paramètres
+![Paramètres](images/parametres-sombre.png)
+
+- **Démarrer avec Windows** ; **Me prévenir quand une app ne s'ouvre pas** (une notification Windows, seulement en cas de problème) ; **Langue** (comme Windows, français ou anglais).
+- **Délai avant de fermer** ; **Au démarrage, ouvrir les apps manquantes** (si l'app principale d'un dossier est déjà ouverte quand App Linker démarre).
+- **À propos** : version, **Ouvrir le dossier des journaux**, **Exporter le diagnostic…** (voir ci-dessous).
+
+## Activité et problèmes
+- **Activité** liste ce qu'App Linker a fait récemment : dossiers ouverts et fermés, apps ouvertes, échecs et leur raison. Une app qui ne s'est pas ouverte peut être relancée avec **Réessayer**.
+- « Lancée, mais pas détectée » : l'app s'est ouverte sous un autre nom de programme (cas des launchers). Indiquez le **Processus à surveiller**.
+- Si App Linker s'arrête de façon inattendue, un rapport est enregistré sur votre ordinateur et une notification vous le signale au démarrage suivant.
+- **Exporter le diagnostic…** crée un fichier `.zip` (réglages, journaux, rapports de plantage, version de Windows) à joindre vous-même à un [signalement](https://github.com/Kahinh/app_linker/issues). **Masquer mon nom d'utilisateur dans les chemins** est coché par défaut.
+
+## Raccourcis clavier
+| Touche | Action |
+|---|---|
+| Ctrl + N | Nouveau dossier |
+| Ctrl + F | Rechercher une app à ajouter |
+| F2 | Renommer le dossier |
+| Suppr | Retirer l'app ou supprimer le dossier sélectionné (annulable) |
+| Ctrl + , | Paramètres |
+| Échap | Fermer la fenêtre |
+
+## Mises à jour
+Les mises à jour automatiques arrivent dans une prochaine version (#35) : elles seront signées, téléchargées en arrière-plan et appliquées au démarrage suivant, sans fermer vos apps. En attendant, installez la nouvelle version par-dessus : vos dossiers et réglages sont conservés, et une version plus ancienne réinstallée retrouve les siens.
+
+## Désinstaller
+**Paramètres Windows › Applications › Applications installées › App Linker › Désinstaller**. App Linker s'arrête (vos apps restent ouvertes), retire son démarrage avec Windows, puis vous demande s'il faut aussi supprimer vos dossiers, réglages et journaux. Par défaut, ils sont conservés pour une réinstallation.
+
+## Confidentialité
+- **Aucune télémétrie**, aucun compte, aucune publicité.
+- Aucune requête réseau aujourd'hui. Les mises à jour automatiques (#35) ajouteront une seule vérification, au plus une fois par jour.
+- Journaux et rapports de plantage restent sur votre ordinateur (`%LOCALAPPDATA%\AppLinker\logs`), bornés en taille. Le diagnostic n'est créé que si vous le demandez, et c'est vous qui le transmettez.
+- App Linker ne demande jamais de droits administrateur, ne lit pas la mémoire des autres programmes et ne ferme jamais une app qu'il n'a pas ouverte, sauf si vous le lui demandez.

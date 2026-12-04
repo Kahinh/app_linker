@@ -8,29 +8,55 @@
 
 Certaines applications vont toujours ensemble : un jeu et son outil compagnon, un logiciel de musique et son contrôleur, un IDE et ses outils. App Linker les ouvre pour vous au bon moment et les referme quand vous avez fini, sans que vous ayez à y penser.
 
-## Fonctionnalités prévues
+<p align="center">
+  <img src="docs/images/dossiers-clair.png" width="49%" alt="App Linker, thème clair : un dossier « Dofus » en mode App principale">
+  <img src="docs/images/dossiers-sombre.png" width="49%" alt="App Linker, thème sombre">
+</p>
+
+## Fonctionnalités
 
 - **Dossiers** : regroupez vos apps ; une même app peut appartenir à plusieurs dossiers.
 - **Deux modes par dossier**
   - **Groupe** : ouvrez n'importe quelle app du dossier, les autres s'ouvrent.
-  - **Principal** : l'app principale ouvre les autres, mais pas l'inverse.
-- **Fermeture intelligente** : quand la dernière app déclencheuse se ferme, App Linker referme proprement ce qu'il a ouvert, et uniquement cela.
+  - **App principale** : l'app principale ouvre les autres, mais pas l'inverse.
+- **Fermeture intelligente** : quand vous avez fini, App Linker referme proprement ce qu'il a ouvert, et uniquement cela.
 - **Multicompte** : plusieurs instances d'une app ? Une seule instance des apps liées.
+- **Launchers et Microsoft Store** : lancez Ankama Launcher ou Steam, suivez le jeu.
 - **Démarrage avec Windows**, silencieux, dans la zone de notification.
-- **Mise à jour automatique** signée, sans droits administrateur.
-- **Interface sobre et moderne** (Windows 11, thème clair et sombre).
-- *Futur* : **liens web** dans les dossiers (ex. lancer app1 → ouvrir app2 + une page dans le navigateur par défaut).
+- **Interface sobre et moderne** (Windows 11, clair et sombre, français et anglais, clavier et lecteur d'écran).
+- **Diagnostic local** exportable, sans télémétrie.
+- *Bientôt* : **mise à jour automatique** signée (#35) ; **liens web** dans les dossiers (#46).
+
+## Installation
+
+Windows 10 (22H2) ou 11, x64. Téléchargez l'installateur (`…-Setup.exe`) depuis les [Releases](https://github.com/Kahinh/app_linker/releases) et lancez-le : installation **pour votre compte, sans droits administrateur**. En attendant la version 1.0 : [préversion portable](docs/nightly.md).
+
+Tout le reste (dossiers, modes, options, désinstallation) : **[guide d'utilisation](docs/guide.md)**.
+
+## Questions fréquentes
+
+**App Linker ferme-t-il mes apps sans prévenir ?** Il ne ferme que ce qu'il a ouvert lui-même, par une demande polie (comme la croix de la fenêtre) : une app peut demander d'enregistrer. Rien n'est forcé, sauf si vous l'autorisez app par app.
+
+**Mon jeu passe par un launcher, ça marche ?** Oui : indiquez dans l'app le *processus à surveiller* (ex. `Dofus.exe`). App Linker lance le launcher et suit le jeu.
+
+**Combien consomme-t-il ?** Rien de visible : 0 % de processeur et environ 2 Mo de mémoire privée au repos, mesurés sur 10 minutes ([banc V0.6](docs/bench/v0.6.md)). La fenêtre de configuration est détruite, pas masquée, quand vous la fermez.
+
+**Windows affiche « Windows a protégé votre ordinateur ».** L'installateur n'est pas encore signé (#44) : **Informations complémentaires** › **Exécuter quand même**.
+
+**Comment signaler un problème ?** Paramètres › **Exporter le diagnostic…**, puis joignez le fichier à une [issue](https://github.com/Kahinh/app_linker/issues).
+
+## Confidentialité
+
+Aucune télémétrie, aucun compte. App Linker ne fait aujourd'hui **aucune requête réseau** ; les mises à jour automatiques ajouteront une seule vérification, au plus une fois par jour. Journaux et rapports de plantage restent sur votre ordinateur ; le diagnostic n'est créé que si vous le demandez, et c'est vous qui le transmettez. Aucune élévation, aucune lecture de la mémoire des autres programmes.
 
 ## Principes
 
-| | Objectif |
-|---|---|
-| ⚡ Sobriété | CPU ≈ 0 % au repos, RAM < 20 Mo (idéalement < 10 Mo), aucune activité périodique |
-| 🎨 UX | Sobre, élégante, accessible, cohérente avec Windows 11 |
-| 🧱 Code | Modules à responsabilité unique, logique métier pure et testée |
-| 🔒 Sûreté | Ne ferme jamais un processus qu'il n'a pas lancé, aucune élévation, aucune télémétrie |
-
-Ces chiffres sont des objectifs ; ils seront mesurés et publiés (V0.6).
+| | Objectif | Mesuré (V0.6) |
+|---|---|---|
+| ⚡ Sobriété | CPU ≈ 0 % au repos, RAM < 20 Mo (idéalement < 10 Mo), aucune activité périodique | 0,000 % · 1,9 Mo · aucun réveil |
+| 🎨 UX | Sobre, élégante, accessible, cohérente avec Windows 11 | clair et sombre, FR/EN |
+| 🧱 Code | Modules à responsabilité unique, logique métier pure et testée | scénarios du moteur, bout en bout sous Windows |
+| 🔒 Sûreté | Ne ferme jamais un processus qu'il n'a pas lancé, aucune élévation, aucune télémétrie | [critères d'acceptation](docs/acceptance.md) |
 
 ## Feuille de route
 
@@ -50,7 +76,8 @@ Détail : [`docs/roadmap.md`](docs/roadmap.md).
 
 ## Documentation
 
-- [`docs/architecture.md`](docs/architecture.md) — architecture cible
+- [`docs/guide.md`](docs/guide.md) — guide d'utilisation
+- [`docs/architecture.md`](docs/architecture.md) — architecture
 - [`docs/codegraph.md`](docs/codegraph.md) — graphe des modules et règles de dépendances
 - [`docs/design/direction-artistique.md`](docs/design/direction-artistique.md) — direction artistique
 - [`docs/adr/`](docs/adr/) — décisions d'architecture
