@@ -43,11 +43,12 @@ App Linker s'exécute **dans la session de l'utilisateur, sans élévation**. Il
 - **R-L1** Schémas `http`/`https` par défaut ; protocoles personnalisés sur confirmation ; `file:`, `javascript:`, `data:`, `vbscript:`, `search(-ms):`, `shell:`, `hcp:`, `mk:`, `its:`, `ms-its:` et `ms-*` refusés, sauf `ms-settings:` et `ms-windows-store:` (`validate::is_allowed_uri`, audit #128).
 - **R-L2** URL passées comme argument unique échappé au navigateur, jamais interprétées par un shell.
 
-### Mise à jour (en attente, #35)
+### Mise à jour (#35, [ADR 0002](adr/0002-mise-a-jour.md))
 - **R-U1** HTTPS uniquement, hôte fixé (GitHub Releases).
 - **R-U2** Signature vérifiée avec la clé publique **embarquée** avant toute écriture d'exécutable.
 - **R-U3** Refus de toute version inférieure ou égale (anti-rétrogradation).
-- **R-U4** Clé privée uniquement en secret GitHub Actions, utilisée par un workflow déclenché sur tag ; rotation documentée.
+- **R-U4** Clé privée uniquement en secret GitHub Actions (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`), utilisée seulement par le workflow de release déclenché sur tag ; à blanc (PR), une clé jetable est générée. Ce qui est signé : `releases.win.json`, qui porte le SHA-256 de chaque paquet.
+- **Rotation de la clé** (fuite ou perte) : générer une nouvelle paire (`npx tauri signer generate -w applinker.key`) ; remplacer la clé publique embarquée dans l'interface et publier une version **signée avec l'ancienne clé** qui l'embarque ; remplacer ensuite les deux secrets. Les versions suivantes sont signées avec la nouvelle clé. En cas de fuite, les installations qui n'ont pas pris la version de transition doivent être réinstallées à la main depuis la page des releases.
 
 ### CI / dépôt
 - **R-G1** `permissions:` minimales par workflow (`contents: read` par défaut).
@@ -55,7 +56,7 @@ App Linker s'exécute **dans la session de l'utilisateur, sans élévation**. Il
 - **R-G3** Aucun secret accessible aux workflows déclenchés par des PR de forks (`pull_request`, jamais `pull_request_target` avec checkout du code de la PR).
 
 ### Confidentialité
-- **R-V1** Aucune télémétrie. Seule requête réseau : la vérification de mise à jour (≤ 1 / 24 h, désactivable).
+- **R-V1** Aucune télémétrie. Seule requête réseau : la vérification de mise à jour (une fois au démarrage d'App Linker, et à l'ouverture de l'interface ; désactivable).
 - **R-V2** Logs et rapports de plantage locaux et bornés (`logs\crash-*.txt`, 5 au plus) ; le diagnostic exportable (#64) est un fichier que l'utilisateur enregistre et transmet lui-même, nom d'utilisateur masqué dans les chemins par défaut.
 
 ## Revue
