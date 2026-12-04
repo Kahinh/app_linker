@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use applinker_config::ConfigStore;
-use applinker_core::{Config, FolderId};
+use applinker_core::{Config, FolderId, ProfileId};
 
 use crate::launched;
 use crate::resident::Host;
@@ -25,17 +25,25 @@ impl Host for DesktopHost {
     }
 
     fn set_folder_enabled(&mut self, folder: &FolderId, enabled: bool) -> Result<Config, String> {
-        // Relire le fichier : une modification faite à la main depuis le démarrage est conservée.
-        let mut store = self.store()?;
-        let mut config = store.load().map_err(|e| e.to_string())?.config;
-        let target = config
-            .folders
-            .iter_mut()
-            .find(|f| &f.id == folder)
-            .ok_or("dossier introuvable dans la configuration")?;
-        target.enabled = enabled;
-        store.save(&config).map_err(|e| e.to_string())?;
-        Ok(crate::expand(config))
+        self.edit(|config| {
+            let target = config
+                .folders
+                .iter_mut()
+                .find(|f| &f.id == folder)
+                .ok_or("dossier introuvable dans la configuration")?;
+            target.enabled = enabled;
+            Ok(())
+        })
+    }
+
+    fn switch_profile(&mut self, profile: &ProfileId) -> Result<Config, String> {
+        self.edit(|config| {
+            if config.switch_profile(profile) {
+                Ok(())
+            } else {
+                Err("profil introuvable ou déjà actif")
+            }
+        })
     }
 
     fn reload(&mut self) -> Result<Config, String> {
@@ -89,6 +97,19 @@ impl DesktopHost {
         } else {
             String::new()
         }
+    }
+
+    /// Modifie la configuration relue sur disque (une modification faite à la main depuis le
+    /// démarrage est conservée), l'enregistre et renvoie celle à appliquer.
+    fn edit(
+        &self,
+        change: impl FnOnce(&mut Config) -> Result<(), &'static str>,
+    ) -> Result<Config, String> {
+        let mut store = self.store()?;
+        let mut config = store.load().map_err(|e| e.to_string())?.config;
+        change(&mut config)?;
+        store.save(&config).map_err(|e| e.to_string())?;
+        Ok(crate::expand(config))
     }
 
     fn store(&self) -> Result<ConfigStore, String> {

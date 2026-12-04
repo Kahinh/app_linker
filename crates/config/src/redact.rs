@@ -11,12 +11,20 @@ const MASK: &str = "<masqué>";
 #[must_use]
 pub fn redact(text: &str) -> Option<String> {
     let mut config: Value = serde_json::from_str(text).ok()?;
-    if let Some(apps) = config.get_mut("apps").and_then(Value::as_array_mut) {
+    redact_apps(&mut config);
+    // Les profils rangés ont leurs propres apps (#159).
+    if let Some(profiles) = config.get_mut("profiles").and_then(Value::as_array_mut) {
+        profiles.iter_mut().for_each(redact_apps);
+    }
+    serde_json::to_string_pretty(&config).ok()
+}
+
+fn redact_apps(holder: &mut Value) {
+    if let Some(apps) = holder.get_mut("apps").and_then(Value::as_array_mut) {
         for launch in apps.iter_mut().filter_map(|a| a.get_mut("launch")) {
             redact_launch(launch);
         }
     }
-    serde_json::to_string_pretty(&config).ok()
 }
 
 fn redact_launch(launch: &mut Value) {
@@ -62,6 +70,14 @@ mod tests {
             out.contains(r"C:\\A.exe") && out.contains("futur"),
             "le reste est intact"
         );
+    }
+
+    #[test]
+    fn apps_of_stored_profiles_are_masked_too() {
+        let text = r#"{"schemaVersion":2,"profiles":[{"id":"p","name":"P","apps":[
+            {"id":"a","launch":{"exe":"C:\\A.exe","args":["--token=secret"]}}]}]}"#;
+        let out = redact(text).unwrap_or_default();
+        assert!(!out.contains("secret") && out.contains("<masqué>"), "{out}");
     }
 
     #[test]

@@ -35,6 +35,9 @@ impl Host for NoUi {
     fn set_folder_enabled(&mut self, _: &FolderId, _: bool) -> Result<Config, String> {
         Err("sans objet".into())
     }
+    fn switch_profile(&mut self, _: &applinker_core::ProfileId) -> Result<Config, String> {
+        Err("sans objet".into())
+    }
     fn reload(&mut self) -> Result<Config, String> {
         Err("sans objet".into())
     }

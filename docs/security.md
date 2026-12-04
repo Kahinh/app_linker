@@ -17,7 +17,6 @@ App Linker s'exécute **dans la session de l'utilisateur, sans élévation**. Il
 ## Attaquants plausibles et hors périmètre
 - **Programme local non élevé** (même utilisateur) : peut déjà lancer ce qu'il veut. App Linker ne doit simplement **pas lui donner plus** (pas d'élévation, pas de canal ouvert à d'autres sessions).
 - **Réseau** (attaquant sur le chemin, faux serveur) : cible la mise à jour.
-- **Fichier importé** (Future #65) : configuration partagée malveillante.
 - **Contributeur / CI** : PR malveillante visant les secrets.
 - *Hors périmètre* : administrateur local ou malware déjà élevé (contrôle total de la machine).
 

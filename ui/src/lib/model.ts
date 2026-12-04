@@ -226,7 +226,131 @@ export interface Config {
   apps: App[];
   folders: Folder[];
   links?: Link[];
+  /** Profils (#159), dans l'ordre d'affichage ; absent : un seul profil. Le contenu du profil
+   * actif est à la racine ; son entrée ne garde que son nom (`crates/core/src/profile.rs`). */
+  profiles?: Profile[];
+  activeProfile?: string;
   [field: string]: unknown;
+}
+
+export interface Profile {
+  id: string;
+  name: string;
+  apps?: App[];
+  links?: Link[];
+  folders?: Folder[];
+}
+
+/** Profils à montrer : le profil implicite (`defaultName`) quand il n'y en a qu'un. */
+export function profilesOf(config: Config, defaultName: string): { id: string; name: string; active: boolean }[] {
+  if (!config.profiles?.length) return [{ id: '', name: defaultName, active: true }];
+  return config.profiles.map((p) => ({ id: p.id, name: p.name, active: p.id === config.activeProfile }));
+}
+
+/** Nouveau profil vide, rendu actif ; le premier transforme la configuration en profil « par défaut ». */
+export function withNewProfile(config: Config, name: string, defaultName: string): { config: Config; id: string } {
+  let next = config;
+  if (!next.profiles?.length) {
+    const id = newId(defaultName, [], 'profil');
+    next = { ...next, profiles: [{ id, name: defaultName }], activeProfile: id };
+  }
+  const profiles = next.profiles ?? [];
+  const id = newId(name, profiles.map((p) => p.id), 'profil');
+  next = { ...next, profiles: [...profiles, { id, name }] };
+  return { config: switchProfile(next, id), id };
+}
+
+/** Rend `id` actif (miroir de `Config::switch_profile`) ; inconnu ou déjà actif : inchangé. */
+export function switchProfile(config: Config, id: string): Config {
+  const profiles = config.profiles ?? [];
+  const target = profiles.find((p) => p.id === id);
+  if (!target || id === config.activeProfile || !config.activeProfile) return config;
+  const left: Profile = { ...stored(config, config.activeProfile), apps: config.apps, links: config.links, folders: config.folders };
+  const next: Config = {
+    ...config,
+    apps: target.apps ?? [],
+    folders: target.folders ?? [],
+    links: target.links,
+    activeProfile: id,
+    profiles: profiles.map((p) => (p.id === id ? { id: p.id, name: p.name } : p.id === left.id ? clean(left) : p)),
+  };
+  if (!next.links?.length) delete next.links;
+  return next;
+}
+
+const stored = (config: Config, id: string): Profile =>
+  config.profiles?.find((p) => p.id === id) ?? { id, name: id };
+
+/** Entrée rangée sans listes vides (rien d'inutile dans le fichier). */
+function clean(profile: Profile): Profile {
+  const next: Profile = { id: profile.id, name: profile.name };
+  if (profile.apps?.length) next.apps = profile.apps;
+  if (profile.links?.length) next.links = profile.links;
+  if (profile.folders?.length) next.folders = profile.folders;
+  return next;
+}
+
+export function renameProfile(config: Config, id: string, name: string): Config {
+  return { ...config, profiles: config.profiles?.map((p) => (p.id === id ? { ...p, name } : p)) };
+}
+
+/** Supprime un profil rangé (jamais l'actif) ; s'il n'en reste qu'un, il redevient implicite. */
+export function removeProfile(config: Config, id: string): Config {
+  if (id === config.activeProfile) return config;
+  const profiles = (config.profiles ?? []).filter((p) => p.id !== id);
+  const next: Config = { ...config, profiles };
+  if (profiles.length <= 1) {
+    delete next.profiles;
+    delete next.activeProfile;
+  }
+  return next;
+}
+
+/**
+ * Copie un dossier du profil actif vers un profil rangé, avec ses apps et ses liens : ceux que le
+ * profil a déjà (même cible, même adresse) sont repris, les autres copiés. La copie est
+ * indépendante ; son nom et son identifiant sont rendus uniques dans le profil.
+ */
+export function copyFolderToProfile(config: Config, folderId: string, profileId: string): Config {
+  const folder = config.folders.find((f) => f.id === folderId);
+  const target = config.profiles?.find((p) => p.id === profileId);
+  if (!folder || !target || profileId === config.activeProfile) return config;
+  const apps = [...(target.apps ?? [])];
+  const links = [...(target.links ?? [])];
+  const appIds = new Map<string, string>();
+  for (const id of folder.items) {
+    const app = config.apps.find((a) => a.id === id);
+    if (!app) continue;
+    const same = apps.find((a) => sameTarget(a.launch, app.launch));
+    const copy = same ?? { ...app, id: newId(app.id, apps.map((a) => a.id), 'app') };
+    if (!same) apps.push(copy);
+    appIds.set(id, copy.id);
+  }
+  const linkIds = new Map<string, string>();
+  for (const id of folder.links ?? []) {
+    const link = config.links?.find((l) => l.id === id);
+    if (!link) continue;
+    const same = links.find((l) => l.url === link.url && l.browser === link.browser);
+    const copy = same ?? { ...link, id: newId(link.id, links.map((l) => l.id), 'lien') };
+    if (!same) links.push(copy);
+    linkIds.set(id, copy.id);
+  }
+  const app = (id: string) => appIds.get(id) ?? id;
+  const folders = target.folders ?? [];
+  const copy: Folder = {
+    ...(JSON.parse(JSON.stringify(folder)) as Folder),
+    id: newId(folder.id, folders.map((f) => f.id)),
+    items: folder.items.map(app),
+  };
+  if (folder.mainApp) copy.mainApp = app(folder.mainApp);
+  if (folder.foreground) copy.foreground = app(folder.foreground);
+  if (folder.links) copy.links = folder.links.map((id) => linkIds.get(id) ?? id);
+  if (copy.placements) {
+    copy.placements = copy.placements.map((p) => (p.target === 'links' ? p : { ...p, target: { app: app(p.target.app) } }));
+  }
+  if (copy.hotkey && folders.some((f) => f.hotkey === copy.hotkey)) delete copy.hotkey;
+  const profile = clean({ ...target, apps, links, folders: [...folders, copy] });
+  return { ...config, profiles: config.profiles?.map((p) => (p.id === profileId ? profile : p)) };
 }
 
 /** Politique appliquée quand aucune n'est choisie (`Folder::effective_close_policy`). */

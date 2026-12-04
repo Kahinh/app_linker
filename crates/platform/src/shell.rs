@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use applinker_core::engine::{Millis, ProcessInfo, ProcessKey};
-use applinker_core::{FolderId, LaunchTarget};
+use applinker_core::{FolderId, LaunchTarget, ProfileId};
 
 /// État affiché par l'icône de la zone de notification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,6 +26,9 @@ pub struct TrayView {
     /// Sous-menu des cases « Activé », une par dossier.
     pub toggles_label: String,
     pub toggles: Vec<FolderToggle>,
+    /// Sous-menu des profils (#159) ; vide : un seul profil, pas de sous-menu.
+    pub profiles_label: String,
+    pub profiles: Vec<ProfileItem>,
 }
 
 impl TrayView {
@@ -84,6 +87,14 @@ pub struct FolderToggle {
     pub enabled: bool,
 }
 
+/// Entrée du sous-menu des profils (#159).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProfileItem {
+    pub profile: ProfileId,
+    pub label: String,
+    pub active: bool,
+}
+
 /// Action du menu d'un dossier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FolderAction {
@@ -127,6 +138,8 @@ pub enum ShellEvent {
     TogglePause,
     /// « Quitter ».
     Quit,
+    /// Profil choisi dans le menu (#159).
+    Profile(ProfileId),
     /// Action du menu sur un dossier.
     Folder {
         folder: FolderId,

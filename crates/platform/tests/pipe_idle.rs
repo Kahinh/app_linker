@@ -42,6 +42,8 @@ impl ShellHandler for Script {
             actions: Vec::new(),
             toggles_label: "d".into(),
             toggles: Vec::new(),
+            profiles_label: String::new(),
+            profiles: Vec::new(),
         }
     }
 

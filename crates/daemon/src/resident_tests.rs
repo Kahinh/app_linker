@@ -8,6 +8,7 @@ use applinker_core::trigger::{Conditions, Environment, Hotkey, Hours};
 use applinker_core::{
     App, AppId, Config, Folder, FolderId, LaunchTarget, Link, LinkId, LinksWindow, Mode,
 };
+use applinker_core::{Profile, ProfileId};
 use applinker_platform::links::{Outcome, Request};
 use applinker_platform::placement::Request as PlaceRequest;
 use applinker_platform::shell::{
@@ -41,6 +42,13 @@ impl Host for Count {
             .find(|f| &f.id == folder)
             .ok_or("absent")?;
         target.enabled = enabled;
+        Ok(disk.clone())
+    }
+    fn switch_profile(&mut self, profile: &ProfileId) -> Result<Config, String> {
+        let disk = self.disk.as_mut().ok_or("lecture seule")?;
+        if !disk.switch_profile(profile) {
+            return Err("absent".into());
+        }
         Ok(disk.clone())
     }
     fn reload(&mut self) -> Result<Config, String> {
@@ -575,6 +583,84 @@ fn folders_are_listed_and_toggled_from_the_menu() {
         sys.launched.is_empty(),
         "réactivé alors que Dofus tourne : actif, sans lancement en rafale"
     );
+}
+
+/// Profil « bureau » actif (le dossier Dofus) et profil « portable » : un dossier Map + Unused.
+fn profiled() -> Config {
+    let mut cfg = config();
+    let mut portable = config().folders.remove(0);
+    portable.id = FolderId("p".into());
+    portable.name = "Portable".into();
+    portable.mode = Mode::Group;
+    portable.main_app = None;
+    portable.items = vec![AppId("map".into()), AppId("unused".into())];
+    cfg.profiles = vec![
+        Profile {
+            id: ProfileId("bureau".into()),
+            name: "Bureau".into(),
+            apps: Vec::new(),
+            links: Vec::new(),
+            folders: Vec::new(),
+        },
+        Profile {
+            id: ProfileId("portable".into()),
+            name: "Portable".into(),
+            apps: vec![app("map", MAP), app("unused", r"C:\Unused.exe")],
+            links: Vec::new(),
+            folders: vec![portable],
+        },
+    ];
+    cfg.active_profile = Some(ProfileId("bureau".into()));
+    cfg
+}
+
+#[test]
+fn switching_profile_from_the_menu_launches_and_closes_nothing() {
+    let mut r = Resident::new(
+        &FR,
+        profiled(),
+        false,
+        Count {
+            disk: Some(profiled()),
+            ..Count::default()
+        },
+    );
+    let mut sys = Fake::default();
+    r.on_event(ShellEvent::Reconcile { startup: true }, &mut sys);
+    let view = r.view();
+    assert_eq!(view.profiles_label, "Profil");
+    let shown: Vec<(&str, bool)> = view
+        .profiles
+        .iter()
+        .map(|p| (p.label.as_str(), p.active))
+        .collect();
+    assert_eq!(shown, [("Bureau", true), ("Portable", false)]);
+
+    start(&mut r, &mut sys, DOFUS);
+    assert_eq!(sys.launched, [MAP], "profil bureau : Dofus ouvre Map");
+    start(&mut r, &mut sys, MAP);
+    sys.launched.clear();
+
+    r.on_event(ShellEvent::Profile(ProfileId("portable".into())), &mut sys);
+    assert!(r.view().profiles[1].active, "enregistré puis appliqué");
+    assert_eq!(labels(&r), ["Ouvrir Portable\t1/2", "Fermer Portable"]);
+    assert!(sys.launched.is_empty(), "rien n'est lancé");
+    assert!(sys.closed.is_empty(), "rien n'est fermé");
+    assert!(
+        !sys.names.contains("dofus.exe"),
+        "Dofus n'est plus surveillé"
+    );
+
+    r.on_event(ShellEvent::Profile(ProfileId("absent".into())), &mut sys);
+    assert!(
+        r.view().profiles[1].active,
+        "profil inconnu : rien ne change"
+    );
+}
+
+#[test]
+fn a_single_profile_shows_no_profile_menu() {
+    assert!(resident(config()).view().profiles.is_empty());
 }
 
 #[test]

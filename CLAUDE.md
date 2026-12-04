@@ -20,6 +20,7 @@ En cas de conflit : sécurité des processus de l'utilisateur > sobriété > UX 
 - **Mode 2 — Principal** : l'app principale lance les autres ; l'inverse jamais.
 - **Lien web** (#46, #47) : URL ouverte après les apps, une fois par activation, dans le navigateur choisi (une fenêtre par navigateur) ; cible uniquement, jamais déclencheur ni fermé.
 - **Placement** (#69, #160) : écran, zone et état par fenêtre, appliqués une fois par activation voulue par l'utilisateur ; jamais la fenêtre du déclencheur ; app au premier plan à la fin.
+- **Profils** (#159) : jeux indépendants d'apps et de dossiers, un seul actif (son contenu à la racine de la config) ; changer de profil ne lance ni ne ferme rien.
 - Règles clés : seules les apps lancées par l'utilisateur déclenchent ; pas de cascade par défaut (cascade opt-in par dossier, sans cycle, #66) ; comptage de références entre dossiers ; on ne ferme **que** ce qu'App Linker a lancé, après vérification PID + date de création + chemin.
 
 ## Architecture (cible)

@@ -3,7 +3,7 @@
 
 use applinker_core::Folder;
 use applinker_core::engine::{Engine, FolderPhase};
-use applinker_platform::shell::{FolderAction, FolderItem, FolderToggle};
+use applinker_platform::shell::{FolderAction, FolderItem, FolderToggle, ProfileItem};
 
 use crate::strings::Strings;
 
@@ -119,6 +119,21 @@ pub fn toggles(engine: &Engine) -> Vec<FolderToggle> {
             folder: f.id.clone(),
             label: f.name.clone(),
             enabled: f.enabled,
+        })
+        .collect()
+}
+
+/// Profils dans l'ordre de la configuration, l'actif coché (#159) ; aucun s'il n'y en a qu'un.
+#[must_use]
+pub fn profiles(engine: &Engine) -> Vec<ProfileItem> {
+    let config = engine.config();
+    config
+        .profiles
+        .iter()
+        .map(|p| ProfileItem {
+            profile: p.id.clone(),
+            label: p.name.clone(),
+            active: config.active_profile.as_ref() == Some(&p.id),
         })
         .collect()
 }
