@@ -12,18 +12,21 @@ pub struct Entry {
 /// de la même app (Electron, Chromium…) et n'est ni compté ni fermé à part.
 #[must_use]
 pub fn roots(entries: Vec<Entry>) -> Vec<Entry> {
-    let is_child = |e: &Entry| {
-        e.parent != e.pid
-            && entries
-                .iter()
-                .any(|p| p.pid == e.parent && p.name.eq_ignore_ascii_case(&e.name))
-    };
-    let keep: Vec<bool> = entries.iter().map(|e| !is_child(e)).collect();
+    let keep: Vec<bool> = entries.iter().map(|e| !is_child(e, &entries)).collect();
     entries
         .into_iter()
         .zip(keep)
         .filter_map(|(e, k)| k.then_some(e))
         .collect()
+}
+
+/// `e` a pour parent, parmi `entries`, un processus de même nom d'image.
+#[must_use]
+pub fn is_child(e: &Entry, entries: &[Entry]) -> bool {
+    e.parent != e.pid
+        && entries
+            .iter()
+            .any(|p| p.pid == e.parent && p.name.eq_ignore_ascii_case(&e.name))
 }
 
 #[cfg(test)]

@@ -52,6 +52,16 @@ impl Instances {
         });
     }
 
+    /// L'utilisateur demande explicitement `app` : ce qu'App Linker en avait lancé vaut
+    /// désormais son choix (déclenche, et se ferme toujours comme ce qu'App Linker a ouvert).
+    pub fn mark_requested(&mut self, app: &AppId) {
+        for instance in self.0.values_mut().filter(|i| i.apps.contains(app)) {
+            if instance.origin == Origin::AppLinker {
+                instance.origin = Origin::Requested;
+            }
+        }
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = (ProcessKey, &Instance)> + '_ {
         self.0.iter().map(|(k, i)| (*k, i))
     }
