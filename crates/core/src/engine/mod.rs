@@ -134,6 +134,16 @@ pub struct Engine {
     launches: Launches,
     phases: HashMap<FolderId, Phase>,
     paused: bool,
+    /// Processus lancés par une exécution précédente du résident, à reconnaître à la
+    /// prochaine réconciliation (chemin d'image et origine).
+    remembered: HashMap<ProcessKey, (String, Origin)>,
+}
+
+/// Un processus qu'App Linker a lancé : de quoi le reconnaître après un redémarrage du résident.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Launched {
+    pub process: ProcessInfo,
+    pub origin: Origin,
 }
 
 impl Engine {
@@ -145,6 +155,7 @@ impl Engine {
             launches: Launches::default(),
             phases: HashMap::new(),
             paused: false,
+            remembered: HashMap::new(),
         }
     }
 
@@ -207,6 +218,23 @@ impl Engine {
     #[must_use]
     pub fn is_launching(&self, app: &AppId) -> bool {
         self.launches.is_pending(app)
+    }
+
+    /// Processus suivis qu'App Linker a lancés, pour les retrouver après un redémarrage.
+    pub fn launched(&self) -> impl Iterator<Item = (ProcessKey, &str, Origin)> + '_ {
+        self.instances
+            .iter()
+            .filter(|(_, i)| i.origin.is_launched_by_app_linker())
+            .map(|(k, i)| (k, i.image.as_str(), i.origin))
+    }
+
+    /// Retient les lancements d'une exécution précédente : la prochaine réconciliation leur
+    /// rend leur origine si la clé (PID et date de création) et le chemin concordent.
+    pub fn remember(&mut self, launched: Vec<Launched>) {
+        self.remembered = launched
+            .into_iter()
+            .map(|l| (l.process.key, (l.process.image, l.origin)))
+            .collect();
     }
 
     #[must_use]
@@ -289,7 +317,10 @@ impl Engine {
             // Déjà connu : on garde son origine ; sinon il était là avant nous (ou vient d'être lancé).
             let origin = match self.instances.get(info.key) {
                 Some(known) => known.origin,
-                None => self.claim_origin(&apps),
+                None => match self.remembered.remove(&info.key) {
+                    Some((image, origin)) if image.eq_ignore_ascii_case(&info.image) => origin,
+                    _ => self.claim_origin(&apps),
+                },
             };
             fresh.insert(
                 info.key,
@@ -301,6 +332,8 @@ impl Engine {
             );
         }
         self.instances = fresh;
+        // Ceux qui n'ont pas reparu sont terminés : leur PID pourra servir à un autre processus.
+        self.remembered.clear();
         if !self.paused {
             let launch = startup && self.config.settings.launch_on_startup_reconcile;
             self.sync_phases(launch, now, out);

@@ -38,6 +38,7 @@ impl Host for NoUi {
     fn reload(&mut self) -> Result<Config, String> {
         Err("sans objet".into())
     }
+    fn save_launched(&mut self, _: &str) {}
 }
 
 /// Répertoire des copies d'exécutables d'un scénario.

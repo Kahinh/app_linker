@@ -52,6 +52,10 @@ impl Instances {
         });
     }
 
+    pub fn iter(&self) -> impl Iterator<Item = (ProcessKey, &Instance)> + '_ {
+        self.0.iter().map(|(k, i)| (*k, i))
+    }
+
     pub fn keys(&self) -> impl Iterator<Item = ProcessKey> + '_ {
         self.0.keys().copied()
     }
