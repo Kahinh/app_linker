@@ -1,0 +1,45 @@
+# Interface d'App Linker (Tauri 2). Espace de travail séparé : la CI Linux du cœur ne dépend
+# pas de WebKitGTK, et le résident ne voit jamais les dépendances de l'interface.
+[workspace]
+
+[package]
+name = "applinker-ui"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+publish = false
+description = "Interface de configuration d'App Linker, lancée à la demande"
+
+[[bin]]
+name = "applinker-ui"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.7.6", default-features = false }
+
+[dependencies]
+applinker-platform = { path = "../../crates/platform" }
+log = { version = "0.4.35", default-features = false }
+serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
+tauri = { version = "2.12.7", default-features = false, features = ["wry", "common-controls-v6", "compression"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+dbg_macro = "warn"
+todo = "warn"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.dev]
+panic = "abort"

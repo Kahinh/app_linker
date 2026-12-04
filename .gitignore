@@ -5,8 +5,8 @@
 node_modules/
 dist/
 # Tauri
-src-tauri/target/
-src-tauri/gen/
+/ui/src-tauri/target/
+/ui/src-tauri/gen/
 # Secrets & signature
 .env
 *.pfx

@@ -1,7 +1,9 @@
 //! Réglages système lus ponctuellement : thème de la barre des tâches, langue, échelle.
 
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
-use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+use windows::Win32::System::Registry::{
+    HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW,
+};
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForSystem, GetSystemMetricsForDpi,
     SetProcessDpiAwarenessContext,
@@ -19,6 +21,30 @@ pub fn use_per_monitor_dpi() {
     if let Err(e) = result {
         log::debug!("sensibilité DPI déjà fixée : {e}");
     }
+}
+
+/// Numéro de build de Windows (0 s'il est illisible). `GetVersionEx` ment sans manifeste :
+/// la valeur du registre est fiable et ne demande aucun droit.
+pub(super) fn build_number() -> u32 {
+    let mut text = [0u16; 16];
+    let mut size = u32::try_from(size_of_val(&text)).unwrap_or(32);
+    // SAFETY: tampon UTF-16 dont la taille en octets est transmise ; chaîne terminée par la fonction.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            w!(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"),
+            w!("CurrentBuildNumber"),
+            RRF_RT_REG_SZ,
+            None,
+            Some(text.as_mut_ptr().cast()),
+            Some(&raw mut size),
+        )
+    };
+    if status.is_err() {
+        return 0;
+    }
+    let len = text.iter().position(|&c| c == 0).unwrap_or(text.len());
+    String::from_utf16_lossy(&text[..len]).parse().unwrap_or(0)
 }
 
 /// Langue d'affichage de Windows : français ou non.

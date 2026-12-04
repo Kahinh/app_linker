@@ -58,6 +58,7 @@ _Généré par `python3 tools/codegraph.py` (vérifié en CI : arêtes interdite
 | `config` (`lib`, `migrate`, `merge`) | `ConfigStore` : chargement avec repli, migrations, écriture atomique, champs inconnus conservés. |
 | `platform::shell` | Contrat pur entre la boucle de messages et le résident (`ShellHandler`, `System`, `ShellEvent`, `TrayView`). |
 | `platform::autostart` (+ `windows::autostart`) | Démarrage avec Windows : entrée `HKCU\…\Run`, respect de `StartupApproved`. |
+| `platform::appearance` (+ `windows::appearance`) | Accent système (palette du registre) et disponibilité de Mica, pour l'interface. |
 | `platform::tree` | Arbre des processus : seule la racine d'une app multi-processus est retenue. |
 | `platform::icons` | Icônes tray intégrées (PNG rendus par `tools/render-tray-icons.js`), choix de taille. |
 | `platform::windows::{process, launch}` + `platform::cmdline` | Contrôleur : lancement (exe avec ligne de commande échappée, URI, AUMID), vérification d'identité (PID + création + chemin), `WM_CLOSE`, arrêt forcé vérifié, instantané des processus. |
@@ -67,3 +68,7 @@ _Généré par `python3 tools/codegraph.py` (vérifié en CI : arêtes interdite
 | `daemon::resident` | Relie boucle, moteur et contrôleur : exécute les commandes du moteur, réinjecte leurs résultats, arme l'unique échéance, filet de sécurité à 60 s seulement pour les apps sans fenêtre. |
 | `log` | Journal fichier rotatif (3 × 1 Mo), horodatage UTC sans dépendance. |
 | `daemon::strings`, `daemon::host` | Textes FR/EN du menu ; services du poste (ouvrir l'interface, enregistrer l'activation d'un dossier en relisant le fichier). |
+
+## Interface (`ui/`, hors espace de travail Cargo)
+
+`applinker-ui` (Tauri 2 + Svelte 5) est un espace de travail séparé (`ui/src-tauri`) : la CI Linux du cœur ne dépend pas de WebKitGTK et le résident ne voit jamais l'arbre de Tauri. Dépendances internes autorisées : `platform` (apparence), puis `config` et `ipc` (V0.4). Front : `ui/src/lib` (tokens générés, composants, thème), `ui/src/gallery` (galerie du design system).

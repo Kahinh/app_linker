@@ -60,6 +60,10 @@ cargo deny --locked check                                 # licences, doublons, 
 npx -y jscpd@5.4.3 --config .jscpd.json                   # duplication (≤ 2 %)
 python3 tools/codegraph.py [--check]                      # graphe réel des crates → docs/codegraph.md
 node tools/render-tray-icons.js                           # icônes tray PNG depuis docs/design/icons
+node tools/render-app-icon.js                             # icône de l'interface (ICO/PNG)
+node tools/tokens.js [--check]                            # ui/src/lib/tokens.css depuis docs/design/tokens.json
+(cd ui && npm ci && npm run check && npm test && npm run build)   # interface : types, tests, build
+(cd ui/src-tauri && cargo clippy --target x86_64-pc-windows-msvc -- -D warnings)   # interface côté Rust
 pwsh tools/measure-idle.ps1 -Exe target/release/applinker.exe   # mesure au repos (Windows)
 ```
 Le code Windows (`crates/platform`, `crates/daemon`) se vérifie ici avec la cible `x86_64-pc-windows-msvc` ; il se teste réellement en CI sur `windows-latest`. Seuils de qualité : `CONTRIBUTING.md` › Garde-fous de la CI.
