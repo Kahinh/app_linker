@@ -12,10 +12,10 @@ Attente du porteur : « j'ouvre le logiciel ; s'il y a une mise à jour, elle s'
 |---|---|---|
 | SDK `velopack` dans le résident | un seul processus | `ureq` + rustls + ring + `zip` + `xml`… : plusieurs centaines de Ko, budget dépassé ; `windows` 0.62 en double dans l'espace de travail (`multiple-versions = "deny"`) |
 | `tauri-plugin-updater` dans l'interface | signature minisign intégrée | n'installe que des installateurs NSIS/MSI : il faudrait abandonner Velopack, ses paquets et son installation par utilisateur |
-| **SDK `velopack` 1.2.161 dans `applinker-ui.exe`** + `minisign-verify` | même format et même `Update.exe` que l'installation ; `windows` 0.62 et la plupart des dépendances déjà présentes dans l'arbre de Tauri ; résident intact | +rustls/ring/webpki-roots dans l'interface (taille à mesurer) ; signature à brancher nous-mêmes |
+| **SDK `velopack` dans `applinker-ui.exe`** + `minisign-verify` | même format et même `Update.exe` que l'installation ; `windows` 0.62 et la plupart des dépendances déjà présentes dans l'arbre de Tauri ; résident intact | +rustls/ring/webpki-roots dans l'interface (taille à mesurer) ; signature à brancher nous-mêmes |
 
 ## Décision
-L'interface `applinker-ui.exe` porte la mise à jour avec le SDK `velopack` ; une source signée enveloppe `HttpSource` et vérifie `releases.win.json` avec la clé publique embarquée avant tout usage.
+L'interface `applinker-ui.exe` porte la mise à jour avec le SDK `velopack` **1.3.39-g8d2844f** (préversion, choisie par le porteur : la 1.2.161 stable impose `zip` 8.6, visé par 8 alertes RustSec, corrigées dans `zip` 9 ; `vpk` est épinglé à la même version dans `tools/package.ps1`, car SDK et paquets doivent partager leur format) ; une source signée enveloppe `HttpSource` et vérifie `releases.win.json` avec la clé publique embarquée avant tout usage.
 
 - **Source** : `https://github.com/kahinh/app_linker/releases/latest/download/`. `SignedSource::get_release_feed` télécharge `releases.win.json` et `releases.win.json.sig` (signature `tauri signer`, base64 d'une signature minisign prehashed), vérifie, puis désérialise ; les actifs sans `SHA256` ou dont le `FileName` contient un séparateur sont refusés. `download_updates` contrôle le SHA-256 de chaque paquet contre ce manifeste signé avant de l'installer : la confiance est chaînée.
 - **Anti-rétrogradation** : `AllowVersionDowngrade = false` (Velopack ne propose qu'une version strictement supérieure au manifeste installé), plus une vérification explicite.

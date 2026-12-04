@@ -22,6 +22,9 @@ allow = [
   "Zlib",
   "CC0-1.0",
   "MPL-2.0",
+  # Racines de certification de Mozilla (webpki-roots, mise à jour automatique, ADR 0002) :
+  # licence de données permissive, sans obligation pour un binaire.
+  "CDLA-Permissive-2.0",
 ]
 confidence-threshold = 0.9
 
