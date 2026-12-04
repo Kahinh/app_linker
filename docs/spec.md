@@ -42,8 +42,11 @@ Une App possède deux facettes (voir skill `app-compat` et l'inventaire [`compat
 | `closeScope` | `openedByAppLinker` \| `all` | `all` pour `anyApp`, sinon `openedByAppLinker` |
 | `closeDelayMs` | entier | `5000` |
 | `linksWindow` | `dedicated` \| `existing` | `dedicated` |
+| `cascade` | booléen (#66) | `false` |
+| `conditions` | `hours {from,to}` (minutes, fin exclue, peut passer minuit), `days` (1 = lundi … 7), `onAcPower`, `externalDisplay` (#66) | aucune |
+| `hotkey` | `Ctrl+Alt+D` : Ctrl, Alt ou Win obligatoire, touche A–Z, 0–9 ou F1–F24 (#66) | aucun |
 
-Validation : `mode = main` ⇒ `mainApp` défini, est une App et appartient à `items` ; `closePolicy` compatible avec le mode (`withMain` ⇔ `main` ; `anyApp`/`lastTrigger` ⇔ `group`) ; au moins une app et deux éléments (apps et liens), sans répétition. Côté apps : identifiants uniques, chemin d'exe et `workingDir` absolus (revérifiés après expansion des variables, au lancement), pas d'arguments pour un script `.bat`/`.cmd`, `aumid` limité à `[A-Za-z0-9._!-]` sans `..`, `detect` obligatoire pour `uri`/`aumid`, pas deux apps identiques (même cible, mêmes arguments, même signature — des arguments différents, ex. un second compte, font deux apps).
+Validation : `mode = main` ⇒ `mainApp` défini, est une App et appartient à `items` ; `closePolicy` compatible avec le mode (`withMain` ⇔ `main` ; `anyApp`/`lastTrigger` ⇔ `group`) ; au moins une app et deux éléments (apps et liens), sans répétition ; conditions bien formées ; raccourcis valables et distincts ; aucun cycle de cascade (A ouvre une app qui déclenche B, qui ouvre une app qui déclenche A). Côté apps : identifiants uniques, chemin d'exe et `workingDir` absolus (revérifiés après expansion des variables, au lancement), pas d'arguments pour un script `.bat`/`.cmd`, `aumid` limité à `[A-Za-z0-9._!-]` sans `..`, `detect` obligatoire pour `uri`/`aumid`, pas deux apps identiques (même cible, mêmes arguments, même signature — des arguments différents, ex. un second compte, font deux apps).
 
 ## 4. Comportement
 
@@ -53,6 +56,11 @@ Un **Lien** (`config.links` : `id`, `url`, `name?`, `browser?`) est une cible se
 - Un onglet par lien, **une fenêtre par navigateur** (`linksWindow = dedicated`) ou des onglets de la fenêtre courante (`existing`). Navigateur : celui de Windows, ou un navigateur installé (clé `StartMenuInternet`, ex. `FIREFOX.EXE`) ; s'il est introuvable, repli sur celui de Windows et notification.
 - Adresses : `http`/`https` ouvertes par le navigateur ; un protocole d'app (`steam://…`) est confié à son gestionnaire, après confirmation à la saisie ; schémas refusés comme pour les apps (R-L1).
 - Non implémenté (pistes) : fermeture de la fenêtre de liens avec le dossier, délai par lien, favicons.
+
+### 4.0 bis Déclenchement avancé (#66)
+- **Cascade** (`cascade`, par dossier) : les apps qu'App Linker ouvre pour ce dossier peuvent déclencher d'autres dossiers tant qu'il est actif. Sans l'option, ce qu'App Linker lance ne déclenche rien. Les cycles sont refusés à l'enregistrement.
+- **Conditions** : un déclencheur n'active le dossier que si elles sont réunies au moment où il s'ouvre (heure locale, jour, secteur, plus d'un écran). Hors conditions, le dossier reste inactif et ne fermera rien. « Ouvrir le dossier » et le raccourci les ignorent : ce sont des choix explicites. L'environnement est relevé à l'événement, seulement si un dossier a des conditions ; aucune surveillance, aucun minuteur.
+- **Raccourci global** (`RegisterHotKey`, `WM_HOTKEY`) : ouvre le dossier fermé, ferme le dossier ouvert. Un raccourci déjà pris par une autre app est signalé par une notification. Coût au repos nul.
 
 ### 4.1 Mode App principale
 1. Première instance d'origine `User` de `mainApp` → lancer les autres éléments non déjà en cours, dans l'ordre, chacun après son `launchDelayMs`.
@@ -85,7 +93,7 @@ Suspended (global) : les événements sont ignorés ; à la reprise, réconcilia
 ## 5. Invariants
 
 Les 13 invariants du skill `domain-model` s'appliquent. Rappel des plus critiques :
-1. Seules les instances `User` déclenchent → pas de cascade, pas de cycle.
+1. Seules les instances `User` déclenchent → pas de cascade par défaut ; la cascade opt-in (#66) est vérifiée sans cycle.
 2. Jamais de doublon de lancement.
 3. On ne ferme que ce que `closeScope` autorise, après vérification d'identité.
 4. Une app ouverte par App Linker puis fermée par l'utilisateur n'est jamais relancée pendant l'activation.
@@ -149,4 +157,4 @@ Fichiers voisins :
 - Retour à une version plus ancienne : si `config.json` a un schéma plus récent, la version ancienne reprend `config.json.v{son schéma}.bak` ; à défaut, elle refuse la configuration et tourne à vide sans la modifier.
 
 ## 9. Hors périmètre v1 (Future)
-Import/export (#65), déclenchement avancé et cascade (#66), placement des fenêtres (#69).
+Import/export (#65).

@@ -3,7 +3,7 @@
   import AppCard from '../lib/components/AppCard.svelte';
   import Button from '../lib/components/Button.svelte';
   import Select from '../lib/components/Select.svelte';
-  import Switch from '../lib/components/Switch.svelte';
+  import OptionSwitch from '../lib/components/OptionSwitch.svelte';
   import TextField from '../lib/components/TextField.svelte';
   import { type Browser, installedBrowsers, shellIcon, testLinks } from '../lib/backend';
   import { t } from '../lib/i18n';
@@ -133,13 +133,7 @@
     </div>
   </form>
   {#if links.length}
-    <div class="options">
-      <span class="text">
-        <span>{t.links.newWindow}</span>
-        <span class="type-caption secondary">{t.links.newWindowHint}</span>
-      </span>
-      <Switch label={t.links.newWindow} hideLabel checked={dedicated} onchange={setDedicated} />
-    </div>
+    <OptionSwitch label={t.links.newWindow} hint={t.links.newWindowHint} checked={dedicated} onchange={setDedicated} />
     <div>
       <Button icon="open" onclick={test}>{t.links.test}</Button>
     </div>
@@ -199,15 +193,5 @@
     .add {
       grid-template-columns: minmax(0, 1fr);
     }
-  }
-  .options {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-  }
-  .text {
-    display: flex;
-    flex-direction: column;
   }
 </style>

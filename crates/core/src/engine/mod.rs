@@ -12,6 +12,7 @@ pub mod signature;
 use std::collections::HashMap;
 
 use crate::model::{AppId, Config, FolderId};
+use crate::trigger::Environment;
 use folders::Phase;
 use instances::{Instance, Instances, apps_matching};
 use launch::Launches;
@@ -139,6 +140,8 @@ pub struct Engine {
     /// Processus lancés par une exécution précédente du résident, à reconnaître à la
     /// prochaine réconciliation (chemin d'image et origine).
     remembered: HashMap<ProcessKey, (String, Origin)>,
+    /// État du poste relevé juste avant l'événement en cours (#66) ; absent : conditions réunies.
+    environment: Option<Environment>,
 }
 
 /// Un processus qu'App Linker a lancé : de quoi le reconnaître après un redémarrage du résident.
@@ -158,7 +161,22 @@ impl Engine {
             phases: HashMap::new(),
             paused: false,
             remembered: HashMap::new(),
+            environment: None,
         }
+    }
+
+    /// État du poste pour les conditions d'activation, à relever avant `handle` (#66).
+    pub fn set_environment(&mut self, environment: Option<Environment>) {
+        self.environment = environment;
+    }
+
+    /// Au moins un dossier pris en charge a des conditions : l'environnement est utile.
+    #[must_use]
+    pub fn needs_environment(&self) -> bool {
+        self.config
+            .folders
+            .iter()
+            .any(|f| f.enabled && f.conditions.as_ref().is_some_and(|c| !c.is_empty()))
     }
 
     /// Traite un événement et renvoie les commandes à exécuter, dans l'ordre.

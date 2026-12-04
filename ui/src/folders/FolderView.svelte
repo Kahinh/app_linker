@@ -29,6 +29,7 @@
   import AppDialog from './AppDialog.svelte';
   import CloseOptions from './CloseOptions.svelte';
   import LinkList from './LinkList.svelte';
+  import TriggerOptions from './TriggerOptions.svelte';
   import { store } from './store.svelte';
 
   let { folder }: { folder: Folder } = $props();
@@ -302,6 +303,7 @@
         delayMs={folder.closeDelayMs ?? config?.settings.closeDelayMs}
         onchange={(policy, scope) => save(withClose(folder, policy, scope))}
       />
+      <TriggerOptions {folder} onchange={save} />
       <Button
         disabled={!folder.enabled || !store.resident || store.resident.paused}
         onclick={() => store.act(folder.id, !isOpen)}

@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 
 use applinker_core::engine::{Millis, ProcessInfo, ProcessKey};
+use applinker_core::trigger::{Conditions, Environment, Hotkey, Hours};
 use applinker_core::{
     App, AppId, Config, Folder, FolderId, LaunchTarget, Link, LinkId, LinksWindow, Mode,
 };
@@ -68,6 +69,11 @@ struct Fake {
     /// Liens ouverts : (adresses, fenêtre réservée) ; `missing` simule un navigateur désinstallé.
     links: Vec<(Vec<String>, bool)>,
     missing: Vec<String>,
+    /// Raccourcis inscrits ; ceux de `taken` sont refusés.
+    hotkeys: Vec<Hotkey>,
+    taken: Vec<Hotkey>,
+    environment: Option<Environment>,
+    environment_reads: std::cell::Cell<u32>,
 }
 
 impl System for Fake {
@@ -117,6 +123,21 @@ impl System for Fake {
     fn cancel_forced_closes(&mut self) {
         self.forced_closes_cancelled += 1;
     }
+    fn environment(&self) -> Environment {
+        self.environment_reads.set(self.environment_reads.get() + 1);
+        self.environment.unwrap_or(Environment {
+            minute: 12 * 60,
+            weekday: 1,
+            on_ac_power: true,
+            displays: 1,
+        })
+    }
+    fn set_hotkeys(&mut self, hotkeys: &[Hotkey]) -> Vec<usize> {
+        self.hotkeys = hotkeys.to_vec();
+        (0..hotkeys.len())
+            .filter(|&i| self.taken.contains(&hotkeys[i]))
+            .collect()
+    }
     fn open_links(&mut self, links: &[Request<'_>], dedicated: bool) -> Outcome {
         let urls = links.iter().map(|l| l.url.to_owned()).collect();
         self.links.push((urls, dedicated));
@@ -150,6 +171,9 @@ fn config() -> Config {
             close_delay_ms: None,
             links: Vec::new(),
             links_window: applinker_core::model::LinksWindow::Dedicated,
+            cascade: false,
+            conditions: None,
+            hotkey: None,
         }],
         ..Config::default()
     }
@@ -924,4 +948,47 @@ fn links_open_after_the_apps_and_a_missing_browser_is_announced() {
             FR.links_fallback_body.replace("{}", "Opera")
         )]
     );
+}
+
+#[test]
+fn a_hotkey_opens_then_closes_its_folder_and_a_taken_one_is_announced() {
+    let mut config = config();
+    config.folders[0].hotkey = Some("Ctrl+Alt+D".into());
+    let mut r = resident(config);
+    let ctrl_alt_d = Hotkey::parse("Ctrl+Alt+D");
+    let mut sys = Fake {
+        taken: ctrl_alt_d.into_iter().collect(),
+        ..Fake::default()
+    };
+    r.on_event(ShellEvent::Reconcile { startup: true }, &mut sys);
+    assert_eq!(sys.hotkeys, ctrl_alt_d.into_iter().collect::<Vec<_>>());
+    assert_eq!(sys.notified[0].0, FR.hotkey_taken);
+
+    r.on_event(ShellEvent::Hotkey(0), &mut sys);
+    assert_eq!(sys.launched, [DOFUS, MAP], "dossier fermé : ouvert");
+    r.on_event(ShellEvent::Hotkey(0), &mut sys);
+    assert_eq!(sys.closed.len(), 2, "dossier ouvert : fermé");
+    r.on_event(ShellEvent::Hotkey(7), &mut sys);
+}
+
+#[test]
+fn the_environment_is_read_only_when_a_folder_has_conditions() {
+    let mut r = resident(config());
+    let mut sys = Fake::default();
+    start(&mut r, &mut sys, DOFUS);
+    assert_eq!(sys.environment_reads.get(), 0);
+
+    let mut config = config();
+    config.folders[0].conditions = Some(Conditions {
+        hours: Some(Hours {
+            from: 18 * 60,
+            to: 23 * 60,
+        }),
+        ..Conditions::default()
+    });
+    let mut r = resident(config);
+    let mut sys = Fake::default();
+    start(&mut r, &mut sys, DOFUS);
+    assert!(sys.environment_reads.get() > 0);
+    assert!(sys.launched.is_empty(), "à midi, hors de la plage : rien");
 }

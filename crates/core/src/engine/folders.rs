@@ -53,16 +53,13 @@ pub(super) fn handled(folder: &Folder) -> bool {
     folder.enabled && (folder.mode == Mode::Group || folder.main_app.is_some())
 }
 
-/// Une instance de `app`, d'origine `origin`, déclenche-t-elle `folder` ?
-/// Seul l'utilisateur déclenche : ce qu'App Linker lance n'active aucun dossier, donc ni
-/// cascade ni cycle (la cascade opt-in est une option future, #66).
-/// Mode App principale : la principale ; mode Groupe : n'importe quel élément.
-fn triggers(folder: &Folder, app: &AppId, origin: Origin) -> bool {
-    origin.is_users_choice()
-        && match folder.mode {
-            Mode::Main => folder.main_app.as_ref() == Some(app),
-            Mode::Group => folder.items.contains(app),
-        }
+/// `app` déclenche-t-il `folder` ? Mode App principale : la principale ; mode Groupe :
+/// n'importe quel élément.
+fn is_trigger_app(folder: &Folder, app: &AppId) -> bool {
+    match folder.mode {
+        Mode::Main => folder.main_app.as_ref() == Some(app),
+        Mode::Group => folder.items.contains(app),
+    }
 }
 
 impl Engine {
@@ -75,13 +72,13 @@ impl Engine {
     ) {
         for id in self.folders_triggered_by(app, origin) {
             match self.phases.get(&id) {
-                None => self.activate_for_user(&id, now, out),
+                None if self.conditions_met(&id) => self.activate_for_user(&id, now, out),
                 Some(Phase::PendingClose { .. }) => {
                     // Réouverture pendant le délai : on annule la fermeture, sans rien relancer.
                     self.phases.insert(id, Phase::Active);
                 }
-                Some(Phase::Closing { .. }) => self.mark_reopened(&id),
-                Some(Phase::Active) => {}
+                Some(Phase::Closing { .. }) if self.conditions_met(&id) => self.mark_reopened(&id),
+                _ => {}
             }
         }
     }
@@ -201,7 +198,7 @@ impl Engine {
             .retain(|id, _| handled.iter().any(|(h, _)| h == id));
         for (id, triggered) in handled {
             match (self.phases.get(&id), triggered) {
-                (None, true) => self.activate(&id, launch, now, out),
+                (None, true) if self.conditions_met(&id) => self.activate(&id, launch, now, out),
                 (Some(Phase::PendingClose { .. }), true) => {
                     self.phases.insert(id, Phase::Active);
                 }
@@ -209,7 +206,7 @@ impl Engine {
                     self.phases.remove(&id);
                 }
                 (Some(Phase::Closing { .. }), _) => self.prune_closing(&id, now, out),
-                (Some(Phase::Active), true) | (None, false) => {}
+                (Some(Phase::Active), true) | (None, _) => {}
             }
         }
         self.cancel_unwanted_launches();
@@ -375,9 +372,35 @@ impl Engine {
         self.config
             .folders
             .iter()
-            .filter(|f| handled(f) && triggers(f, app, origin))
+            .filter(|f| handled(f) && self.triggers(f, app, origin))
             .map(|f| f.id.clone())
             .collect()
+    }
+
+    /// Une instance de `app`, d'origine `origin`, déclenche-t-elle `folder` ? L'utilisateur, oui ;
+    /// App Linker, seulement en cascade (#66) : l'app appartient à un autre dossier actif qui
+    /// l'autorise. Sans cascade, ce qu'App Linker lance n'active aucun dossier.
+    fn triggers(&self, folder: &Folder, app: &AppId, origin: Origin) -> bool {
+        is_trigger_app(folder, app) && (origin.is_users_choice() || self.cascades_into(folder, app))
+    }
+
+    fn cascades_into(&self, folder: &Folder, app: &AppId) -> bool {
+        self.phases.iter().any(|(id, phase)| {
+            *id != folder.id
+                && phase.holds_apps()
+                && self
+                    .folder(id)
+                    .is_some_and(|source| source.cascade && source.items.contains(app))
+        })
+    }
+
+    /// Conditions d'activation réunies (#66) ; sans relevé de l'environnement, elles le sont.
+    fn conditions_met(&self, id: &FolderId) -> bool {
+        let conditions = self.folder(id).and_then(|f| f.conditions.as_ref());
+        match (conditions, &self.environment) {
+            (Some(c), Some(env)) => c.allow(env),
+            _ => true,
+        }
     }
 
     /// Un déclencheur du dossier tourne encore.
@@ -385,7 +408,7 @@ impl Engine {
         folder.items.iter().any(|app| {
             self.instances
                 .of(app)
-                .any(|(_, i)| triggers(folder, app, i.origin))
+                .any(|(_, i)| self.triggers(folder, app, i.origin))
         })
     }
 

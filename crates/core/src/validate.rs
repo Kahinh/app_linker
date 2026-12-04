@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 use crate::model::{App, AppId, Config, Folder, FolderId, LaunchTarget, LinkId, Mode};
+use crate::trigger::{Hotkey, cascade_cycles};
 
 /// Une incohérence de configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +54,14 @@ pub enum ValidationError {
     MainAppNotInItems(FolderId),
     MainAppInGroup(FolderId),
     PolicyDoesNotFitMode(FolderId),
+    /// Plage horaire vide ou hors de la journée, jour hors de 1–7 (#66).
+    InvalidConditions(FolderId),
+    /// Raccourci illisible ou sans Ctrl, Alt ni Win (#66).
+    InvalidHotkey(FolderId),
+    /// Raccourci déjà pris par un dossier précédent.
+    DuplicateHotkey(FolderId),
+    /// Cascade qui revient au dossier (#66).
+    CascadeCycle(FolderId),
 }
 
 impl fmt::Display for ValidationError {
@@ -85,7 +94,11 @@ impl fmt::Display for ValidationError {
             | Self::MissingMainApp(d)
             | Self::MainAppNotInItems(d)
             | Self::MainAppInGroup(d)
-            | Self::PolicyDoesNotFitMode(d) => {
+            | Self::PolicyDoesNotFitMode(d)
+            | Self::InvalidConditions(d)
+            | Self::InvalidHotkey(d)
+            | Self::DuplicateHotkey(d)
+            | Self::CascadeCycle(d) => {
                 write!(f, "dossier « {} » : {}", d.0, self.folder_problem())
             }
             Self::DuplicateLink(l) => write!(f, "lien « {} » défini deux fois", l.0),
@@ -111,6 +124,10 @@ impl ValidationError {
             Self::MainAppNotInItems(_) => "l'app principale doit faire partie du dossier",
             Self::MainAppInGroup(_) => "un groupe n'a pas d'app principale",
             Self::PolicyDoesNotFitMode(_) => "option de fermeture incompatible avec le mode",
+            Self::InvalidConditions(_) => "conditions d'ouverture invalides",
+            Self::InvalidHotkey(_) => "raccourci invalide (il faut Ctrl, Alt ou Win et une touche)",
+            Self::DuplicateHotkey(_) => "raccourci déjà utilisé par un autre dossier",
+            Self::CascadeCycle(_) => "la cascade revient à ce dossier",
             _ => "configuration invalide",
         }
     }
@@ -202,11 +219,36 @@ impl Config {
             check_folder(folder, &app_ids, &mut errors);
             check_folder_links(folder, &link_ids, &mut errors);
         }
+        self.check_triggers(&mut errors);
         if errors.is_empty() {
             Ok(())
         } else {
             Err(errors)
         }
+    }
+
+    /// Conditions, raccourcis et cascade (#66).
+    fn check_triggers(&self, errors: &mut Vec<ValidationError>) {
+        let mut hotkeys = HashSet::new();
+        for folder in &self.folders {
+            if folder.conditions.as_ref().is_some_and(|c| !c.is_valid()) {
+                errors.push(ValidationError::InvalidConditions(folder.id.clone()));
+            }
+            if let Some(text) = &folder.hotkey {
+                match Hotkey::parse(text) {
+                    None => errors.push(ValidationError::InvalidHotkey(folder.id.clone())),
+                    Some(key) if !hotkeys.insert(key) => {
+                        errors.push(ValidationError::DuplicateHotkey(folder.id.clone()));
+                    }
+                    Some(_) => {}
+                }
+            }
+        }
+        errors.extend(
+            cascade_cycles(self)
+                .into_iter()
+                .map(ValidationError::CascadeCycle),
+        );
     }
 
     /// Vérifie les liens (#46) et renvoie l'ensemble de leurs identifiants.

@@ -19,7 +19,7 @@ En cas de conflit : sécurité des processus de l'utilisateur > sobriété > UX 
 - **Mode 1 — Groupe** : l'ouverture par l'utilisateur de n'importe quelle app du dossier lance les autres.
 - **Mode 2 — Principal** : l'app principale lance les autres ; l'inverse jamais.
 - **Lien web** (#46, #47) : URL ouverte après les apps, une fois par activation, dans le navigateur choisi (une fenêtre par navigateur) ; cible uniquement, jamais déclencheur ni fermé.
-- Règles clés : seules les apps lancées par l'utilisateur déclenchent ; pas de cascade par défaut ; comptage de références entre dossiers ; on ne ferme **que** ce qu'App Linker a lancé, après vérification PID + date de création + chemin.
+- Règles clés : seules les apps lancées par l'utilisateur déclenchent ; pas de cascade par défaut (cascade opt-in par dossier, sans cycle, #66) ; comptage de références entre dossiers ; on ne ferme **que** ce qu'App Linker a lancé, après vérification PID + date de création + chemin.
 
 ## Architecture (cible)
 

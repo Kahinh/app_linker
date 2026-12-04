@@ -140,6 +140,8 @@ pub enum ShellEvent {
     Reconcile { startup: bool },
     /// L'échéance demandée par [`System::set_deadline`] est atteinte.
     Deadline,
+    /// Raccourci global, par sa place dans la liste passée à [`System::set_hotkeys`] (#66).
+    Hotkey(usize),
 }
 
 /// Suite à donner après un événement.
@@ -195,6 +197,10 @@ pub trait System {
         links: &[crate::links::Request<'_>],
         dedicated: bool,
     ) -> crate::links::Outcome;
+    /// Heure locale, secteur et écrans, relevés à l'instant (conditions d'activation, #66).
+    fn environment(&self) -> applinker_core::trigger::Environment;
+    /// Remplace les raccourcis globaux. Renvoie la place de ceux que Windows refuse (déjà pris).
+    fn set_hotkeys(&mut self, hotkeys: &[applinker_core::trigger::Hotkey]) -> Vec<usize>;
 }
 
 /// Le résident, vu par la boucle de messages.

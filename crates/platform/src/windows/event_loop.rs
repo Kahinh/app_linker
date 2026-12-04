@@ -20,7 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GWLP_USERDATA, GetMessageW, GetWindowLongPtrW, HSHELL_WINDOWCREATED, KillTimer, MSG,
     PBT_APMRESUMEAUTOMATIC, PostQuitMessage, RegisterClassExW, RegisterShellHookWindow,
     RegisterWindowMessageW, SPI_SETLOGICALDPIOVERRIDE, SetTimer, SetWindowLongPtrW, WM_APP,
-    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_TIMER,
+    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_HOTKEY, WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_TIMER,
     WM_WTSSESSION_CHANGE, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_POPUP, WTS_SESSION_UNLOCK,
 };
 use windows::core::{PCWSTR, w};
@@ -43,12 +43,15 @@ struct Context<'a> {
     pipe: Option<PipeServer>,
     taskbar_created: u32,
     shell_hook: u32,
+    /// Nombre de raccourcis globaux inscrits (#66).
+    hotkeys: usize,
 }
 
 /// Services système offerts au résident (voir [`System`]).
 struct Services<'a> {
     hwnd: HWND,
     monitor: &'a mut Monitor,
+    hotkeys: &'a mut usize,
 }
 
 impl System for Services<'_> {
@@ -111,6 +114,16 @@ impl System for Services<'_> {
     ) -> crate::links::Outcome {
         super::browsers::open_links(links, dedicated)
     }
+
+    fn environment(&self) -> applinker_core::trigger::Environment {
+        super::environment::environment()
+    }
+
+    fn set_hotkeys(&mut self, hotkeys: &[applinker_core::trigger::Hotkey]) -> Vec<usize> {
+        let refused = super::environment::set_hotkeys(self.hwnd, *self.hotkeys, hotkeys);
+        *self.hotkeys = hotkeys.len();
+        refused
+    }
 }
 
 /// Crée la fenêtre, l'icône et la surveillance, puis traite les messages jusqu'à « Quitter ».
@@ -139,6 +152,7 @@ pub fn run(handler: &mut dyn ShellHandler) -> Result<(), Error> {
             .ok(),
         taskbar_created,
         shell_hook,
+        hotkeys: 0,
     };
     let ptr: *mut Context = &raw mut ctx;
     // SAFETY: `ctx` vit jusqu'à la fin de cette fonction et n'est plus accédé que par `ptr` ;
@@ -322,6 +336,7 @@ fn route(hwnd: HWND, ctx: &mut Context, msg: u32, wparam: WPARAM, lparam: LPARAM
             ctx.tray.reload(hwnd, ctx.handler.status());
             None
         }
+        WM_HOTKEY => super::environment::place_of(wparam.0, ctx.hotkeys).map(ShellEvent::Hotkey),
         m if m == ctx.shell_hook && wparam.0 & 0x7FFF == HSHELL_WINDOWCREATED as usize => ctx
             .monitor
             .on_window_created(HWND(lparam.0 as *mut _))
@@ -345,6 +360,7 @@ fn dispatch(hwnd: HWND, ctx: &mut Context, event: ShellEvent) {
     let mut services = Services {
         hwnd,
         monitor: &mut ctx.monitor,
+        hotkeys: &mut ctx.hotkeys,
     };
     match ctx.handler.on_event(event, &mut services) {
         // SAFETY: fin de la boucle de messages de ce thread.
@@ -364,6 +380,7 @@ fn answer(hwnd: HWND, ctx: &mut Context) {
     let mut services = Services {
         hwnd,
         monitor: &mut ctx.monitor,
+        hotkeys: &mut ctx.hotkeys,
     };
     let (response, flow) = ctx.handler.on_request(&request, &mut services);
     pipe.reply(&response);
@@ -394,7 +411,11 @@ fn replay_deferred(hwnd: HWND, ptr: *mut Context) {
 /// messages enregistrés (shell hook, `TaskbarCreated`), l'échéance, la reprise de veille et le
 /// déverrouillage. Les autres (dessin, thème…) n'ont pas à être rejoués.
 fn must_not_be_lost(msg: u32) -> bool {
-    msg >= WM_APP || matches!(msg, WM_TIMER | WM_POWERBROADCAST | WM_WTSSESSION_CHANGE)
+    msg >= WM_APP
+        || matches!(
+            msg,
+            WM_TIMER | WM_POWERBROADCAST | WM_WTSSESSION_CHANGE | WM_HOTKEY
+        )
 }
 
 fn with_context<T>(ptr: *mut Context, f: impl FnOnce(&mut Context) -> T) -> T {

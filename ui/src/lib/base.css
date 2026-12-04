@@ -89,6 +89,27 @@ textarea,
   }
 }
 
+/* Panneau d'options (fermeture, déclenchement) : carte avec un titre. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-stroke-card);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-layer);
+}
+.panel > legend {
+  float: inline-start;
+  padding: 0;
+  margin-block-end: var(--space-1);
+}
+.panel-divider {
+  block-size: 1px;
+  background: var(--color-stroke-divider);
+}
+
 /* Contraste élevé : couleurs système, contours visibles partout. */
 @media (forced-colors: active) {
   :focus-visible {

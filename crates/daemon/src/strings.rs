@@ -36,6 +36,9 @@ pub struct Strings {
     pub links_fallback: &'static str,
     /// `{}` = noms des navigateurs introuvables.
     pub links_fallback_body: &'static str,
+    /// Raccourci global refusé par Windows (`{}` = raccourcis).
+    pub hotkey_taken: &'static str,
+    pub hotkey_taken_body: &'static str,
 }
 
 impl Strings {
@@ -76,6 +79,8 @@ pub const FR: Strings = Strings {
     links_failed: "Les liens de « {} » ne se sont pas ouverts",
     links_fallback: "Liens de « {} » ouverts dans le navigateur par défaut",
     links_fallback_body: "Navigateur introuvable : {}. Choisissez-en un autre dans App Linker.",
+    hotkey_taken: "Raccourci indisponible",
+    hotkey_taken_body: "{} est déjà utilisé par une autre app. Choisissez-en un autre dans App Linker.",
 };
 
 pub const EN: Strings = Strings {
@@ -104,6 +109,8 @@ pub const EN: Strings = Strings {
     links_failed: "The links of “{}” didn't open",
     links_fallback: "Links of “{}” opened in the default browser",
     links_fallback_body: "Browser not found: {}. Choose another one in App Linker.",
+    hotkey_taken: "Shortcut unavailable",
+    hotkey_taken_body: "{} is already used by another app. Choose another one in App Linker.",
 };
 
 /// Choisit la langue : réglage explicite (`fr`, `en`) ou langue du système.
