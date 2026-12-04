@@ -152,6 +152,9 @@ jobs:
         run: |
           $kb = [math]::Round((Get-Item ui/src-tauri/target/release/applinker-ui.exe).Length / 1KB)
           "applinker-ui.exe : $kb Ko" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+      - name: Cycle de vie (ouverture < 500 ms, rien ne reste après fermeture)
+        shell: pwsh
+        run: ./tools/measure-ui.ps1 -Exe ui/src-tauri/target/release/applinker-ui.exe
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: applinker-ui-${{ github.sha }}

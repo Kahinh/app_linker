@@ -2,7 +2,7 @@
 
 use tauri::utils::config::WindowEffectsConfig;
 use tauri::window::Effect;
-use tauri::{AppHandle, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 /// Mica sous Windows 11 ; fond uni (peint par la page) ailleurs.
 pub fn uses_mica() -> bool {
@@ -31,4 +31,18 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         });
     }
     builder.build().map(drop)
+}
+
+/// Seconde ouverture (menu du tray, double-clic) : la fenêtre existante revient devant.
+pub fn bring_to_front(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let shown = window
+        .unminimize()
+        .and_then(|()| window.show())
+        .and_then(|()| window.set_focus());
+    if let Err(e) = shown {
+        log::warn!("fenêtre existante non ramenée : {e}");
+    }
 }

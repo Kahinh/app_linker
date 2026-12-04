@@ -22,6 +22,7 @@ Sobriété, UX soignée, code bien factorisé : voir [`CLAUDE.md`](CLAUDE.md) et
 | Dépendances | licences permissives, aucune version en double, crates.io uniquement, aucune version retirée ; tout ajout listé dans le résumé de la PR | `deny.toml` |
 | Taille | `applinker.exe` ≤ 512 Ko (profil release : `opt-level = "s"`, LTO, `codegen-units = 1`, `panic = "abort"`, strip) | `SIZE_BUDGET_KB` dans `ci.yml` |
 | Repos (indicatif) | RAM privée < 20 Mo, CPU moyen < 0,1 % sur 60 s, avertissement si dépassé | `tools/measure-idle.ps1` |
+| Interface ouverte/fermée | fenêtre affichée < 500 ms (avertissement), processus terminé et aucun WebView2 résiduel à la fermeture (bloquant) ; RAM fenêtre ouverte relevée | `tools/measure-ui.ps1` |
 | Interface | `svelte-check` sans avertissement, tests (`node --test`), build Vite ; tokens CSS régénérés depuis `docs/design/tokens.json` ; `clippy -D warnings` et build release de `applinker-ui.exe` sous Windows ; licences de l'arbre Tauri (`ui/src-tauri/deny.toml`, doublons signalés sans bloquer) | `ci.yml` › jobs `ui`, `ui-windows` |
 | Actions | épinglées par SHA, mises à jour par Dependabot | `.github/workflows/` |
 

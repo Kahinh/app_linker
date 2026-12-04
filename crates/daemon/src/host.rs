@@ -1,7 +1,7 @@
 //! Services du poste pour le résident : ouvrir l'interface, enregistrer la configuration.
 //!
-//! Tant que l'interface n'existe pas (V0.4), « Ouvrir » montre le dossier de configuration
-//! dans l'Explorateur.
+//! « Ouvrir » lance `applinker-ui.exe` (à côté du résident), créée à la demande et détruite
+//! à sa fermeture ; à défaut, le dossier de configuration s'ouvre dans l'Explorateur.
 
 use std::path::PathBuf;
 use std::process::Command;

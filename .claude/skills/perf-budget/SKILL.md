@@ -33,7 +33,8 @@ description: Budgets de consommation d'App Linker, méthode de mesure sur Window
 
 ## Mesurer (Windows)
 - **Rapide** : Gestionnaire des tâches → Détails, colonnes « Mémoire (jeu de travail privé) », « Processeur », « Handles », « Threads ».
-- **Précis** : `Get-Process -Name app_linker,msedgewebview2 | Select CPU,PrivateMemorySize64,WorkingSet64,HandleCount` toutes les 10 s pendant 10 min (script dans `docs/bench/` quand disponible).
+- **Précis** : `Get-Process -Name applinker,applinker-ui,msedgewebview2 | Select CPU,PrivateMemorySize64,WorkingSet64,HandleCount` toutes les 10 s pendant 10 min (script dans `docs/bench/` quand disponible).
+- **Interface** : `pwsh tools/measure-ui.ps1 -Exe …\applinker-ui.exe` — temps d'ouverture, RAM hôte + WebView2, absence de processus résiduels après fermeture (exécuté en CI).
 - **Profilage** : Windows Performance Recorder (`wpr -start CPU`) + WPA ; Process Explorer pour les handles.
 - **Fuites** : 100 cycles start/stop, comparer handles et RAM début/fin.
 - Toujours documenter : machine, Windows build, méthode, moyenne **et** pic.
