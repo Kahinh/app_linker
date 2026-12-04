@@ -2,7 +2,7 @@
 
 Utilitaire Windows 10/11 qui synchronise le cycle de vie d'applications : quand une app démarre, d'autres démarrent (et se ferment ensuite), selon des **dossiers** et des **modes**. Il tourne en permanence dans la zone de notification : **il doit être quasi invisible en ressources**.
 
-> Statut : **V0.3 livrée, V0.4 en cours**. Architecture : [ADR 0001](docs/adr/0001-architecture.md) — résident Rust natif `applinker.exe` + interface Tauri 2 / Svelte 5 `applinker-ui.exe` lancée à la demande.
+> Statut : **V0.4 livrée, V0.5 en cours**. Architecture : [ADR 0001](docs/adr/0001-architecture.md) — résident Rust natif `applinker.exe` + interface Tauri 2 / Svelte 5 `applinker-ui.exe` lancée à la demande.
 
 ## Les trois piliers (non négociables)
 
