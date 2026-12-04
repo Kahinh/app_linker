@@ -45,8 +45,8 @@ pub use windows::handle;
 
 #[cfg(windows)]
 mod windows {
+    use std::io::Write;
     use std::path::Path;
-    use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
     use applinker_ipc::Request;
@@ -88,7 +88,13 @@ mod windows {
         let Ok(mut pipe) = platform::connect_resident() else {
             return; // il ne tourne pas
         };
-        let _ = applinker_ipc::exchange(&mut pipe, &Request::Quit);
+        // Réponse lue sans être décodée : le résident n'embarque pas le décodeur des réponses
+        // (budget de taille) ; seule sa sortie compte.
+        if let Ok(frame) = applinker_ipc::encode(&Request::Quit)
+            && pipe.write_all(&frame).and_then(|()| pipe.flush()).is_ok()
+        {
+            let _ = applinker_ipc::read_frame(&mut pipe);
+        }
         drop(pipe);
         let start = Instant::now();
         while start.elapsed() < RESIDENT_EXIT_TIMEOUT {
@@ -123,13 +129,15 @@ mod windows {
         }
     }
 
+    /// Sans réponse dans le délai, le processus se termine avant toute suppression : l'installateur
+    /// n'attend pas indéfiniment et les données restent.
     fn ask_to_remove_data() -> bool {
-        let strings = crate::strings::select("system", platform::prefers_french());
-        let (tx, rx) = mpsc::channel();
-        std::thread::spawn(move || {
-            let _ = tx.send(platform::confirm("App Linker", strings.uninstall_question));
+        std::thread::spawn(|| {
+            std::thread::sleep(QUESTION_TIMEOUT);
+            std::process::exit(0);
         });
-        rx.recv_timeout(QUESTION_TIMEOUT).unwrap_or(false)
+        let strings = crate::strings::select("system", platform::prefers_french());
+        platform::confirm("App Linker", strings.uninstall_question)
     }
 }
 
