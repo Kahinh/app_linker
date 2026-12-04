@@ -1,0 +1,109 @@
+name: Release
+
+# Tag `vX.Y.Z` sur main → build propre, tests, budgets, empaquetage Velopack, installation réelle,
+# puis GitHub Release (installateur, paquet, manifeste de mise à jour, notes) (#33).
+# Préparer la version : `python3 tools/changelog.py prepare X.Y.Z`, PR, fusion, puis tag.
+# Sur une PR qui touche la chaîne de release : même parcours à blanc, rien n'est publié.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - tools/package.ps1
+      - tools/test-install.ps1
+      - tools/changelog.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  SIZE_BUDGET_KB: 512
+
+jobs:
+  build:
+    name: Construire et vérifier la release
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Version
+        id: version
+        shell: pwsh
+        run: |
+          $tag = '${{ github.ref_type }}' -eq 'tag'
+          $base = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
+          $version = if ($tag) { '${{ github.ref_name }}'.Substring(1) } else { "$base-dryrun.${{ github.run_number }}" }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "Version : $version$(if (-not $tag) { ' (à blanc, rien ne sera publié)' })" >> $env:GITHUB_STEP_SUMMARY
+      - name: Tag, versions et journal cohérents
+        if: github.ref_type == 'tag'
+        run: python tools/changelog.py check ${{ steps.version.outputs.version }}
+      # Build propre, sans cache : rien de ce qui est publié ne vient d'un cache partagé.
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - run: cargo test --workspace --locked
+      - run: cargo build --release --locked -p applinker
+      - name: Taille du résident
+        shell: pwsh
+        run: |
+          $kb = [math]::Round((Get-Item target/release/applinker.exe).Length / 1KB)
+          "applinker.exe : $kb Ko (budget : $env:SIZE_BUDGET_KB Ko)" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          if ($kb -gt [int]$env:SIZE_BUDGET_KB) { "::error::applinker.exe dépasse le budget de taille"; exit 1 }
+      - run: npm ci --no-audit --no-fund && npm run build
+        working-directory: ui
+      - run: cargo build --release --locked
+        working-directory: ui/src-tauri
+      - name: Conso au repos
+        shell: pwsh
+        run: ./tools/measure-idle.ps1 -Exe target/release/applinker.exe -Seconds 60
+      - name: Empaqueter (Velopack)
+        shell: pwsh
+        run: ./tools/package.ps1 -Version ${{ steps.version.outputs.version }} -Out releases
+      # Signature ed25519 des paquets : #35 (clés en attente). Authenticode : décision #44.
+      - name: Installer puis désinstaller pour de vrai
+        shell: pwsh
+        run: ./tools/test-install.ps1 -Releases releases
+      - name: Notes de version
+        if: github.ref_type == 'tag'
+        run: python tools/changelog.py notes ${{ steps.version.outputs.version }} > releases/notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ steps.version.outputs.version }}
+          path: releases
+          retention-days: 30
+
+  publish:
+    name: Publier la GitHub Release
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    # Seul job autorisé à écrire : il ne compile rien et publie ce que `build` a vérifié.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ needs.build.outputs.version }}
+          path: releases
+      - name: Créer la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          prerelease=()
+          case "$VERSION" in *-*) prerelease=(--prerelease) ;; esac
+          gh release create "v$VERSION" releases/*Setup.exe releases/*.nupkg \
+            releases/releases.win.json releases/assets.win.json releases/RELEASES \
+            --verify-tag --title "App Linker $VERSION" --notes-file releases/notes.md "${prerelease[@]}"

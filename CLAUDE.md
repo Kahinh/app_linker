@@ -65,6 +65,8 @@ node tools/tokens.js [--check]                            # ui/src/lib/tokens.cs
 (cd ui && npm ci && npm run check && npm test && npm run build)   # interface : types, tests, build
 (cd ui/src-tauri && cargo clippy --target x86_64-pc-windows-msvc -- -D warnings)   # interface côté Rust
 pwsh tools/measure-idle.ps1 -Exe target/release/applinker.exe   # mesure au repos (Windows)
+python3 tools/changelog.py prepare X.Y.Z                 # préparer une version (versions + CHANGELOG), puis PR et tag vX.Y.Z
+pwsh tools/package.ps1 -Version X.Y.Z                    # installateur Velopack (Windows) ; tools/test-install.ps1 l'éprouve
 ```
 Le code Windows (`crates/platform`, `crates/daemon`) se vérifie ici avec la cible `x86_64-pc-windows-msvc` ; il se teste réellement en CI sur `windows-latest`. Seuils de qualité : `CONTRIBUTING.md` › Garde-fous de la CI.
 
