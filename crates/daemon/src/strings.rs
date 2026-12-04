@@ -13,6 +13,27 @@ pub struct Strings {
     pub tooltip_active: &'static str,
     pub tooltip_paused: &'static str,
     pub tooltip_error: &'static str,
+    /// Info-bulle avec des dossiers ouverts : un, puis plusieurs (`{}` = nombre).
+    pub tooltip_open_one: &'static str,
+    pub tooltip_open_many: &'static str,
+    /// Notifications (`{}` = nom de l'app ou nombre d'apps).
+    pub launch_failed: &'static str,
+    pub not_detected: &'static str,
+    pub not_detected_body: &'static str,
+    pub several_failed: &'static str,
+    pub several_failed_body: &'static str,
+}
+
+impl Strings {
+    /// Info-bulle de l'icône : l'état, et le nombre de dossiers ouverts quand tout va bien.
+    #[must_use]
+    pub fn tooltip(&self, base: &'static str, open_folders: usize) -> String {
+        match open_folders {
+            0 => base.to_owned(),
+            1 => self.tooltip_open_one.to_owned(),
+            n => self.tooltip_open_many.replace("{}", &n.to_string()),
+        }
+    }
 }
 
 pub const FR: Strings = Strings {
@@ -26,6 +47,13 @@ pub const FR: Strings = Strings {
     tooltip_active: "App Linker",
     tooltip_paused: "App Linker — suspendu",
     tooltip_error: "App Linker — configuration illisible",
+    tooltip_open_one: "App Linker — 1 dossier ouvert",
+    tooltip_open_many: "App Linker — {} dossiers ouverts",
+    launch_failed: "« {} » ne s'est pas ouverte",
+    not_detected: "« {} » n'a pas été détectée",
+    not_detected_body: "Elle a été lancée, mais App Linker ne la voit pas. Vérifiez le processus à surveiller dans l'app.",
+    several_failed: "{} apps ne se sont pas ouvertes",
+    several_failed_body: "Ouvrez App Linker pour voir lesquelles.",
 };
 
 pub const EN: Strings = Strings {
@@ -39,6 +67,13 @@ pub const EN: Strings = Strings {
     tooltip_active: "App Linker",
     tooltip_paused: "App Linker — paused",
     tooltip_error: "App Linker — configuration can't be read",
+    tooltip_open_one: "App Linker — 1 folder open",
+    tooltip_open_many: "App Linker — {} folders open",
+    launch_failed: "\"{}\" didn't open",
+    not_detected: "\"{}\" wasn't detected",
+    not_detected_body: "It was started, but App Linker can't see it. Check the process to watch in the app.",
+    several_failed: "{} apps didn't open",
+    several_failed_body: "Open App Linker to see which ones.",
 };
 
 /// Choisit la langue : réglage explicite (`fr`, `en`) ou langue du système.
@@ -62,5 +97,18 @@ mod tests {
         assert_eq!(select("fr", false), &FR);
         assert_eq!(select("system", true), &FR);
         assert_eq!(select("system", false), &EN);
+    }
+
+    #[test]
+    fn tooltip_counts_open_folders() {
+        assert_eq!(FR.tooltip(FR.tooltip_active, 0), "App Linker");
+        assert_eq!(
+            FR.tooltip(FR.tooltip_active, 1),
+            "App Linker — 1 dossier ouvert"
+        );
+        assert_eq!(
+            EN.tooltip(EN.tooltip_active, 3),
+            "App Linker — 3 folders open"
+        );
     }
 }

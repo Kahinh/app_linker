@@ -94,6 +94,10 @@ impl System for Services<'_> {
             log::error!("échéance non armée : {}", Error::from_thread());
         }
     }
+
+    fn notify(&mut self, title: &str, body: &str) {
+        tray::balloon(self.hwnd, title, body);
+    }
 }
 
 /// Crée la fenêtre, l'icône et la surveillance, puis traite les messages jusqu'à « Quitter ».

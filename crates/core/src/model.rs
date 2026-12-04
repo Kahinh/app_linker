@@ -194,6 +194,9 @@ impl Folder {
 pub struct Settings {
     #[serde(default = "default_true")]
     pub start_with_windows: bool,
+    /// Notification Windows quand une app ne s'ouvre pas ou n'est pas détectée.
+    #[serde(default = "default_true")]
+    pub notify_errors: bool,
     #[serde(default = "default_close_delay_ms")]
     pub close_delay_ms: u32,
     #[serde(default = "default_language")]
@@ -207,6 +210,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             start_with_windows: true,
+            notify_errors: true,
             close_delay_ms: default_close_delay_ms(),
             language: default_language(),
             launch_on_startup_reconcile: false,

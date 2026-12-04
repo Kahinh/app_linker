@@ -50,6 +50,7 @@ struct Fake {
     closed: Vec<(ProcessKey, Option<u32>)>,
     names: HashSet<String>,
     deadline: Option<Millis>,
+    notified: Vec<(String, String)>,
 }
 
 impl System for Fake {
@@ -91,6 +92,9 @@ impl System for Fake {
     }
     fn set_deadline(&mut self, at: Option<Millis>) {
         self.deadline = at;
+    }
+    fn notify(&mut self, title: &str, body: &str) {
+        self.notified.push((title.to_owned(), body.to_owned()));
     }
 }
 
@@ -203,6 +207,39 @@ fn failed_launch_is_retried_through_the_deadline() {
     }
     assert_eq!(sys.launched.len(), 3, "trois tentatives, pas une de plus");
     assert_eq!(sys.deadline, None);
+    assert_eq!(
+        sys.notified,
+        [(
+            "« map » ne s'est pas ouverte".to_owned(),
+            "introuvable".to_owned()
+        )],
+        "une seule notification, après la dernière tentative"
+    );
+}
+
+#[test]
+fn failure_notifications_can_be_turned_off() {
+    let mut quiet = config();
+    quiet.settings.notify_errors = false;
+    let mut r = resident(quiet);
+    let mut sys = Fake {
+        fail: true,
+        ..Fake::default()
+    };
+    start(&mut r, &mut sys, DOFUS);
+    for _ in 0..5 {
+        deliver_deadline(&mut r, &mut sys);
+    }
+    assert!(sys.notified.is_empty());
+}
+
+#[test]
+fn tooltip_counts_open_folders() {
+    let mut r = resident(config());
+    let mut sys = Fake::default();
+    assert_eq!(r.view().tooltip, "App Linker");
+    start(&mut r, &mut sys, DOFUS);
+    assert_eq!(r.view().tooltip, "App Linker — 1 dossier ouvert");
 }
 
 #[test]

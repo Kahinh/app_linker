@@ -38,6 +38,7 @@ export interface Settings {
   closeDelayMs: number;
   language: string;
   launchOnStartupReconcile?: boolean;
+  notifyErrors?: boolean;
   [field: string]: unknown;
 }
 
