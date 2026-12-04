@@ -33,6 +33,12 @@ import {
   withoutApp,
   withoutLink,
   imagesOf,
+  copyFolderToProfile,
+  profilesOf,
+  removeProfile,
+  renameProfile,
+  switchProfile,
+  withNewProfile,
   placementOf,
   withCaptured,
   withForeground,
@@ -264,4 +270,56 @@ test('capture de la disposition : seules les apps qui ont une fenêtre', () => {
   ]);
   assert.deepEqual(placementOf(after, { app: 'a' }), { target: { app: 'a' }, zone: 'topLeft', display: 'D2', state: 'maximized' });
   assert.equal(placementOf(after, { app: 'b' })?.zone, 'left', 'sans fenêtre : placement gardé');
+});
+
+test('profils (#159) : création, bascule aller-retour, renommage, suppression', () => {
+  const start = { ...config(folder('f')), apps: [{ id: 'a', name: 'A', launch: { exe: 'C:\\A.exe' } }] };
+  assert.deepEqual(profilesOf(start, 'Par défaut'), [{ id: '', name: 'Par défaut', active: true }]);
+  const { config: two, id } = withNewProfile(start, 'Portable', 'Par défaut');
+  assert.equal(id, 'portable');
+  assert.deepEqual(two.folders, [], 'le nouveau profil est vide et actif');
+  assert.deepEqual(profilesOf(two, 'x').map((p) => [p.name, p.active]), [['Par défaut', false], ['Portable', true]]);
+  const back = switchProfile(two, 'par-defaut');
+  assert.deepEqual(back.folders, start.folders);
+  assert.deepEqual(back.apps, start.apps);
+  assert.deepEqual(back.profiles, [{ id: 'par-defaut', name: 'Par défaut' }, { id: 'portable', name: 'Portable' }]);
+  assert.equal(switchProfile(back, 'inconnu'), back);
+  assert.equal(renameProfile(back, 'portable', 'Mobile').profiles?.[1]?.name, 'Mobile');
+  assert.equal(removeProfile(back, 'par-defaut'), back, 'jamais le profil actif');
+  const single = removeProfile(back, 'portable');
+  assert.ok(!('profiles' in single) && !('activeProfile' in single), 'un seul : implicite');
+});
+
+test('copie d’un dossier vers un autre profil : apps reprises ou copiées, copie indépendante', () => {
+  const a = { id: 'a', name: 'A', launch: { exe: 'C:\\A.exe' } };
+  const b = { id: 'b', name: 'B', launch: { exe: 'C:\\B.exe' } };
+  const f = folder('f', {
+    mode: 'main', mainApp: 'b', items: ['a', 'b'], foreground: 'b', hotkey: 'Ctrl+Alt+F',
+    links: ['l'], placements: [{ target: { app: 'b' }, zone: 'left' }],
+  });
+  const base: Config = {
+    ...config(f), apps: [a, b], links: [{ id: 'l', url: 'https://x' }],
+    activeProfile: 'p1',
+    profiles: [
+      { id: 'p1', name: 'P1' },
+      { id: 'p2', name: 'P2', apps: [{ ...a, id: 'x' }, { id: 'b', name: 'Autre', launch: { exe: 'C:\\Z.exe' } }],
+        folders: [folder('f', { items: ['x', 'b'], hotkey: 'Ctrl+Alt+F' })] },
+    ],
+  };
+  const out = copyFolderToProfile(base, 'f', 'p2');
+  const p2 = out.profiles?.[1];
+  assert.deepEqual(p2?.apps?.map((x) => x.id), ['x', 'b', 'b-2'], 'A reprise (x), B copiée sous un nouvel id');
+  const copy = p2?.folders?.[1];
+  assert.equal(copy?.id, 'f-2');
+  assert.deepEqual(copy?.items, ['x', 'b-2']);
+  assert.equal(copy?.mainApp, 'b-2');
+  assert.equal(copy?.foreground, 'b-2');
+  assert.deepEqual(copy?.placements, [{ target: { app: 'b-2' }, zone: 'left' }]);
+  assert.deepEqual(copy?.links, ['l']);
+  assert.equal(p2?.links?.[0]?.url, 'https://x');
+  assert.equal(copy?.hotkey, undefined, 'raccourci déjà pris dans ce profil');
+  assert.equal(out.folders[0], f, 'l’original ne change pas');
+  copy!.items.push('z');
+  assert.deepEqual(f.items, ['a', 'b'], 'copie indépendante');
+  assert.equal(copyFolderToProfile(base, 'f', 'p1'), base, 'pas vers le profil actif');
 });

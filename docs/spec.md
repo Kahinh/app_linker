@@ -48,6 +48,8 @@ Une App possède deux facettes (voir skill `app-compat` et l'inventaire [`compat
 | `placements` | par fenêtre (`target` : `{app}` ou `links`) : `display` (identifiant stable), `zone` (`full`, moitiés, quarts, tiers ou `{custom:{x,y,w,h}}` en millièmes de la zone de travail), `state` (`normal`, `maximized`, `minimized`) (#69) | aucun |
 | `foreground` | id d'App du dossier, mise au premier plan une fois tout ouvert (#160) | aucune |
 
+Racine : `profiles` (liste `{id, name, apps?, links?, folders?}`) et `activeProfile` (#159), absents avec un seul profil.
+
 Validation : `mode = main` ⇒ `mainApp` défini, est une App et appartient à `items` ; `closePolicy` compatible avec le mode (`withMain` ⇔ `main` ; `anyApp`/`lastTrigger` ⇔ `group`) ; au moins une app et deux éléments (apps et liens), sans répétition ; conditions bien formées ; raccourcis valables et distincts ; un placement par fenêtre, pour une app du dossier (ou ses liens s'il en a), zone d'au moins 5 % de côté ; `foreground` est une app du dossier ; aucun cycle de cascade (A ouvre une app qui déclenche B, qui ouvre une app qui déclenche A). Côté apps : identifiants uniques, chemin d'exe et `workingDir` absolus (revérifiés après expansion des variables, au lancement), pas d'arguments pour un script `.bat`/`.cmd`, `aumid` limité à `[A-Za-z0-9._!-]` sans `..`, `detect` obligatoire pour `uri`/`aumid`, pas deux apps identiques (même cible, mêmes arguments, même signature — des arguments différents, ex. un second compte, font deux apps).
 
 ## 4. Comportement
@@ -72,6 +74,14 @@ Un **Lien** (`config.links` : `id`, `url`, `name?`, `browser?`) est une cible se
 - `foreground` : l'app passe au premier plan à la fin (sinon : placée en haut de la pile sans voler le focus si Windows refuse l'activation).
 - « Capturer la disposition actuelle » relève écran, zone et état des fenêtres ouvertes des apps du dossier.
 - Limites : les jeux en plein écran exclusif et certaines apps imposent leur position ; les apps du Store partagent le processus `ApplicationFrameHost` et ne sont placées que si leur signature désigne leur fenêtre ; agrandir une fenêtre l'active.
+
+### 4.0 quater Profils (#159)
+- `config.profiles` (ordre d'affichage) et `config.activeProfile` : plusieurs jeux indépendants d'apps, de liens et de dossiers (placements compris). Sans profils, un seul profil implicite : la configuration reste lisible par une version antérieure.
+- Le contenu du profil actif est à la racine (`apps`, `links`, `folders`) ; l'entrée du profil actif dans `profiles` ne garde que son nom. Le moteur ne voit donc que le profil actif : seuls ses dossiers, raccourcis et entrées de menu existent.
+- Bascule depuis l'interface ou le sous-menu « Profil » de l'icône ; enregistrée, donc mémorisée entre les redémarrages. **Elle ne lance ni ne ferme rien** : comme tout changement de configuration, les dossiers du nouveau profil dont un déclencheur tourne déjà deviennent actifs sans lancement.
+- Copier un dossier vers un autre profil : ses apps et liens sont repris si le profil a déjà la même cible (même adresse), sinon copiés ; identifiants rendus uniques ; raccourci déjà pris dans ce profil retiré. La copie est indépendante.
+- Écran absent dans un profil : repli sur l'écran principal (#69).
+- Validation : identifiants uniques, noms non vides, profil actif connu et sans contenu dans son entrée ; chaque profil rangé doit être valable une fois rendu actif.
 
 ### 4.1 Mode App principale
 1. Première instance d'origine `User` de `mainApp` → lancer les autres éléments non déjà en cours, dans l'ordre, chacun après son `launchDelayMs`.
@@ -168,4 +178,4 @@ Fichiers voisins :
 - Retour à une version plus ancienne : si `config.json` a un schéma plus récent, la version ancienne reprend `config.json.v{son schéma}.bak` ; à défaut, elle refuse la configuration et tourne à vide sans la modifier.
 
 ## 9. Hors périmètre v1 (Future)
-Import/export (#65). Lancement en arrière-plan par app (le premier plan final, #160, en tient lieu).
+Lancement en arrière-plan par app (le premier plan final, #160, en tient lieu).

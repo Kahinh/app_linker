@@ -16,6 +16,8 @@ pub struct Strings {
     pub closing_folder: &'static str,
     /// Sous-menu des cases « Activé ».
     pub enabled_folders: &'static str,
+    /// Sous-menu des profils (#159).
+    pub profiles: &'static str,
     pub tooltip_active: &'static str,
     pub tooltip_paused: &'static str,
     pub tooltip_error: &'static str,
@@ -64,6 +66,7 @@ pub const FR: Strings = Strings {
     opening_folder: "Ouverture de {}…",
     closing_folder: "Fermeture de {}…",
     enabled_folders: "Dossiers activés",
+    profiles: "Profil",
     tooltip_active: "App Linker",
     tooltip_paused: "App Linker — suspendu",
     tooltip_error: "App Linker — configuration illisible",
@@ -94,6 +97,7 @@ pub const EN: Strings = Strings {
     opening_folder: "Opening {}…",
     closing_folder: "Closing {}…",
     enabled_folders: "Enabled folders",
+    profiles: "Profile",
     tooltip_active: "App Linker",
     tooltip_paused: "App Linker — paused",
     tooltip_error: "App Linker — configuration can't be read",

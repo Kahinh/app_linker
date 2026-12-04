@@ -5,6 +5,7 @@ import arrowRight from '@fluentui/svg-icons/icons/arrow_right_20_regular.svg?raw
 import arrowDownload from '@fluentui/svg-icons/icons/arrow_download_20_regular.svg?raw';
 import arrowRepeat from '@fluentui/svg-icons/icons/arrow_repeat_all_20_regular.svg?raw';
 import camera from '@fluentui/svg-icons/icons/camera_20_regular.svg?raw';
+import copy from '@fluentui/svg-icons/icons/copy_20_regular.svg?raw';
 import checkmark from '@fluentui/svg-icons/icons/checkmark_20_regular.svg?raw';
 import chevronDown from '@fluentui/svg-icons/icons/chevron_down_20_regular.svg?raw';
 import chevronRight from '@fluentui/svg-icons/icons/chevron_right_20_regular.svg?raw';
@@ -33,6 +34,7 @@ export const icons = {
   arrowUp,
   camera,
   checkmark,
+  copy,
   chevronDown,
   chevronRight,
   chevronUp,

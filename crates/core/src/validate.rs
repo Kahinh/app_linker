@@ -5,6 +5,7 @@ use std::fmt;
 
 use crate::model::{App, AppId, Config, Folder, FolderId, LaunchTarget, LinkId, Mode};
 use crate::placement::{Placement, PlacementTarget};
+use crate::profile::ProfileId;
 use crate::trigger::{Hotkey, cascade_cycles};
 
 /// Une incohérence de configuration.
@@ -67,6 +68,10 @@ pub enum ValidationError {
     InvalidPlacement(FolderId),
     /// App au premier plan hors du dossier (#160).
     InvalidForeground(FolderId),
+    /// Profils mal formés : actif inconnu, identifiant en double, nom vide (#159).
+    InvalidProfiles,
+    /// Incohérence dans un profil rangé (#159).
+    InProfile(ProfileId, Box<ValidationError>),
 }
 
 impl fmt::Display for ValidationError {
@@ -113,6 +118,8 @@ impl fmt::Display for ValidationError {
             Self::UnknownLink { folder, link } => {
                 write!(f, "dossier « {} » : lien inconnu « {} »", folder.0, link.0)
             }
+            Self::InvalidProfiles => f.write_str("profils incohérents"),
+            Self::InProfile(p, e) => write!(f, "profil « {} » : {e}", p.0),
             Self::DuplicateLinkInFolder { folder, link } => write!(
                 f,
                 "dossier « {} » : lien « {} » présent deux fois",
@@ -230,10 +237,30 @@ impl Config {
             check_placements(folder, &mut errors);
         }
         self.check_triggers(&mut errors);
+        self.check_profiles(&mut errors);
         if errors.is_empty() {
             Ok(())
         } else {
             Err(errors)
+        }
+    }
+
+    /// Profils bien formés, et chaque profil rangé valable une fois rendu actif (#159).
+    fn check_profiles(&self, errors: &mut Vec<ValidationError>) {
+        if !self.profiles_are_consistent() {
+            errors.push(ValidationError::InvalidProfiles);
+        }
+        for profile in &self.profiles {
+            if Some(&profile.id) == self.active_profile.as_ref() {
+                continue;
+            }
+            if let Err(found) = self.profile_config(profile).validate() {
+                errors.extend(
+                    found
+                        .into_iter()
+                        .map(|e| ValidationError::InProfile(profile.id.clone(), Box::new(e))),
+                );
+            }
         }
     }
 

@@ -4,6 +4,7 @@
   import Icon from '../lib/Icon.svelte';
   import { t } from '../lib/i18n';
   import AppStack from './AppStack.svelte';
+  import ProfileSwitcher from './ProfileSwitcher.svelte';
   import { store } from './store.svelte';
 
   let { oncreate }: { oncreate: () => void } = $props();
@@ -19,6 +20,7 @@
 </script>
 
 <nav class="list" aria-label={t.folders}>
+  <ProfileSwitcher />
   <h2 class="type-caption secondary heading">{t.folders}</h2>
   <ul>
     {#each store.config?.folders ?? [] as folder (folder.id)}

@@ -56,6 +56,7 @@ _Généré par `python3 tools/codegraph.py` (vérifié en CI : arêtes interdite
 |---|---|
 | `core::expand` | Expansion des variables d'environnement dans les chemins de la config (lecture injectée). |
 | `core::model`, `core::validate` | Modèle de configuration et validation (pur). |
+| `core::profile` | Profils (#159) : bascule pure (contenu actif à la racine, autres rangés), cohérence. |
 | `core::engine` (`folders`, `manual`, `instances`, `launch`, `signature`) | RuleEngine pur : machine à états des dossiers, actions manuelles, processus suivis et origine, file de lancement (délais, grâce, tentatives), correspondance des signatures. |
 | `config` (`lib`, `migrate`, `merge`) | `ConfigStore` : chargement avec repli, migrations, écriture atomique, champs inconnus conservés. |
 | `platform::shell` | Contrat pur entre la boucle de messages et le résident (`ShellHandler`, `System`, `ShellEvent`, `TrayView`). |

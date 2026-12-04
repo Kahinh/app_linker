@@ -28,6 +28,7 @@
   import { type PickerApp, fromConfig } from '../picker/search';
   import AppDialog from './AppDialog.svelte';
   import CloseOptions from './CloseOptions.svelte';
+  import CopyFolderDialog from './CopyFolderDialog.svelte';
   import LinkList from './LinkList.svelte';
   import TriggerOptions from './TriggerOptions.svelte';
   import WindowsOptions from './WindowsOptions.svelte';
@@ -58,6 +59,8 @@
   let picking: 'main' | 'linked' | null = $state(null);
 
   let editing: App | null = $state(null);
+  let copying = $state(false);
+  const hasProfiles = $derived((config?.profiles?.length ?? 0) > 1);
   let missing: string[] = $state([]);
 
   const mine = $derived(config?.apps.filter((a) => !folder.items.includes(a.id)).map(fromConfig) ?? []);
@@ -211,6 +214,9 @@
       <Button variant="subtle" icon="chevronDown" label={t.moveDown}
         disabled={index < 0 || index >= (config?.folders.length ?? 0) - 1}
         onclick={() => config && store.commit(moveFolder(config, folder.id, 1))} />
+      {#if hasProfiles}
+        <Button variant="subtle" icon="copy" label={t.profiles.copy} onclick={() => (copying = true)} />
+      {/if}
       <Button variant="subtle" icon="delete" label={t.deleteFolder} onclick={() => store.remove(folder.id)} />
     </div>
   </header>
@@ -325,6 +331,7 @@
 />
 
 <AppDialog bind:app={editing} />
+<CopyFolderDialog bind:open={copying} {folder} />
 
 <style>
   .folder {

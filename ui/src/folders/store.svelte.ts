@@ -7,7 +7,10 @@ import {
   type Config,
   type Folder,
   type Link,
+  copyFolderToProfile,
   linkLabel,
+  switchProfile,
+  withNewProfile,
   removeFolder,
   replaceFolder,
   restoreFolder,
@@ -143,6 +146,29 @@ class FoldersStore {
       this.notice = { severity: 'critical', message: `${t.saveFailed} ${detail}` };
       return false;
     }
+  }
+
+  /** Change de profil (#159) : rien n'est ouvert ni fermé ; le premier dossier est montré. */
+  async switchProfile(id: string): Promise<void> {
+    if (!this.config) return;
+    const next = switchProfile(this.config, id);
+    if (next !== this.config && (await this.commit(next))) this.selected = next.folders[0]?.id ?? null;
+  }
+
+  async createProfile(name: string): Promise<boolean> {
+    if (!this.config) return false;
+    const { config } = withNewProfile(this.config, name, t.profiles.defaultName);
+    const ok = await this.commit(config);
+    if (ok) this.selected = null;
+    return ok;
+  }
+
+  async copyFolder(folder: Folder, profileId: string): Promise<boolean> {
+    if (!this.config) return false;
+    const ok = await this.commit(copyFolderToProfile(this.config, folder.id, profileId));
+    const profile = this.config.profiles?.find((p) => p.id === profileId);
+    if (ok && profile) this.notice = { severity: 'success', message: t.profiles.copied(folder.name, profile.name) };
+    return ok;
   }
 
   async remove(id: string): Promise<void> {

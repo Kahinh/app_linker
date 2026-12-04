@@ -67,6 +67,11 @@ Règles de fermeture :
 - `folder.foreground` : app mise au premier plan à la fin.
 - Placement non garanti (plein écran exclusif, apps qui se repositionnent, Store via `ApplicationFrameHost`).
 
+## Profils (#159)
+- Jeux indépendants d'apps, liens et dossiers ; un seul actif, dont le contenu est à la racine de la config (le moteur ne voit que lui). Aucun profil : un seul, implicite.
+- Changer de profil (interface ou menu de l'icône) **ne lance ni ne ferme rien** ; c'est un changement de configuration ordinaire, mémorisé.
+- Copier un dossier vers un profil : apps/liens repris s'ils existent déjà (même cible), sinon copiés ; la copie est indépendante.
+
 ## Invariants
 
 1. **Déclencheurs** : seules les instances d'origine `User` déclenchent. Ce qu'App Linker lance ne déclenche rien → **pas de cascade par défaut**. Exception opt-in (#66) : `folder.cascade` laisse ses apps ouvertes par App Linker déclencher d'autres dossiers tant qu'il est actif ; les cycles sont refusés par la validation. Les `conditions` (heures, jours, secteur, second écran) filtrent l'activation par un déclencheur, jamais « Ouvrir le dossier » ni le raccourci global.

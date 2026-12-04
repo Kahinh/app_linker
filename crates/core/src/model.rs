@@ -5,6 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::placement::Placement;
+use crate::profile::{Profile, ProfileId};
 use crate::trigger::Conditions;
 
 /// Version du schéma de configuration produite par ce code.
@@ -289,6 +290,12 @@ pub struct Config {
     pub folders: Vec<Folder>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<Link>,
+    /// Profils (#159), dans l'ordre d'affichage ; vide : un seul profil, implicite. Le contenu du
+    /// profil actif est à la racine (`crate::profile`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub profiles: Vec<Profile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_profile: Option<ProfileId>,
 }
 
 impl Default for Config {
@@ -299,6 +306,8 @@ impl Default for Config {
             apps: Vec::new(),
             folders: Vec::new(),
             links: Vec::new(),
+            profiles: Vec::new(),
+            active_profile: None,
         }
     }
 }

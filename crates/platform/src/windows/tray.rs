@@ -29,6 +29,8 @@ const ICON_FORMAT: u32 = 0x0003_0000;
 const CMD_OPEN: usize = 1;
 const CMD_TOGGLE: usize = 2;
 const CMD_QUIT: usize = 3;
+/// Identifiants des profils : `CMD_PROFILE + rang`, jusqu'à `CMD_FOLDER`.
+const CMD_PROFILE: usize = 0x10;
 /// Identifiants des dossiers : `CMD_FOLDER + rang`.
 const CMD_FOLDER: usize = 0x100;
 
@@ -150,6 +152,11 @@ pub(super) fn show_menu(hwnd: HWND, view: &TrayView) -> Option<ShellEvent> {
         CMD_OPEN => Some(ShellEvent::Open),
         CMD_TOGGLE => Some(ShellEvent::TogglePause),
         CMD_QUIT => Some(ShellEvent::Quit),
+        id if (CMD_PROFILE..CMD_FOLDER).contains(&id) => view
+            .profiles
+            .get(id - CMD_PROFILE)
+            .filter(|p| !p.active)
+            .map(|p| ShellEvent::Profile(p.profile.clone())),
         id => {
             let (rank, action) = FolderAction::from_command(CMD_FOLDER, view.toggles.len(), id)?;
             let shown = view.toggles.get(rank)?;
@@ -192,6 +199,7 @@ unsafe fn fill_and_track(hwnd: HWND, menu: HMENU, view: &TrayView) -> Result<usi
             PCWSTR(open.as_ptr()),
         )?;
         append_folders(menu, view)?;
+        append_profiles(menu, view)?;
         AppendMenuW(menu, MF_STRING, CMD_TOGGLE, PCWSTR(toggle.as_ptr()))?;
         AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null())?;
         AppendMenuW(menu, MF_STRING, CMD_QUIT, PCWSTR(quit.as_ptr()))?;
@@ -248,6 +256,39 @@ unsafe fn append_folders(menu: HMENU, view: &TrayView) -> Result<(), Error> {
             };
             let id = FolderAction::ToggleEnabled.command(CMD_FOLDER, rank);
             let label = wide(&toggle.label.replace('&', "&&"));
+            AppendMenuW(sub, MF_STRING | check, id, PCWSTR(label.as_ptr()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Sous-menu des profils, le profil actif coché (#159). Rattaché à `menu` dès sa création.
+///
+/// # Safety
+/// `menu` est un menu valide.
+unsafe fn append_profiles(menu: HMENU, view: &TrayView) -> Result<(), Error> {
+    if view.profiles.is_empty() {
+        return Ok(());
+    }
+    // SAFETY: menu valide ; tampons copiés par AppendMenuW.
+    unsafe {
+        if view.toggles.is_empty() {
+            AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null())?;
+        }
+        let sub = CreatePopupMenu()?;
+        let title = wide(&view.profiles_label);
+        if let Err(e) = AppendMenuW(menu, MF_POPUP, sub.0 as usize, PCWSTR(title.as_ptr())) {
+            DestroyMenu(sub)?;
+            return Err(e);
+        }
+        let ids = CMD_PROFILE..CMD_FOLDER;
+        for (id, profile) in ids.zip(&view.profiles) {
+            let check = if profile.active {
+                MF_CHECKED
+            } else {
+                MF_UNCHECKED
+            };
+            let label = wide(&profile.label.replace('&', "&&"));
             AppendMenuW(sub, MF_STRING | check, id, PCWSTR(label.as_ptr()))?;
         }
     }

@@ -7,7 +7,7 @@ use applinker_core::engine::{
 };
 use applinker_core::placement::PlacementTarget;
 use applinker_core::trigger::Hotkey;
-use applinker_core::{AppId, Config, FolderId, LaunchTarget, LinksWindow};
+use applinker_core::{AppId, Config, FolderId, LaunchTarget, LinksWindow, ProfileId};
 use applinker_platform::links::Request;
 use applinker_platform::placement::Request as PlaceRequest;
 use applinker_platform::shell::{
@@ -42,6 +42,11 @@ pub trait Host {
     /// # Errors
     /// Message pour le journal ; rien n'a changé.
     fn set_folder_enabled(&mut self, folder: &FolderId, enabled: bool) -> Result<Config, String>;
+    /// Enregistre le profil choisi dans le menu (#159) et renvoie la configuration à appliquer.
+    ///
+    /// # Errors
+    /// Message pour le journal ; rien n'a changé.
+    fn switch_profile(&mut self, profile: &ProfileId) -> Result<Config, String>;
     /// Relit la configuration enregistrée par l'interface et renvoie celle à appliquer.
     ///
     /// # Errors
@@ -446,6 +451,18 @@ impl<H: Host> Resident<H> {
         }
     }
 
+    /// Changement de profil (#159) : comme toute nouvelle configuration, il ne lance ni ne ferme
+    /// rien ; les dossiers du profil dont un déclencheur tourne déjà deviennent actifs.
+    fn switch_profile(&mut self, id: &ProfileId, system: &mut dyn System) {
+        match self.host.switch_profile(id) {
+            Ok(config) => {
+                log::info!("profil « {} » activé", id.0);
+                self.apply_config(config, system);
+            }
+            Err(e) => log::error!("profil « {} » non activé : {e}", id.0),
+        }
+    }
+
     /// Nouvelle configuration : surveillance ajustée, puis réconciliation (aucun lancement).
     fn apply_config(&mut self, config: Config, system: &mut dyn System) {
         self.needs_safety_net = needs_safety_net(&config);
@@ -561,6 +578,8 @@ impl<H: Host> ShellHandler for Resident<H> {
             actions: menu::actions(&self.engine, s),
             toggles_label: s.enabled_folders.to_owned(),
             toggles: menu::toggles(&self.engine),
+            profiles_label: s.profiles.to_owned(),
+            profiles: menu::profiles(&self.engine),
         }
     }
 
@@ -574,6 +593,7 @@ impl<H: Host> ShellHandler for Resident<H> {
         match event {
             ShellEvent::Open => self.host.open(),
             ShellEvent::Folder { folder, order } => self.on_folder(folder, order, system),
+            ShellEvent::Profile(id) => self.switch_profile(&id, system),
             ShellEvent::TogglePause => {
                 let toggle = if self.engine.is_paused() {
                     Event::Resume
