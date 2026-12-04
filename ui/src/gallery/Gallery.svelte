@@ -66,6 +66,7 @@
       {#snippet actions()}<Button variant="subtle" icon="more" label="Plus d'actions" />{/snippet}
     </AppCard>
     <AppCard name="Discord" detail="Update.exe --processStart Discord.exe" statusText={status} />
+    <AppCard name="Ancien jeu" detail="C:\Games\Old\game.exe" warning="Fichier introuvable : l’app a peut-être été désinstallée ou déplacée." />
   </section>
 
   <section class="nav">

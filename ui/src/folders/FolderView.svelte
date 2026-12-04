@@ -3,10 +3,15 @@
   import Button from '../lib/components/Button.svelte';
   import SegmentedControl from '../lib/components/SegmentedControl.svelte';
   import Switch from '../lib/components/Switch.svelte';
+  import { iconLoader, missingFiles } from '../lib/backend';
+  import { inTauri } from '../lib/platform';
   import { t } from '../lib/i18n';
   import {
+    type App,
+    type Config,
     type Folder,
     type Mode,
+    canRemove,
     closePolicy,
     closeScope,
     moveFolder,
@@ -15,9 +20,12 @@
     withClose,
     withMode,
     withPickedApp,
+    withoutApp,
   } from '../lib/model';
   import AppPicker from '../picker/AppPicker.svelte';
-  import type { PickerApp } from '../picker/search';
+  import { type PickerApp, fromConfig } from '../picker/search';
+  import { describePath } from '../picker/source';
+  import AppDialog from './AppDialog.svelte';
   import CloseOptions from './CloseOptions.svelte';
   import { store } from './store.svelte';
 
@@ -45,13 +53,67 @@
   /** Rôle de l'app attendue du sélecteur ; `null` quand il est fermé. */
   let picking: 'main' | 'linked' | null = $state(null);
 
-  function pick(picked: PickerApp) {
-    if (!config || !picking) return;
-    const { config: next, id } = withPickedApp(config, picked);
-    const items = folder.items.includes(id) ? folder.items : [...folder.items, id];
-    const updated = picking === 'main' ? { ...folder, items, mainApp: id } : { ...folder, items };
+  let editing: App | null = $state(null);
+  let dropping = $state(false);
+  let missing: string[] = $state([]);
+
+  const mine = $derived(config?.apps.filter((a) => !folder.items.includes(a.id)).map(fromConfig) ?? []);
+
+  /** Ajoute des apps au dossier (rôle « principale » : la dernière devient l'app principale). */
+  function add(picked: PickerApp[], role: 'main' | 'linked') {
+    if (!config) return;
+    let next: Config = config;
+    let updated = folder;
+    for (const app of picked) {
+      const result = withPickedApp(next, app);
+      next = result.config;
+      if (!updated.items.includes(result.id)) updated = { ...updated, items: [...updated.items, result.id] };
+      if (role === 'main') updated = { ...updated, mainApp: result.id };
+    }
     void store.commit(replaceFolder(next, updated));
   }
+
+  function pick(picked: PickerApp) {
+    if (picking) add([picked], picking);
+  }
+
+  // Apps désinstallées ou déplacées : vérifié à l'affichage du dossier et à chaque modification.
+  $effect(() => {
+    const paths = folder.items.flatMap((id) => {
+      const launch = appOf(id)?.launch;
+      return launch && 'exe' in launch ? [launch.exe] : [];
+    });
+    let current = true;
+    void missingFiles(paths).then(
+      (found) => current && (missing = found),
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  });
+  const isMissing = (app: App | undefined) => !!app && 'exe' in app.launch && missing.includes(app.launch.exe);
+
+  // Glisser-déposer d'exécutables ou de raccourcis depuis l'Explorateur.
+  $effect(() => {
+    if (!inTauri) return;
+    let stop: (() => void) | undefined;
+    let alive = true;
+    void import('@tauri-apps/api/webview').then(({ getCurrentWebview }) =>
+      getCurrentWebview().onDragDropEvent(async ({ payload }) => {
+        if (payload.type === 'over') return;
+        dropping = payload.type === 'enter' && payload.paths.some(isAppFile);
+        if (payload.type !== 'drop') return;
+        const described = await Promise.allSettled(payload.paths.filter(isAppFile).map(describePath));
+        add(described.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])), 'linked');
+      }).then((unlisten) => (alive ? (stop = unlisten) : unlisten())),
+    );
+    return () => {
+      alive = false;
+      stop?.();
+    };
+  });
+  const isAppFile = (path: string) => /\.(exe|lnk)$/i.test(path);
 
   function rename() {
     const name = draftName.trim();
@@ -61,6 +123,7 @@
 </script>
 
 <section class="folder" aria-labelledby="folder-title">
+  {#if dropping}<p class="drop type-body-strong" role="status">{t.app.drop}</p>{/if}
   <header class="header">
     <div class="identity">
       <label class="visually-hidden" for="folder-title">{t.name}</label>
@@ -108,11 +171,14 @@
         <AppCard
           name={nameOf(folder.mainApp)}
           detail={main ? targetOf(main) : ''}
+          loadIcon={iconLoader(main)}
+          warning={isMissing(main) ? t.app.missing : undefined}
           running={live?.running.includes(folder.mainApp)}
           statusText={status}
         >
           {#snippet actions()}
             <Button variant="subtle" onclick={() => (picking = 'main')}>{t.changeMain}</Button>
+            {#if main}<Button variant="subtle" icon="edit" label={t.editApp} onclick={() => (editing = main)} />{/if}
           {/snippet}
         </AppCard>
         <h3 class="section type-caption">{t.linkedApps} · {linked.length}</h3>
@@ -123,11 +189,26 @@
         {#each linked as id (id)}
           {@const app = appOf(id)}
           <li>
-            <AppCard name={nameOf(id)} detail={app ? targetOf(app) : ''} running={live?.running.includes(id)} statusText={status}>
+            <AppCard
+              name={nameOf(id)}
+              detail={app ? targetOf(app) : ''}
+              loadIcon={iconLoader(app)}
+              warning={isMissing(app) ? t.app.missing : undefined}
+              running={live?.running.includes(id)}
+              statusText={status}
+            >
               {#snippet actions()}
                 {#if folder.mode === 'main'}
-                  <Button variant="subtle" onclick={() => save({ ...folder, mainApp: id })}>{t.chooseMain}</Button>
+                  <Button variant="subtle" icon="arrowUp" label={t.chooseMain} onclick={() => save({ ...folder, mainApp: id })} />
                 {/if}
+                {#if app}<Button variant="subtle" icon="edit" label={t.editApp} onclick={() => (editing = app)} />{/if}
+                <Button
+                  variant="subtle"
+                  icon="dismiss"
+                  label={t.removeFromFolder}
+                  disabled={!canRemove(folder, id)}
+                  onclick={() => save(withoutApp(folder, id))}
+                />
               {/snippet}
             </AppCard>
           </li>
@@ -162,15 +243,31 @@
   bind:open={() => picking !== null, (open) => !open && (picking = null)}
   title={picking === 'main' ? t.changeMain : t.chooseApp}
   taken={folder.items.flatMap((id) => appOf(id)?.launch ?? [])}
+  {mine}
   onpick={pick}
 />
 
+<AppDialog bind:app={editing} />
+
 <style>
   .folder {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: var(--space-6);
     min-inline-size: 0;
+  }
+  .drop {
+    position: absolute;
+    inset: calc(-1 * var(--space-3));
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    border: 2px dashed var(--color-accent-default);
+    border-radius: var(--radius-card);
+    background: color-mix(in srgb, var(--color-bg-base) 85%, transparent);
+    pointer-events: none;
   }
   .header {
     display: flex;

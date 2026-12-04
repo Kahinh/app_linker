@@ -7,8 +7,7 @@
 
   let { oncreate }: { oncreate: () => void } = $props();
 
-  const names = (items: string[]) =>
-    items.map((id) => store.config?.apps.find((a) => a.id === id)?.name ?? id);
+  const appsOf = (items: string[]) => items.flatMap((id) => store.config?.apps.find((a) => a.id === id) ?? []);
 
   function summary(id: string, mode: 'group' | 'main', items: string[], enabled: boolean): string {
     if (!enabled) return t.off;
@@ -32,7 +31,7 @@
           statusLabel={phase !== 'idle' ? t.open : undefined}
           onclick={() => (store.selected = folder.id)}
         >
-          {#snippet leading()}<AppStack names={names(folder.items)} />{/snippet}
+          {#snippet leading()}<AppStack apps={appsOf(folder.items)} />{/snippet}
         </NavItem>
       </li>
     {/each}

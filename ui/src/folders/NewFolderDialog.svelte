@@ -1,7 +1,9 @@
 <script lang="ts">
   import Button from '../lib/components/Button.svelte';
   import Dialog from '../lib/components/Dialog.svelte';
+  import AppIcon from '../lib/components/AppIcon.svelte';
   import InfoBar from '../lib/components/InfoBar.svelte';
+  import { iconLoader } from '../lib/backend';
   import SegmentedControl from '../lib/components/SegmentedControl.svelte';
   import TextField from '../lib/components/TextField.svelte';
   import { t } from '../lib/i18n';
@@ -122,7 +124,7 @@
             <li class="app">
               <label class="check">
                 <input type="checkbox" {checked} onchange={(e) => toggle(app.id, e.currentTarget.checked)} />
-                <span class="initial" aria-hidden="true">{app.name.slice(0, 1)}</span>
+                <AppIcon name={app.name} size={28} load={iconLoader(app)} />
                 <span class="app-name">{app.name}</span>
               </label>
               {#if mode === 'main' && checked}
@@ -235,16 +237,6 @@
     block-size: 16px;
     margin: 0;
     accent-color: var(--color-accent-default);
-  }
-  .initial {
-    display: grid;
-    place-items: center;
-    inline-size: 28px;
-    block-size: 28px;
-    border-radius: var(--radius-control);
-    background: var(--color-bg-subtle-hover);
-    color: var(--color-fg-secondary);
-    font-weight: var(--type-body-strong-weight);
   }
   .app-name {
     overflow: hidden;

@@ -9,22 +9,26 @@
   import { t } from '../lib/i18n';
   import { type LaunchTarget, sameTarget } from '../lib/model';
   import { type PickerApp, isLauncher, isRunning, letterOf, search } from './search';
-  import { iconOf, installedApps, pickFile, runningApps } from './source';
+  import { shellIcon } from '../lib/backend';
+  import { installedApps, pickFile, runningApps } from './source';
 
   let {
     open = $bindable(false),
     title = t.chooseApp,
     taken = [],
+    mine = [],
     onpick,
   }: {
     open?: boolean;
     title?: string;
     /** Cibles déjà dans le dossier : marquées, non sélectionnables. */
     taken?: LaunchTarget[];
+    /** Apps déjà configurées hors de ce dossier (onglet « Mes apps »). */
+    mine?: PickerApp[];
     onpick: (app: PickerApp) => void;
   } = $props();
 
-  type Tab = 'installed' | 'running';
+  type Tab = 'installed' | 'running' | 'mine';
   const uid = $props.id();
 
   let tab: Tab = $state('installed');
@@ -36,7 +40,8 @@
   let input: HTMLInputElement | undefined = $state();
   let list: HTMLElement | undefined = $state();
 
-  const source = $derived(tab === 'installed' ? (installed ?? []) : running);
+  const mineSorted = $derived([...mine].sort((a, b) => a.name.localeCompare(b.name)));
+  const source = $derived(tab === 'installed' ? (installed ?? []) : tab === 'running' ? running : mineSorted);
   const matches = $derived(search(source, query));
   const letters = $derived(!query.trim());
   const current = $derived(matches[active]?.app);
@@ -142,6 +147,7 @@
         options={[
           { value: 'installed', label: t.picker.installed },
           { value: 'running', label: t.picker.running },
+          ...(mine.length ? [{ value: 'mine' as const, label: t.picker.mine }] : []),
         ]}
       />
     </div>
@@ -156,7 +162,7 @@
       class="list"
       role="listbox"
       tabindex="0"
-      aria-label={tab === 'installed' ? t.picker.installed : t.picker.running}
+      aria-label={{ installed: t.picker.installed, running: t.picker.running, mine: t.picker.mine }[tab]}
       aria-activedescendant={current ? optionId(active) : undefined}
       aria-busy={loading}
       onkeydown={(e) => onkeydown(e, true)}
@@ -165,7 +171,7 @@
         {@const app = match.app}
         {@const letter = letterOf(app.name)}
         {@const taken = isTaken(app)}
-        {#if letters && (i === 0 || letterOf(matches[i - 1]?.app.name ?? '') !== letter)}
+        {#if letters && tab !== 'running' && (i === 0 || letterOf(matches[i - 1]?.app.name ?? '') !== letter)}
           <li class="letter type-caption" role="presentation">{letter}</li>
         {/if}
         <!-- Clavier géré par la liste et le champ (aria-activedescendant), pas par chaque option. -->
@@ -180,7 +186,7 @@
           onclick={() => (active = i)}
           ondblclick={() => choose(app)}
         >
-          <AppIcon name={app.name} load={() => iconOf(app.icon)} />
+          <AppIcon name={app.name} load={app.icon ? () => shellIcon(app.icon) : undefined} />
           <span class="text">
             <span class="name">
               {#if match.hit}{app.name.slice(0, match.hit[0])}<mark>{app.name.slice(...match.hit)}</mark>{app.name.slice(match.hit[1])}{:else}{app.name}{/if}

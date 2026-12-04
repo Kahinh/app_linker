@@ -4,17 +4,23 @@ import {
   type Config,
   type Folder,
   type FolderDraft,
+  canRemove,
   closePolicy,
   closeScope,
   draftProblems,
   folderFromDraft,
+  foldersUsing,
+  iconSource,
+  joinArgs,
   moveFolder,
   newId,
   removeFolder,
   restoreFolder,
   sameTarget,
+  splitArgs,
   withClose,
   withMode,
+  withoutApp,
   withPickedApp,
 } from './model.ts';
 
@@ -132,4 +138,27 @@ test('une app du Store ajoutée garde son processus à surveiller', () => {
   assert.equal(newId('記事', [], 'app'), 'app');
   assert.ok(sameTarget({ aumid: 'A!b' }, { aumid: 'a!B' }));
   assert.ok(!sameTarget({ aumid: 'A!b' }, { exe: 'A!b' }));
+});
+
+test('arguments découpés comme Windows et recomposés à l’identique', () => {
+  assert.deepEqual(splitArgs('--processStart "Discord.exe" -a'), ['--processStart', 'Discord.exe', '-a']);
+  assert.deepEqual(splitArgs('"C:\\Mes jeux\\" x'), ['C:\\Mes jeux" x']);
+  assert.deepEqual(splitArgs('a\\\\"b c" d'), ['a\\b c', 'd']);
+  assert.deepEqual(splitArgs('""  '), ['']);
+  for (const args of [['--x', 'avec espace', ''], ['C:\\Dossier\\', 'dit "bonjour"'], []]) {
+    assert.deepEqual(splitArgs(joinArgs(args)), args);
+  }
+  assert.equal(joinArgs(['--processStart', 'Discord.exe']), '--processStart Discord.exe');
+});
+
+test('retrait d’une app : deux au moins, jamais l’app principale', () => {
+  const f = folder('f', { mode: 'main', mainApp: 'a', items: ['a', 'b', 'c'] });
+  assert.ok(canRemove(f, 'b'));
+  assert.ok(!canRemove(f, 'a'));
+  assert.deepEqual(withoutApp(f, 'b').items, ['a', 'c']);
+  assert.ok(!canRemove(withoutApp(f, 'b'), 'c'));
+  const c = config(f, folder('g', { items: ['b', 'x'] }));
+  assert.deepEqual(foldersUsing(c, 'b').map((x) => x.id), ['f', 'g']);
+  assert.equal(iconSource({ id: 's', name: 'S', launch: { aumid: 'A!b' } }), 'shell:AppsFolder\\A!b');
+  assert.equal(iconSource({ id: 'w', name: 'W', launch: { uri: 'https://x' } }), undefined);
 });

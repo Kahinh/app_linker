@@ -1,10 +1,13 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import Icon from '../Icon.svelte';
+  import AppIcon from './AppIcon.svelte';
 
   let {
     name,
     detail,
-    icon,
+    loadIcon,
+    warning,
     running = false,
     launchedByUs = false,
     badge,
@@ -14,8 +17,10 @@
     name: string;
     /** Chemin ou cible, en second plan. */
     detail: string;
-    /** URL de l'icône extraite de l'exécutable ; à défaut, l'initiale. */
-    icon?: string;
+    /** Fournit l'icône de l'app (URL `data:`) ; à défaut, l'initiale. */
+    loadIcon?: () => Promise<string | null>;
+    /** Problème à signaler à la place du détail (ex. fichier introuvable). */
+    warning?: string;
     running?: boolean;
     launchedByUs?: boolean;
     /** Ex. « Principale ». */
@@ -27,9 +32,7 @@
 </script>
 
 <article class="card" aria-label={name}>
-  <div class="icon" aria-hidden="true">
-    {#if icon}<img src={icon} alt="" width="32" height="32" />{:else}{name.slice(0, 1)}{/if}
-  </div>
+  <AppIcon {name} load={loadIcon} />
   <div class="text">
     <div class="title">
       <span class="type-body-strong name">{name}</span>
@@ -39,9 +42,13 @@
         <span class="visually-hidden">{statusText?.running}</span>
       {/if}
     </div>
-    <p class="secondary type-caption detail" title={detail}>
-      {detail}{#if running && launchedByUs && statusText}{` · ${statusText.launchedByUs}`}{/if}
-    </p>
+    {#if warning}
+      <p class="type-caption detail warning" title={detail}><Icon name="warning" size={16} />{warning}</p>
+    {:else}
+      <p class="secondary type-caption detail" title={detail}>
+        {detail}{#if running && launchedByUs && statusText}{` · ${statusText.launchedByUs}`}{/if}
+      </p>
+    {/if}
   </div>
   {#if actions}<div class="actions">{@render actions()}</div>{/if}
 </article>
@@ -58,20 +65,6 @@
     background: var(--color-bg-layer);
     box-shadow: var(--shadow-card);
   }
-  .icon {
-    display: grid;
-    place-items: center;
-    inline-size: var(--size-app-icon);
-    block-size: var(--size-app-icon);
-    border-radius: var(--radius-control);
-    background: var(--color-bg-subtle-hover);
-    font-weight: var(--type-body-strong-weight);
-    color: var(--color-fg-secondary);
-  }
-  img {
-    display: block;
-    image-rendering: auto;
-  }
   .text {
     min-inline-size: 0;
   }
@@ -85,6 +78,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .warning {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--color-status-warning);
   }
   .badge {
     padding: 0 var(--space-2);
