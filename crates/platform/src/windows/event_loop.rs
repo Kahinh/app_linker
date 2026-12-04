@@ -103,6 +103,14 @@ impl System for Services<'_> {
     fn cancel_forced_closes(&mut self) {
         self.monitor.cancel_forced_closes();
     }
+
+    fn open_links(
+        &mut self,
+        links: &[crate::links::Request<'_>],
+        dedicated: bool,
+    ) -> crate::links::Outcome {
+        super::browsers::open_links(links, dedicated)
+    }
 }
 
 /// Crée la fenêtre, l'icône et la surveillance, puis traite les messages jusqu'à « Quitter ».

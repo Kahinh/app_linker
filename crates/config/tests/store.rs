@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use applinker_config::{ConfigError, ConfigStore, Origin};
-use applinker_core::{App, AppId, Config, Folder, FolderId, LaunchTarget, Mode};
+use applinker_core::{App, AppId, Config, Folder, FolderId, LaunchTarget, Mode, SCHEMA_VERSION};
 
 /// Dossier temporaire unique, supprimé à la fin du test.
 struct TempDir(PathBuf);
@@ -47,6 +47,8 @@ fn sample() -> Config {
             close_policy: None,
             close_scope: None,
             close_delay_ms: None,
+            links: Vec::new(),
+            links_window: applinker_core::model::LinksWindow::Dedicated,
         }],
         ..Config::default()
     }
@@ -237,16 +239,22 @@ fn rolling_back_uses_the_snapshot_of_this_schema() {
     let t = TempDir::new();
     let mut store = ConfigStore::new(&t.0);
     store.save(&sample()).unwrap();
-    fs::copy(t.0.join("config.json"), t.0.join("config.json.v1.bak")).unwrap();
-    let newer = r#"{ "schemaVersion": 2, "apps": [], "folders": [] }"#;
-    fs::write(t.0.join("config.json"), newer).unwrap();
+    let this = SCHEMA_VERSION;
+    let next = u64::from(this) + 1;
+    fs::copy(
+        t.0.join("config.json"),
+        t.0.join(format!("config.json.v{this}.bak")),
+    )
+    .unwrap();
+    let newer = format!(r#"{{ "schemaVersion": {next}, "apps": [], "folders": [] }}"#);
+    fs::write(t.0.join("config.json"), &newer).unwrap();
 
     let mut store = ConfigStore::new(&t.0);
     let loaded = store.load().unwrap();
     assert_eq!(loaded.origin, Origin::Snapshot);
     assert!(matches!(
         loaded.primary_error,
-        Some(ConfigError::TooNew { found: 2 })
+        Some(ConfigError::TooNew { found }) if found == next
     ));
     assert_eq!(loaded.config.folders, sample().folders);
     assert_eq!(
@@ -257,7 +265,7 @@ fn rolling_back_uses_the_snapshot_of_this_schema() {
 
     store.save(&loaded.config).unwrap();
     assert_eq!(
-        fs::read_to_string(t.0.join("config.json.v2.bak")).unwrap(),
+        fs::read_to_string(t.0.join(format!("config.json.v{next}.bak"))).unwrap(),
         newer
     );
     assert_eq!(

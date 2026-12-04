@@ -97,7 +97,7 @@ mod system {
 }
 
 /// Exécute un appel système bloquant (COM, disque) sur un fil dédié.
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     job: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(job)

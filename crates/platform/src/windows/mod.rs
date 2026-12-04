@@ -2,6 +2,7 @@
 
 mod appearance;
 mod autostart;
+mod browsers;
 mod catalog;
 mod event_loop;
 mod instance;
@@ -16,6 +17,7 @@ mod waits;
 
 pub use appearance::{supports_mica, system_accent};
 pub use autostart::{remove_autostart, sync_autostart};
+pub use browsers::{default_browser_exe, installed_browsers, open_links};
 pub use catalog::{
     describe_file, icon_png, installed_apps, pick_file, pick_save_path, running_apps,
 };

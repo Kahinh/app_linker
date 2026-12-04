@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::fmt;
 
-use crate::model::{App, AppId, Config, Folder, FolderId, LaunchTarget, Mode};
+use crate::model::{App, AppId, Config, Folder, FolderId, LaunchTarget, LinkId, Mode};
 
 /// Une incohérence de configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,7 +36,19 @@ pub enum ValidationError {
         folder: FolderId,
         app: AppId,
     },
+    /// Au moins une app (le déclencheur) et deux éléments en tout, apps et liens.
     TooFewItems(FolderId),
+    DuplicateLink(LinkId),
+    /// Adresse vide ou à schéma refusé (R-L1).
+    UnsafeLink(LinkId),
+    UnknownLink {
+        folder: FolderId,
+        link: LinkId,
+    },
+    DuplicateLinkInFolder {
+        folder: FolderId,
+        link: LinkId,
+    },
     MissingMainApp(FolderId),
     MainAppNotInItems(FolderId),
     MainAppInGroup(FolderId),
@@ -69,36 +81,40 @@ impl fmt::Display for ValidationError {
                     folder.0, app.0
                 )
             }
-            Self::TooFewItems(d) => {
-                write!(f, "dossier « {} » : il faut au moins deux éléments", d.0)
+            Self::TooFewItems(d)
+            | Self::MissingMainApp(d)
+            | Self::MainAppNotInItems(d)
+            | Self::MainAppInGroup(d)
+            | Self::PolicyDoesNotFitMode(d) => {
+                write!(f, "dossier « {} » : {}", d.0, self.folder_problem())
             }
-            Self::MissingMainApp(d) => write!(f, "dossier « {} » : app principale manquante", d.0),
-            Self::MainAppNotInItems(d) => {
-                write!(
-                    f,
-                    "dossier « {} » : l'app principale doit faire partie du dossier",
-                    d.0
-                )
+            Self::DuplicateLink(l) => write!(f, "lien « {} » défini deux fois", l.0),
+            Self::UnsafeLink(l) => write!(f, "lien « {} » : adresse refusée", l.0),
+            Self::UnknownLink { folder, link } => {
+                write!(f, "dossier « {} » : lien inconnu « {} »", folder.0, link.0)
             }
-            Self::MainAppInGroup(d) => {
-                write!(
-                    f,
-                    "dossier « {} » : un groupe n'a pas d'app principale",
-                    d.0
-                )
-            }
-            Self::PolicyDoesNotFitMode(d) => {
-                write!(
-                    f,
-                    "dossier « {} » : option de fermeture incompatible avec le mode",
-                    d.0
-                )
-            }
+            Self::DuplicateLinkInFolder { folder, link } => write!(
+                f,
+                "dossier « {} » : lien « {} » présent deux fois",
+                folder.0, link.0
+            ),
         }
     }
 }
 
 impl ValidationError {
+    /// Problème propre à la composition ou aux options d'un dossier.
+    fn folder_problem(&self) -> &'static str {
+        match self {
+            Self::TooFewItems(_) => "il faut au moins une app et deux éléments",
+            Self::MissingMainApp(_) => "app principale manquante",
+            Self::MainAppNotInItems(_) => "l'app principale doit faire partie du dossier",
+            Self::MainAppInGroup(_) => "un groupe n'a pas d'app principale",
+            Self::PolicyDoesNotFitMode(_) => "option de fermeture incompatible avec le mode",
+            _ => "configuration invalide",
+        }
+    }
+
     /// Problème propre à la cible de lancement d'une app.
     fn app_problem(&self) -> &'static str {
         match self {
@@ -177,18 +193,34 @@ impl Config {
     pub fn validate(&self) -> Result<(), Vec<ValidationError>> {
         let mut errors = Vec::new();
         let app_ids = self.check_apps(&mut errors);
+        let link_ids = self.check_links(&mut errors);
         let mut folder_ids = HashSet::new();
         for folder in &self.folders {
             if !folder_ids.insert(&folder.id) {
                 errors.push(ValidationError::DuplicateFolder(folder.id.clone()));
             }
             check_folder(folder, &app_ids, &mut errors);
+            check_folder_links(folder, &link_ids, &mut errors);
         }
         if errors.is_empty() {
             Ok(())
         } else {
             Err(errors)
         }
+    }
+
+    /// Vérifie les liens (#46) et renvoie l'ensemble de leurs identifiants.
+    fn check_links(&self, errors: &mut Vec<ValidationError>) -> HashSet<&LinkId> {
+        let mut ids = HashSet::new();
+        for link in &self.links {
+            if !ids.insert(&link.id) {
+                errors.push(ValidationError::DuplicateLink(link.id.clone()));
+            }
+            if !is_allowed_uri(&link.url) {
+                errors.push(ValidationError::UnsafeLink(link.id.clone()));
+            }
+        }
+        ids
     }
 
     /// Vérifie les apps et renvoie l'ensemble de leurs identifiants.
@@ -262,6 +294,28 @@ pub fn is_valid_aumid(aumid: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '!' | '-'))
 }
 
+fn check_folder_links(
+    folder: &Folder,
+    link_ids: &HashSet<&LinkId>,
+    errors: &mut Vec<ValidationError>,
+) {
+    let mut seen = HashSet::new();
+    for link in &folder.links {
+        if !link_ids.contains(link) {
+            errors.push(ValidationError::UnknownLink {
+                folder: folder.id.clone(),
+                link: link.clone(),
+            });
+        }
+        if !seen.insert(link) {
+            errors.push(ValidationError::DuplicateLinkInFolder {
+                folder: folder.id.clone(),
+                link: link.clone(),
+            });
+        }
+    }
+}
+
 /// Même cible et même signature : Windows ignore la casse des chemins.
 fn same_app(a: &App, b: &App) -> bool {
     let target = match (&a.launch, &b.launch) {
@@ -303,7 +357,7 @@ fn check_folder(folder: &Folder, app_ids: &HashSet<&AppId>, errors: &mut Vec<Val
             });
         }
     }
-    if seen.len() < 2 {
+    if seen.is_empty() || seen.len() + folder.links.len() < 2 {
         errors.push(ValidationError::TooFewItems(id.clone()));
     }
     match (folder.mode, &folder.main_app) {

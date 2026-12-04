@@ -3,9 +3,10 @@
   import type { DragDropEvent } from '@tauri-apps/api/webview';
   import InfoBar from '../lib/components/InfoBar.svelte';
   import { t } from '../lib/i18n';
-  import { canRemove } from '../lib/model';
+  import { canRemove, checkUrl } from '../lib/model';
   import { inTauri } from '../lib/platform';
   import { type Shortcut, isTyping, shortcutOf } from '../lib/shortcuts';
+  import type { PickerApp } from '../picker/search';
   import { describePath } from '../picker/source';
   import Settings from '../settings/Settings.svelte';
   import ActivityView from './ActivityView.svelte';
@@ -111,9 +112,15 @@
     store.dropTarget = event.type === 'drop' ? null : target;
     if (event.type !== 'drop' || !target) return;
     const described = await Promise.allSettled(event.paths.filter(isAppFile).map(describePath));
-    const apps = described.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
-    if (apps.length < event.paths.length) store.notice = { severity: 'warning', message: t.app.dropRefused };
-    if (await store.addApps(target, apps)) store.selected = target;
+    const found = described.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+    if (found.length < event.paths.length) store.notice = { severity: 'warning', message: t.app.dropRefused };
+    // Raccourci Internet vers une page : un lien du dossier, pas une app (#47).
+    const isPage = (app: PickerApp) => 'uri' in app.launch && checkUrl(app.launch.uri).web;
+    for (const page of found.filter(isPage)) {
+      if ('uri' in page.launch) await store.addLink(target, { url: page.launch.uri, name: page.name });
+    }
+    const apps = found.filter((app) => !isPage(app));
+    if (!apps.length || (await store.addApps(target, apps))) store.selected = target;
   }
 
   $effect(() => {

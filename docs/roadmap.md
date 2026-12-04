@@ -11,8 +11,8 @@ Epic : [#1](https://github.com/Kahinh/app_linker/issues/1). Chaque version = une
 | **V0.4** — Interface ✅ | #32 | Configuration complète dans une UI moderne | #25 design system · #26 écran dossiers · #27 gestion apps · #28 paramètres · #29 cycle de vie UI · #30 tray & notifs · #31 a11y & i18n · #59 premier lancement · #60 menu tray enrichi · #61 activité & diagnostic · #62 DPI & multi-écrans · #63 interactions · #68 sélecteur d'apps installées |
 | **V0.5** — Mise à jour & distribution ✅ | #37 | Installer une fois, mises à jour automatiques | #33 pipeline release · #34 installateur · #35 mise à jour automatique ([ADR 0002](adr/0002-mise-a-jour.md)) · #36 migrations & rollback |
 | **V0.6** — Performance ✅ | #41 | Prouver la sobriété et la robustesse | #38 benchmark · #39 optimisations · #40 E2E · #64 diagnostic exportable |
-| **V1.0** — Stable | #45 | Première release publique | #42 critères d'acceptation · #43 documentation ✅ · #44 publication *(en attente)* · audit #128 : #138–#143 ✅, #144 endurance *(en attente)* |
-| **Future** | #48 | Liens web et évolutions post-V1 | #46 liens : modèle · #47 liens : UI · #65 import/export · #66 déclenchement avancé · #69 placement des fenêtres *(en attente)* |
+| **V1.0** — Stable | #45 | Première release publique | #42 critères d'acceptation · #43 documentation ✅ · #44 publication *(en attente)* · audit #128 : #138–#143 ✅, #144 endurance ✅ |
+| **Future** | #48 | Liens web et évolutions post-V1 | #46 liens : modèle ✅ · #47 liens : UI ✅ · #65 import/export · #66 déclenchement avancé · #69 placement des fenêtres *(en attente)* |
 
 ## Logique d'enchaînement
 1. **Spécifier avant de coder** : le modèle dossiers/modes et la stack sont tranchés en V0.

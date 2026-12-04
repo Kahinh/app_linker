@@ -6,11 +6,15 @@ import { t } from '../lib/i18n';
 import {
   type Config,
   type Folder,
+  type Link,
+  linkLabel,
   removeFolder,
   replaceFolder,
   restoreFolder,
+  withLink,
   withPickedApp,
   withoutApp,
+  withoutLink,
 } from '../lib/model';
 import type { PickerApp } from '../picker/search';
 
@@ -187,6 +191,29 @@ class FoldersStore {
         const items = [...current.items];
         items.splice(folder.items.indexOf(appId), 0, appId);
         void this.commit(replaceFolder(this.config, { ...current, items }));
+      },
+    };
+  }
+
+  async addLink(folderId: string, link: Omit<Link, 'id'>): Promise<boolean> {
+    const folder = this.config?.folders.find((f) => f.id === folderId);
+    return !!this.config && !!folder && this.commit(withLink(this.config, folder, link));
+  }
+
+  /** Retire un lien du dossier ; « Annuler » le remet à sa place. */
+  async removeLink(folder: Folder, link: Link): Promise<void> {
+    if (!this.config || !(await this.commit(withoutLink(this.config, folder, link.id)))) return;
+    this.notice = {
+      severity: 'info',
+      message: t.links.removed(linkLabel(link)),
+      undo: () => {
+        this.notice = null;
+        const current = this.config?.folders.find((f) => f.id === folder.id);
+        if (!this.config || !current || current.links?.includes(link.id)) return;
+        const ids = [...(current.links ?? [])];
+        ids.splice((folder.links ?? []).indexOf(link.id), 0, link.id);
+        const others = (this.config.links ?? []).filter((l) => l.id !== link.id);
+        void this.commit(replaceFolder({ ...this.config, links: [...others, link] }, { ...current, links: ids }));
       },
     };
   }

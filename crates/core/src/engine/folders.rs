@@ -75,7 +75,7 @@ impl Engine {
     ) {
         for id in self.folders_triggered_by(app, origin) {
             match self.phases.get(&id) {
-                None => self.activate(&id, true, now, out),
+                None => self.activate_for_user(&id, now, out),
                 Some(Phase::PendingClose { .. }) => {
                     // Réouverture pendant le délai : on annule la fermeture, sans rien relancer.
                     self.phases.insert(id, Phase::Active);
@@ -103,7 +103,7 @@ impl Engine {
                 .folder(id)
                 .is_some_and(|f| handled(f) && self.has_trigger(f))
         {
-            self.activate(id, true, now, out);
+            self.activate_for_user(id, now, out);
         }
     }
 
@@ -240,6 +240,16 @@ impl Engine {
                 .app(item)
                 .map_or(0, |a| Millis::from(a.launch_delay_ms));
             self.launches.request(item, now + delay, now, out);
+        }
+    }
+
+    /// Activation voulue par l'utilisateur (déclencheur ouvert, « Ouvrir le dossier ») : les apps
+    /// manquantes sont lancées, puis les liens ouverts. Jamais lors d'une réconciliation : un
+    /// redémarrage d'App Linker ne rouvre pas les pages (une fois par activation).
+    pub(super) fn activate_for_user(&mut self, id: &FolderId, now: Millis, out: &mut Vec<Command>) {
+        self.activate(id, true, now, out);
+        if self.folder(id).is_some_and(|f| !f.links.is_empty()) {
+            out.push(Command::OpenLinks(id.clone()));
         }
     }
 

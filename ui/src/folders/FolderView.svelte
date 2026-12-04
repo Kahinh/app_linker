@@ -28,6 +28,7 @@
   import { type PickerApp, fromConfig } from '../picker/search';
   import AppDialog from './AppDialog.svelte';
   import CloseOptions from './CloseOptions.svelte';
+  import LinkList from './LinkList.svelte';
   import { store } from './store.svelte';
 
   let { folder }: { folder: Folder } = $props();
@@ -288,6 +289,7 @@
       <div>
         <Button icon="add" data-shortcut="find" onclick={() => (picking = 'linked')}>{t.chooseApp}</Button>
       </div>
+      <LinkList {folder} />
     </div>
 
     <aside class="side">

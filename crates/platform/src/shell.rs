@@ -189,6 +189,12 @@ pub trait System {
     fn notify(&mut self, title: &str, body: &str);
     /// Abandonne les arrêts forcés programmés (suspension) ; les fermetures propres suivent leur cours.
     fn cancel_forced_closes(&mut self);
+    /// Ouvre les liens d'un dossier : une fenêtre (ou des onglets) par navigateur.
+    fn open_links(
+        &mut self,
+        links: &[crate::links::Request<'_>],
+        dedicated: bool,
+    ) -> crate::links::Outcome;
 }
 
 /// Le résident, vu par la boucle de messages.

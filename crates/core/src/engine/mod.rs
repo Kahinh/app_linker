@@ -102,6 +102,8 @@ pub enum Command {
         force: bool,
     },
     Notify(Notice),
+    /// Ouvrir les liens du dossier (#46) : une fois par activation, après ses apps.
+    OpenLinks(FolderId),
 }
 
 /// Information à présenter à l'utilisateur.

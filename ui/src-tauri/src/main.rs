@@ -6,6 +6,7 @@
 
 mod about;
 mod appearance;
+mod links;
 mod picker;
 mod placement;
 mod resident;
@@ -59,6 +60,8 @@ fn main() {
             picker::pick_file,
             picker::describe_path,
             picker::missing_files,
+            links::installed_browsers,
+            links::test_links,
             page_error,
             page_ready,
         ])

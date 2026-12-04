@@ -32,7 +32,7 @@ impl Engine {
                     if let Some(trigger) = self.running_trigger(id) {
                         self.instances.mark_requested(&trigger);
                     }
-                    self.activate(id, true, now, out);
+                    self.activate_for_user(id, now, out);
                 }
                 None => {}
             },

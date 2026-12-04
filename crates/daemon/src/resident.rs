@@ -5,7 +5,8 @@ use std::collections::{HashSet, VecDeque};
 use applinker_core::engine::{
     Command, Engine, Event, FolderPhase, Millis, Notice, ProcessKey, signature,
 };
-use applinker_core::{AppId, Config, FolderId, LaunchTarget};
+use applinker_core::{AppId, Config, FolderId, LaunchTarget, LinksWindow};
+use applinker_platform::links::Request;
 use applinker_platform::shell::{
     CloseOutcome, Flow, FolderOrder, ShellEvent, ShellHandler, System, TrayState, TrayStatus,
     TrayView,
@@ -234,7 +235,48 @@ impl<H: Host> Resident<H> {
                     );
                 }
             }
+            Command::OpenLinks(folder) => self.open_links(&folder, system),
             Command::Notify(_) => {} // regroupées par `run`
+        }
+    }
+
+    /// Ouvre les liens d'un dossier ; un navigateur introuvable ou un échec est signalé.
+    fn open_links(&self, folder: &FolderId, system: &mut dyn System) {
+        let config = self.engine.config();
+        let Some(folder) = config.folder(folder) else {
+            return;
+        };
+        let requests: Vec<Request<'_>> = folder
+            .links
+            .iter()
+            .filter_map(|id| config.link(id))
+            .map(|link| Request {
+                url: &link.url,
+                browser: link.browser.as_deref(),
+            })
+            .collect();
+        log::info!(
+            "ouverture des liens de « {} » ({})",
+            folder.name,
+            requests.len()
+        );
+        let outcome = system.open_links(&requests, folder.links_window == LinksWindow::Dedicated);
+        let s = self.strings;
+        let notice = if let Some(failure) = &outcome.failure {
+            log::warn!("liens de « {} » non ouverts : {failure}", folder.name);
+            Some((s.links_failed, failure.clone()))
+        } else if outcome.missing.is_empty() {
+            None
+        } else {
+            let names = outcome.missing.join(", ");
+            log::warn!("navigateur introuvable pour « {} » : {names}", folder.name);
+            Some((
+                s.links_fallback,
+                s.links_fallback_body.replace("{}", &names),
+            ))
+        };
+        if let Some((title, body)) = notice.filter(|_| config.settings.notify_errors) {
+            system.notify(&title.replace("{}", &folder.name), &body);
         }
     }
 

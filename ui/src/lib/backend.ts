@@ -1,7 +1,7 @@
 // Accès au processus Tauri (configuration, résident). Dans un navigateur (développement),
 // une configuration d'exemple en mémoire en tient lieu.
 import { invoke } from '@tauri-apps/api/core';
-import { type App, type Config, iconSource } from './model';
+import { type App, type Config, type Link, iconSource } from './model';
 import { inTauri } from './platform';
 
 export type Phase = 'idle' | 'active' | 'pending_close' | 'closing';
@@ -128,8 +128,33 @@ export async function missingFiles(paths: string[]): Promise<string[]> {
   return invoke('missing_files', { paths });
 }
 
+export interface Browser {
+  /** Clé `StartMenuInternet`, retenue par la configuration. */
+  id: string;
+  name: string;
+  exe: string;
+}
+
+let browsers: Promise<Browser[]> | undefined;
+
+/** Navigateurs installés, lus une fois par fenêtre. */
+export function installedBrowsers(): Promise<Browser[]> {
+  browsers ??= inTauri
+    ? invoke<Browser[]>('installed_browsers').catch(() => [])
+    : Promise.resolve([
+        { id: 'FIREFOX.EXE', name: 'Firefox', exe: 'C:\\Program Files\\Mozilla Firefox\\firefox.exe' },
+        { id: 'Microsoft Edge', name: 'Microsoft Edge', exe: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe' },
+      ]);
+  return browsers;
+}
+
+/** Ouvre les liens comme le fera le dossier ; renvoie les navigateurs introuvables. */
+export async function testLinks(links: Pick<Link, 'url' | 'browser'>[], dedicated: boolean): Promise<string[]> {
+  return inTauri ? invoke('test_links', { links, dedicated }) : [];
+}
+
 let demo: Config = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   settings: { startWithWindows: true, closeDelayMs: 5000, language: 'system' },
   apps: [
     { id: 'dofus', name: 'Dofus', launch: { exe: 'C:\\Users\\Moi\\AppData\\Local\\Ankama\\Dofus\\Dofus.exe' } },
@@ -138,8 +163,17 @@ let demo: Config = {
     { id: 'obs', name: 'OBS Studio', launch: { exe: 'C:\\Program Files\\obs-studio\\bin\\64bit\\obs64.exe' } },
     { id: 'spotify', name: 'Spotify', launch: { aumid: 'SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify' } },
   ],
+  links: [{ id: 'encyclopedie', url: 'https://www.dofus.com/fr/mmorpg/encyclopedie', name: 'Encyclopédie', browser: 'FIREFOX.EXE' }],
   folders: [
-    { id: 'dofus', name: 'Dofus', mode: 'main', mainApp: 'dofus', items: ['dofus', 'map', 'discord'], enabled: true },
+    {
+      id: 'dofus',
+      name: 'Dofus',
+      mode: 'main',
+      mainApp: 'dofus',
+      items: ['dofus', 'map', 'discord'],
+      enabled: true,
+      links: ['encyclopedie'],
+    },
     { id: 'stream', name: 'Stream', mode: 'group', items: ['obs', 'spotify'], enabled: true },
     { id: 'dev', name: 'Développement', mode: 'group', items: ['discord', 'spotify'], enabled: false },
   ],
