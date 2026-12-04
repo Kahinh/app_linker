@@ -87,6 +87,11 @@ export async function openLogs(): Promise<void> {
   if (inTauri) await invoke('open_logs');
 }
 
+/** Zip de diagnostic enregistré là où l'utilisateur le choisit ; `null` si annulé. */
+export async function exportDiagnostic(mask: boolean, title: string, filter: string): Promise<string | null> {
+  return inTauri ? invoke('export_diagnostic', { mask, title, filter }) : null;
+}
+
 const icons = new Map<string, Promise<string | null>>();
 
 /**

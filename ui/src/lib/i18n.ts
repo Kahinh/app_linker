@@ -97,6 +97,14 @@ const fr = {
     updates: 'Les mises à jour automatiques arriveront dans une prochaine version.',
     logs: 'Ouvrir le dossier des journaux',
     logsHint: 'Les journaux restent sur cet ordinateur : rien n’est envoyé.',
+    diagnostic: 'Exporter le diagnostic…',
+    diagnosticHint:
+      'Un fichier .zip (réglages, journaux, rapports de plantage) à joindre vous-même à un signalement. Rien n’est envoyé.',
+    diagnosticTitle: 'Enregistrer le diagnostic',
+    diagnosticFilter: 'Archive zip',
+    maskPaths: 'Masquer mon nom d’utilisateur dans les chemins',
+    diagnosticSaved: (path: string) => `Diagnostic enregistré : ${path}`,
+    diagnosticFailed: (reason: string) => `Le diagnostic n’a pas pu être enregistré : ${reason}`,
   },
   firstRun: {
     intro: 'Choisissez des apps que vous utilisez ensemble : elles s’ouvriront et se fermeront ensemble.',
@@ -259,6 +267,13 @@ const en: Strings = {
     updates: 'Automatic updates are coming in a future version.',
     logs: 'Open logs folder',
     logsHint: 'Logs stay on this computer: nothing is sent.',
+    diagnostic: 'Export diagnostics…',
+    diagnosticHint: 'A .zip file (settings, logs, crash reports) for you to attach to a bug report. Nothing is sent.',
+    diagnosticTitle: 'Save diagnostics',
+    diagnosticFilter: 'Zip archive',
+    maskPaths: 'Hide my user name in paths',
+    diagnosticSaved: (path) => `Diagnostics saved: ${path}`,
+    diagnosticFailed: (reason) => `Diagnostics couldn't be saved: ${reason}`,
   },
   firstRun: {
     intro: "Choose apps you use together: they'll open and close together.",

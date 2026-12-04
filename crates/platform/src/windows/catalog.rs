@@ -27,10 +27,11 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{
-    BHID_EnumItems, FOS_FILEMUSTEXIST, FOS_NODEREFERENCELINKS, FileOpenDialog, IEnumShellItems,
-    IFileOpenDialog, IShellItem, IShellItem2, IShellItemImageFactory, KF_FLAG_DEFAULT,
-    SHCreateItemFromParsingName, SHGetKnownFolderPath, SIGDN, SIGDN_FILESYSPATH,
-    SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
+    BHID_EnumItems, FOS_FILEMUSTEXIST, FOS_NODEREFERENCELINKS, FOS_OVERWRITEPROMPT, FileOpenDialog,
+    FileSaveDialog, IEnumShellItems, IFileOpenDialog, IFileSaveDialog, IShellItem, IShellItem2,
+    IShellItemImageFactory, KF_FLAG_DEFAULT, SHCreateItemFromParsingName, SHGetKnownFolderPath,
+    SIGDN, SIGDN_FILESYSPATH, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING,
+    SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GW_OWNER, GWL_EXSTYLE, GetWindow, GetWindowLongW, GetWindowTextLengthW,
@@ -466,6 +467,42 @@ pub fn pick_file(owner: isize, title: &str, filter_name: &str) -> Result<Option<
         dialog.SetTitle(&title)?;
         // Raccourcis rendus tels quels : un `.lnk` garde ses arguments, un `.url` son adresse.
         dialog.SetOptions(dialog.GetOptions()? | FOS_FILEMUSTEXIST | FOS_NODEREFERENCELINKS)?;
+        if dialog.Show(Some(HWND(owner as *mut c_void))).is_err() {
+            return Ok(None); // annulée
+        }
+        let item = dialog.GetResult()?;
+        Ok(display_name(&item, SIGDN_FILESYSPATH))
+    }
+}
+
+/// « Enregistrer sous » : chemin choisi pour un fichier `extension` (sans point), `None` si annulé.
+///
+/// # Errors
+/// Boîte de dialogue indisponible.
+pub fn pick_save_path(
+    owner: isize,
+    title: &str,
+    filter_name: &str,
+    file_name: &str,
+    extension: &str,
+) -> Result<Option<String>, Error> {
+    let _com = Com::init();
+    // SAFETY: classe système standard.
+    let dialog: IFileSaveDialog =
+        unsafe { CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER) }?;
+    let name = HSTRING::from(filter_name);
+    let spec = HSTRING::from(format!("*.{extension}"));
+    let filter = [COMDLG_FILTERSPEC {
+        pszName: PCWSTR(name.as_ptr()),
+        pszSpec: PCWSTR(spec.as_ptr()),
+    }];
+    // SAFETY: chaînes vivantes pendant les appels ; fenêtre propriétaire fournie par l'interface.
+    unsafe {
+        dialog.SetFileTypes(&filter)?;
+        dialog.SetTitle(&HSTRING::from(title))?;
+        dialog.SetFileName(&HSTRING::from(file_name))?;
+        dialog.SetDefaultExtension(&HSTRING::from(extension))?;
+        dialog.SetOptions(dialog.GetOptions()? | FOS_OVERWRITEPROMPT)?;
         if dialog.Show(Some(HWND(owner as *mut c_void))).is_err() {
             return Ok(None); // annulée
         }

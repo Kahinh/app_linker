@@ -2,6 +2,7 @@
 import add from '@fluentui/svg-icons/icons/add_20_regular.svg?raw';
 import arrowUp from '@fluentui/svg-icons/icons/arrow_up_20_regular.svg?raw';
 import arrowRight from '@fluentui/svg-icons/icons/arrow_right_20_regular.svg?raw';
+import arrowDownload from '@fluentui/svg-icons/icons/arrow_download_20_regular.svg?raw';
 import arrowRepeat from '@fluentui/svg-icons/icons/arrow_repeat_all_20_regular.svg?raw';
 import checkmark from '@fluentui/svg-icons/icons/checkmark_20_regular.svg?raw';
 import chevronDown from '@fluentui/svg-icons/icons/chevron_down_20_regular.svg?raw';
@@ -23,6 +24,7 @@ import warning from '@fluentui/svg-icons/icons/warning_20_regular.svg?raw';
 export const icons = {
   add,
   arrowRight,
+  arrowDownload,
   arrowRepeat,
   arrowUp,
   checkmark,

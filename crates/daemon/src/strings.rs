@@ -27,6 +27,9 @@ pub struct Strings {
     pub not_detected_body: &'static str,
     pub several_failed: &'static str,
     pub several_failed_body: &'static str,
+    /// Au lancement qui suit un plantage (rapport local, #64).
+    pub crashed: &'static str,
+    pub crashed_body: &'static str,
 }
 
 impl Strings {
@@ -62,6 +65,8 @@ pub const FR: Strings = Strings {
     not_detected_body: "Elle a été lancée, mais App Linker ne la voit pas. Vérifiez le processus à surveiller dans l'app.",
     several_failed: "{} apps ne se sont pas ouvertes",
     several_failed_body: "Ouvrez App Linker pour voir lesquelles.",
+    crashed: "App Linker s'est arrêté de façon inattendue",
+    crashed_body: "Un rapport est enregistré sur cet ordinateur. Pour le joindre à un signalement : Paramètres › Exporter le diagnostic.",
 };
 
 pub const EN: Strings = Strings {
@@ -85,6 +90,8 @@ pub const EN: Strings = Strings {
     not_detected_body: "It was started, but App Linker can't see it. Check the process to watch in the app.",
     several_failed: "{} apps didn't open",
     several_failed_body: "Open App Linker to see which ones.",
+    crashed: "App Linker stopped unexpectedly",
+    crashed_body: "A report was saved on this computer. To attach it to a bug report: Settings › Export diagnostics.",
 };
 
 /// Choisit la langue : réglage explicite (`fr`, `en`) ou langue du système.

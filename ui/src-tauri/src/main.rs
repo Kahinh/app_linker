@@ -16,6 +16,8 @@ fn main() {
     // Journal propre à l'interface (`logs\ui\`) : jamais le même fichier que le résident.
     if let Some(dir) = applinker_log::default_dir() {
         applinker_log::init(dir.join("ui"));
+        let version = env!("CARGO_PKG_VERSION").to_owned();
+        applinker_log::crash::install(dir.join("ui"), "applinker-ui", version);
     }
     log::info!("ouverture de l'interface");
     let result = tauri::Builder::default()
@@ -27,6 +29,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             about::about,
             about::open_logs,
+            about::export_diagnostic,
             appearance::appearance,
             store::load_config,
             store::save_config,
