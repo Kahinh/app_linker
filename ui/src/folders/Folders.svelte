@@ -1,8 +1,8 @@
 <script lang="ts">
   // Écran Dossiers : liste à gauche, dossier sélectionné à droite (#26).
-  import Button from '../lib/components/Button.svelte';
   import InfoBar from '../lib/components/InfoBar.svelte';
   import { t } from '../lib/i18n';
+  import FirstRun from './FirstRun.svelte';
   import FolderList from './FolderList.svelte';
   import FolderView from './FolderView.svelte';
   import NewFolderDialog from './NewFolderDialog.svelte';
@@ -60,11 +60,7 @@
         <FolderView folder={store.folder} />
       {/key}
     {:else if store.config && !store.unreadable}
-      <div class="empty">
-        <h1 class="type-title">{t.noFolders}</h1>
-        <p class="secondary">{t.noFoldersHint}</p>
-        <Button variant="accent" icon="add" onclick={() => (creating = true)}>{t.newFolder}</Button>
-      </div>
+      <FirstRun oncreate={() => (creating = true)} />
     {/if}
   </main>
 </div>
@@ -87,18 +83,5 @@
     border-inline-start: 1px solid var(--color-stroke-card);
     border-block-start: 1px solid var(--color-stroke-card);
     background: var(--color-bg-layer);
-  }
-  .empty {
-    margin: auto;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-3);
-    text-align: center;
-    max-inline-size: 40ch;
-  }
-  .empty h1,
-  .empty p {
-    margin: 0;
   }
 </style>

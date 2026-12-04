@@ -5,7 +5,6 @@ const fr = {
   folders: 'Dossiers',
   newFolder: 'Nouveau dossier',
   noFolders: 'Vos apps, ensemble',
-  noFoldersHint: 'Créez un dossier pour que vos apps s’ouvrent et se ferment ensemble.',
   modeLabel: 'Mode',
   modeGroup: 'Groupe',
   modeMain: 'App principale',
@@ -61,6 +60,16 @@ const fr = {
   },
   noAppsYet: 'Aucune app pour l’instant : ajoutez-en avec « Choisir une app ».',
   chooseApp: 'Choisir une app',
+  firstRun: {
+    intro: 'Choisissez des apps que vous utilisez ensemble : elles s’ouvriront et se fermeront ensemble.',
+    running: 'Ouvertes en ce moment',
+    noneRunning: 'Ouvrez les apps à relier, ou cherchez-les parmi les apps installées.',
+    allApps: 'Toutes les apps installées…',
+    exampleMain: (main: string, others: string) => `Ouvrir ${main} ouvrira ${others}.`,
+    exampleGroup: 'Ouvrir l’une de ces apps ouvrira les autres.',
+    startup: 'Démarrer avec Windows',
+    startupHint: 'App Linker attend discrètement dans la zone de notification.',
+  },
   changeMain: 'Changer l’app principale',
   editApp: 'Modifier l’app',
   removeFromFolder: 'Retirer du dossier',
@@ -114,7 +123,6 @@ const en: Strings = {
   folders: 'Folders',
   newFolder: 'New folder',
   noFolders: 'Your apps, together',
-  noFoldersHint: 'Create a folder so your apps open and close together.',
   modeLabel: 'Mode',
   modeGroup: 'Group',
   modeMain: 'Main app',
@@ -170,6 +178,16 @@ const en: Strings = {
   },
   noAppsYet: 'No apps yet: add some with "Choose an app".',
   chooseApp: 'Choose an app',
+  firstRun: {
+    intro: "Choose apps you use together: they'll open and close together.",
+    running: 'Open right now',
+    noneRunning: 'Open the apps to link, or find them among your installed apps.',
+    allApps: 'All installed apps…',
+    exampleMain: (main, others) => `Opening ${main} will open ${others}.`,
+    exampleGroup: 'Opening any of these apps will open the others.',
+    startup: 'Start with Windows',
+    startupHint: 'App Linker waits quietly in the notification area.',
+  },
   changeMain: 'Change main app',
   editApp: 'Edit app',
   removeFromFolder: 'Remove from folder',
@@ -221,6 +239,11 @@ let lang: 'fr' | 'en' = 'fr';
 
 function plural(n: number, forms: { one: string; other: string }): string {
   return new Intl.PluralRules(lang).select(n) === 'one' ? forms.one : forms.other;
+}
+
+/** « A, B et C » dans la langue de l'interface. */
+export function listOf(items: string[]): string {
+  return new Intl.ListFormat(lang, { style: 'long', type: 'conjunction' }).format(items);
 }
 
 /** Langue choisie dans les paramètres (`system` : celle de Windows). */
