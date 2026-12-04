@@ -9,7 +9,7 @@ use std::collections::HashSet;
 
 use applinker_core::LaunchTarget;
 use applinker_core::engine::{Millis, ProcessInfo};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{ERROR_CLASS_ALREADY_EXISTS, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::RemoteDesktop::{
     NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification, WTSUnRegisterSessionNotification,
@@ -182,7 +182,11 @@ fn create_window() -> Result<HWND, Error> {
     };
     // SAFETY: structure initialisée, nom de classe statique.
     if unsafe { RegisterClassExW(&raw const class) } == 0 {
-        return Err(Error::from_thread());
+        // Classe déjà enregistrée par un `run` précédent du même processus : elle est réutilisable.
+        let error = Error::from_thread();
+        if error.code() != ERROR_CLASS_ALREADY_EXISTS.to_hresult() {
+            return Err(error);
+        }
     }
     // Fenêtre de premier niveau jamais affichée (et non « message-only ») : seules celles-ci
     // reçoivent `TaskbarCreated` et peuvent s'abonner au shell hook.
