@@ -286,10 +286,21 @@ impl<H: Host> ShellHandler for Resident<H> {
                 .config()
                 .folders
                 .iter()
-                .map(|f| FolderEntry {
-                    label: f.name.clone(),
-                    enabled: f.enabled,
-                    open: self.engine.phase(&f.id) != FolderPhase::Idle,
+                .map(|f| {
+                    let open = self.engine.phase(&f.id) != FolderPhase::Idle;
+                    let status = if !f.enabled {
+                        s.folder_off
+                    } else if open {
+                        s.folder_open
+                    } else {
+                        ""
+                    };
+                    FolderEntry {
+                        label: f.name.clone(),
+                        enabled: f.enabled,
+                        open,
+                        status: status.to_owned(),
+                    }
                 })
                 .collect(),
             open_folder_label: s.open_folder.to_owned(),

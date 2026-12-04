@@ -214,7 +214,7 @@ unsafe fn append_folders(menu: HMENU, view: &TrayView) -> Result<(), Error> {
     // SAFETY: menu valide.
     unsafe { AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null())? };
     for (rank, folder) in view.folders.iter().enumerate() {
-        let title = wide(&folder.label);
+        let title = wide(&folder.menu_text());
         // SAFETY: voir la documentation de la fonction ; tampons copiés par AppendMenuW.
         unsafe {
             let sub = CreatePopupMenu()?;
