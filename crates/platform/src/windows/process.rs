@@ -56,7 +56,7 @@ impl Process {
         })
     }
 
-    fn image(&self) -> Result<String, Error> {
+    pub fn image(&self) -> Result<String, Error> {
         let mut buf = [0u16; 1024];
         let mut len = u32::try_from(buf.len()).unwrap_or(0);
         // SAFETY: tampon de `len` caractères ; `len` reçoit la longueur écrite.

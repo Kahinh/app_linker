@@ -69,6 +69,7 @@ _Généré par `python3 tools/codegraph.py` (vérifié en CI : arêtes interdite
 | `platform::windows::{tray, instance, system}` | Icône et menu de notification ; mutex d'instance unique ; thème, langue, DPI. |
 | `daemon::resident` | Relie boucle, moteur et contrôleur : exécute les commandes du moteur, réinjecte leurs résultats, arme l'unique échéance, filet de sécurité à 60 s seulement pour les apps sans fenêtre. |
 | `ipc` | Protocole résident ⇄ interface : demandes (état, rechargement, ouvrir/fermer un dossier, pause), réponses, trames préfixées par leur longueur, version (R-I1/R-I2), échange côté client. Pur. |
+| `platform::{catalog, png}` (+ `windows::catalog`) | Sélecteur d'apps de l'interface : apps installées (`shell:AppsFolder`, bureau et Store, exécutable du manifeste pour la détection), apps à fenêtre ouverte, fichier choisi (`IFileOpenDialog`), icônes en PNG. Appelé à la demande par `applinker-ui` seulement ; jamais par le résident. |
 | `platform::windows::{pipe, user}` | Pipe nommé `AppLinker-<SID>` réservé à l'utilisateur, en E/S asynchrones réveillant la boucle (aucun thread) ; connexion côté interface avec vérification du propriétaire du serveur. |
 | `daemon::requests` | Réponses du résident aux demandes de l'interface. |
 | `log` | Journal fichier rotatif (3 × 1 Mo), horodatage UTC sans dépendance. |
