@@ -10,7 +10,7 @@ Le vocabulaire visible est fixé par [`design/glossaire.md`](design/glossaire.md
 |---|---|
 | **Élément** | Membre d'un dossier : une App ou un Lien. |
 | **Instance** | Processus en cours correspondant à une App : `(pid, creation_time, image_path)` + origine. |
-| **Origine** | `User` (ouverte par l'utilisateur ou un autre programme) ou `AppLinker` (lancée par App Linker). |
+| **Origine** | `User` (ouverte par l'utilisateur ou un autre programme) ou `AppLinker` (lancée par App Linker), retenue à travers un redémarrage du résident (`launched.tsv`, #140). |
 | **Déclencheur** | Instance d'origine `User` qui provoque l'activation d'un dossier. |
 | **Activation** | Période entre le déclenchement d'un dossier et sa fermeture. |
 

@@ -5,6 +5,7 @@
 
 mod activity;
 mod host;
+mod launched;
 mod lifecycle;
 mod menu;
 mod resident;
@@ -70,7 +71,9 @@ fn run() -> Result<(), applinker_platform::Error> {
     if first_run {
         resident::Host::open(&mut host);
     }
+    let launched = host.load_launched();
     let mut resident = resident::Resident::new(strings, expand(config), unreadable, host);
+    resident.remember(&launched);
     if crashed.is_some() {
         resident.announce_crash();
     }

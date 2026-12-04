@@ -16,7 +16,7 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   # Budget de taille de applinker.exe (#49). Le relever exige une justification dans la PR.
-  SIZE_BUDGET_KB: 512
+  SIZE_BUDGET_KB: 640
 
 # Actions épinglées par SHA de commit (Dependabot les met à jour).
 jobs:

@@ -19,6 +19,8 @@ const MAP: &str = r"C:\Tools\Map.exe";
 struct Count {
     opened: u32,
     disk: Option<Config>,
+    /// Dernière mémoire des apps lancées enregistrée.
+    launched: Option<String>,
 }
 impl Host for Count {
     fn open(&mut self) {
@@ -36,6 +38,9 @@ impl Host for Count {
     }
     fn reload(&mut self) -> Result<Config, String> {
         self.disk.clone().ok_or_else(|| "illisible".into())
+    }
+    fn save_launched(&mut self, text: &str) {
+        self.launched = Some(text.to_owned());
     }
 }
 
@@ -179,6 +184,56 @@ fn main_app_launches_then_closes_linked_app() {
     assert_eq!(
         sys.closed,
         vec![(map.unwrap_or(ProcessKey { pid: 0, created: 0 }), None)]
+    );
+}
+
+#[test]
+fn launched_apps_are_still_closed_after_a_resident_restart() {
+    let mut first = resident(config());
+    let mut sys = Fake::default();
+    let dofus = start(&mut first, &mut sys, DOFUS);
+    let saved = first.host.launched.clone().unwrap_or_default();
+    assert!(saved.contains(MAP) && !saved.contains(DOFUS), "{saved}");
+
+    // Redémarrage (mise à jour, plantage…) : Map tourne toujours, lancée par l'exécution précédente.
+    let mut r = resident(config());
+    r.remember(&saved);
+    sys.launched.clear();
+    r.on_event(ShellEvent::Reconcile { startup: true }, &mut sys);
+    assert!(sys.launched.is_empty(), "rien ne manque");
+    assert_eq!(r.host.launched, None, "rien n'a changé : aucune écriture");
+
+    r.on_event(ShellEvent::ProcessExited(dofus), &mut sys);
+    deliver_deadline(&mut r, &mut sys);
+    let map = sys.running.iter().find(|p| p.image == MAP).map(|p| p.key);
+    assert_eq!(sys.closed.first().map(|c| Some(c.0)), Some(map));
+}
+
+#[test]
+fn a_forgotten_process_or_a_reused_pid_stays_the_users() {
+    let mut sys = Fake::default();
+    let map = start(&mut resident(Config::default()), &mut sys, MAP);
+    let other = ProcessKey {
+        pid: map.pid,
+        created: map.created + 1,
+    };
+    let saved = crate::launched::encode(
+        [(other, MAP, applinker_core::engine::Origin::AppLinker)].into_iter(),
+    );
+    let mut r = resident(config());
+    r.remember(&saved);
+    r.on_event(ShellEvent::Reconcile { startup: true }, &mut sys);
+    assert_eq!(
+        r.host.launched.as_deref(),
+        Some(""),
+        "mémoire périmée effacée"
+    );
+    let dofus = start(&mut r, &mut sys, DOFUS);
+    r.on_event(ShellEvent::ProcessExited(dofus), &mut sys);
+    deliver_deadline(&mut r, &mut sys);
+    assert!(
+        sys.closed.is_empty(),
+        "Map ouverte par l'utilisateur n'est pas fermée"
     );
 }
 

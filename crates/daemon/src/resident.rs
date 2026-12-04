@@ -2,7 +2,9 @@
 
 use std::collections::{HashSet, VecDeque};
 
-use applinker_core::engine::{Command, Engine, Event, FolderPhase, Millis, Notice, signature};
+use applinker_core::engine::{
+    Command, Engine, Event, FolderPhase, Millis, Notice, ProcessKey, signature,
+};
 use applinker_core::{AppId, Config, FolderId, LaunchTarget};
 use applinker_platform::shell::{
     CloseOutcome, Flow, FolderOrder, ShellEvent, ShellHandler, System, TrayState, TrayView,
@@ -11,6 +13,7 @@ use applinker_platform::shell::{
 use applinker_ipc::ActivityKind;
 
 use crate::activity::Journal;
+use crate::launched;
 use crate::menu;
 use crate::strings::Strings;
 
@@ -39,6 +42,8 @@ pub trait Host {
     /// # Errors
     /// Message pour l'interface ; la configuration en cours est conservée.
     fn reload(&mut self) -> Result<Config, String>;
+    /// Enregistre la mémoire des processus lancés ([`crate::launched`]) ; un échec est journalisé.
+    fn save_launched(&mut self, text: &str);
 }
 
 pub struct Resident<H> {
@@ -55,6 +60,8 @@ pub struct Resident<H> {
     journal: Journal,
     /// Le lancement précédent s'est terminé par un plantage : à dire une fois au démarrage.
     crashed: bool,
+    /// Processus lancés tels qu'enregistrés en dernier : on n'écrit que s'ils changent.
+    saved_launched: HashSet<ProcessKey>,
 }
 
 impl<H: Host> Resident<H> {
@@ -76,7 +83,16 @@ impl<H: Host> Resident<H> {
             shell_checks: Vec::new(),
             journal: Journal::default(),
             crashed: false,
+            saved_launched: HashSet::new(),
         }
+    }
+
+    /// Mémoire des processus lancés par l'exécution précédente, à appeler avant la boucle :
+    /// la réconciliation de démarrage les reconnaît et ils restent à fermer.
+    pub fn remember(&mut self, text: &str) {
+        let launched = launched::decode(text);
+        self.saved_launched = launched.iter().map(|l| l.process.key).collect();
+        self.engine.remember(launched);
     }
 
     /// Le lancement précédent a planté (rapport local non encore signalé) : l'utilisateur en est
@@ -113,6 +129,16 @@ impl<H: Host> Resident<H> {
             }
         }
         self.announce(&notices, system);
+        self.save_launched();
+    }
+
+    fn save_launched(&mut self) {
+        let keys: HashSet<ProcessKey> = self.engine.launched().map(|(k, ..)| k).collect();
+        if keys != self.saved_launched {
+            self.host
+                .save_launched(&launched::encode(self.engine.launched()));
+            self.saved_launched = keys;
+        }
     }
 
     /// Dossiers ouverts (phase autre que repos).

@@ -1,4 +1,5 @@
-//! Services du poste pour le résident : ouvrir l'interface, enregistrer la configuration.
+//! Services du poste pour le résident : ouvrir l'interface, enregistrer la configuration
+//! et la mémoire des apps lancées.
 //!
 //! « Ouvrir » lance `applinker-ui.exe` (à côté du résident), créée à la demande et détruite
 //! à sa fermeture ; à défaut, le dossier de configuration s'ouvre dans l'Explorateur.
@@ -9,6 +10,7 @@ use std::process::Command;
 use applinker_config::ConfigStore;
 use applinker_core::{Config, FolderId};
 
+use crate::launched;
 use crate::resident::Host;
 
 pub struct DesktopHost {
@@ -46,9 +48,39 @@ impl Host for DesktopHost {
         log::info!("configuration rechargée à la demande de l'interface");
         Ok(crate::expand(loaded.config))
     }
+
+    fn save_launched(&mut self, text: &str) {
+        let Some(dir) = &self.config_dir else {
+            return;
+        };
+        // Écrit à côté puis renommé : un arrêt brutal ne laisse pas un fichier tronqué.
+        let path = dir.join(launched::FILE);
+        let temp = path.with_extension("tmp");
+        let written = std::fs::create_dir_all(dir)
+            .and_then(|()| std::fs::write(&temp, text))
+            .and_then(|()| std::fs::rename(&temp, &path));
+        if let Err(e) = written {
+            log::error!("mémoire des apps lancées : {e}");
+        }
+    }
 }
 
 impl DesktopHost {
+    /// Mémoire laissée par l'exécution précédente (vide si absente ou illisible).
+    pub fn load_launched(&self) -> String {
+        let Some(dir) = &self.config_dir else {
+            return String::new();
+        };
+        let path = dir.join(launched::FILE);
+        // Quelques centaines d'octets par app lancée : un fichier anormal n'est pas lu.
+        let small = std::fs::metadata(&path).is_ok_and(|m| m.len() <= 64 * 1024);
+        if small {
+            std::fs::read_to_string(&path).unwrap_or_default()
+        } else {
+            String::new()
+        }
+    }
+
     fn store(&self) -> Result<ConfigStore, String> {
         let dir = self
             .config_dir
