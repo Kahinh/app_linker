@@ -20,7 +20,7 @@ Sobriété, UX soignée, code bien factorisé : voir [`CLAUDE.md`](CLAUDE.md) et
 | Complexité | complexité cognitive ≤ 15, fonction ≤ 60 lignes, ≤ 5 arguments | `clippy.toml` |
 | Duplication | ≤ 2 % de code dupliqué (blocs de 60 jetons) | `.jscpd.json` |
 | Dépendances | licences permissives, aucune version en double, crates.io uniquement, aucune version retirée ; tout ajout listé dans le résumé de la PR | `deny.toml` |
-| Taille | `applinker.exe` ≤ 512 Ko (profil release : `opt-level = "s"`, LTO, `codegen-units = 1`, `panic = "abort"`, strip) | `SIZE_BUDGET_KB` dans `ci.yml` |
+| Taille | `applinker.exe` ≤ 512 Ko (profil release : `opt-level = "z"`, LTO, `codegen-units = 1`, `panic = "abort"`, strip) | `SIZE_BUDGET_KB` dans `ci.yml` |
 | Robustesse (Windows) | scénarios bout en bout avec le vrai résident et une app factice au mauvais comportement (`crates/platform/examples/fakeapp.rs`) : app qui refuse de fermer (laissée ouverte, ou arrêtée après le délai si l'arrêt forcé est permis), plantage d'une app liée (ni relancée ni « fermée »), démarrage lent, exécutable supprimé (échec unique signalé) ; écriture de configuration impossible ou interrompue (fichier enregistré intact) | `crates/daemon/src/e2e_tests.rs`, `crates/config/tests/store.rs` |
 | Repos (indicatif) | RAM privée < 20 Mo, CPU moyen < 0,1 % sur 60 s, avertissement si dépassé | `tools/measure-idle.ps1` |
 | Interface ouverte/fermée | fenêtre affichée < 500 ms à chaud (avertissement), processus terminé et aucun WebView2 résiduel à la fermeture (bloquant) ; RAM fenêtre ouverte relevée | `tools/measure-ui.ps1` |
