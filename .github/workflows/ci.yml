@@ -179,7 +179,7 @@ jobs:
           path: bin
       - name: Empaqueter (Velopack)
         shell: pwsh
-        run: ./tools/package.ps1 -Version "0.0.0-ci.${{ github.run_number }}" -Resident bin/applinker.exe -Ui bin/applinker-ui.exe -Out releases
+        run: ./tools/package.ps1 -Version "0.1.0-ci.${{ github.run_number }}" -Resident bin/applinker.exe -Ui bin/applinker-ui.exe -Out releases
       - name: Installer puis désinstaller pour de vrai
         shell: pwsh
         run: ./tools/test-install.ps1 -Releases releases
