@@ -76,7 +76,7 @@ impl ShellHandler for User {
         self.resident.view()
     }
 
-    fn on_request(&mut self, request: &[u8], sys: &mut dyn System) -> Vec<u8> {
+    fn on_request(&mut self, request: &[u8], sys: &mut dyn System) -> (Vec<u8>, Flow) {
         self.resident.on_request(request, sys)
     }
 

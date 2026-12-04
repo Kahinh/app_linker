@@ -38,6 +38,19 @@ pub fn sync_autostart(enabled: bool, exe: &str) -> Result<Autostart, Error> {
     })
 }
 
+/// Désinstallation : retire l'entrée de démarrage et le choix mémorisé par Windows pour elle.
+///
+/// # Errors
+/// Accès au registre impossible (une entrée absente n'est pas une erreur).
+pub fn remove_autostart() -> Result<(), Error> {
+    let name = HSTRING::from(VALUE_NAME);
+    for key in [RUN, APPROVED] {
+        // SAFETY: clé et nom terminés par NUL.
+        ok_or_missing(unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, key, &name) })?;
+    }
+    Ok(())
+}
+
 fn user_blocked(name: &HSTRING) -> Result<bool, Error> {
     let mut data = [0u8; 12];
     let mut size = u32::try_from(data.len()).unwrap_or(12);

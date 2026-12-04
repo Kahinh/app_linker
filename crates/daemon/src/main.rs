@@ -5,6 +5,7 @@
 
 mod activity;
 mod host;
+mod lifecycle;
 mod resident;
 mod strings;
 
@@ -30,8 +31,15 @@ fn main() {}
 fn run() -> Result<(), applinker_platform::Error> {
     use applinker_platform as platform;
 
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(hook) = lifecycle::Hook::parse(&args) {
+        lifecycle::handle(hook);
+        return Ok(());
+    }
     // `--background` : lancement automatique à l'ouverture de session, sans rien afficher.
-    let background = std::env::args().any(|a| a == "--background");
+    let background = args.iter().any(|a| a == "--background");
+    // Premier lancement juste après l'installation : l'interface accueille l'utilisateur.
+    let first_run = std::env::var_os("VELOPACK_FIRSTRUN").is_some();
     let Some(_instance) = platform::SingleInstance::acquire()? else {
         if !background {
             platform::notify_running_instance()?;
@@ -50,7 +58,10 @@ fn run() -> Result<(), applinker_platform::Error> {
         sync_autostart(config.settings.start_with_windows);
     }
     let strings = strings::select(&config.settings.language, platform::prefers_french());
-    let host = host::DesktopHost { config_dir };
+    let mut host = host::DesktopHost { config_dir };
+    if first_run {
+        resident::Host::open(&mut host);
+    }
     let mut resident = resident::Resident::new(strings, expand(config), unreadable, host);
     let result = platform::run(&mut resident);
     log::info!("arrêt");

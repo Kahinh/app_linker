@@ -422,7 +422,7 @@ mod requests {
 
     fn ask(r: &mut Resident<Count>, sys: &mut Fake, request: &Request) -> Option<Response> {
         let frame = applinker_ipc::encode(request).ok()?;
-        applinker_ipc::decode(&r.on_request(&frame, sys)).ok()
+        applinker_ipc::decode(&r.on_request(&frame, sys).0).ok()
     }
 
     fn state(r: &mut Resident<Count>, sys: &mut Fake) -> Option<applinker_ipc::State> {
@@ -446,6 +446,30 @@ mod requests {
             Some(vec!["dofus".to_owned(), "map".to_owned()])
         );
         assert_eq!(state.map(|s| s.paused), Some(false));
+    }
+
+    #[test]
+    fn quit_answers_then_stops_without_closing_apps() {
+        let mut r = resident(config());
+        let mut sys = Fake::default();
+        r.on_event(ShellEvent::Reconcile { startup: true }, &mut sys);
+        start(&mut r, &mut sys, DOFUS);
+        let launched = sys.launched.clone();
+        let Ok(frame) = applinker_ipc::encode(&Request::Quit) else {
+            panic!("trame");
+        };
+        let (reply, flow) = r.on_request(&frame, &mut sys);
+        assert_eq!(flow, Flow::Exit);
+        assert_eq!(
+            applinker_ipc::decode::<Response>(&reply).ok(),
+            Some(Response::Done)
+        );
+        assert_eq!(sys.launched, launched);
+        assert!(sys.closed.is_empty(), "rien n'est fermé");
+        let Ok(state) = applinker_ipc::encode(&Request::State) else {
+            panic!("trame");
+        };
+        assert_eq!(r.on_request(&state, &mut sys).1, Flow::Continue);
     }
 
     #[test]
@@ -484,7 +508,7 @@ mod requests {
             ask(&mut r, &mut sys, &open),
             Some(Response::Error { .. })
         ));
-        let reply = applinker_ipc::decode::<Response>(&r.on_request(b"\x03\0\0\0abc", &mut sys));
+        let reply = applinker_ipc::decode::<Response>(&r.on_request(b"\x03\0\0\0abc", &mut sys).0);
         assert!(matches!(reply, Ok(Response::Error { .. })));
         assert!(sys.launched.is_empty());
     }
@@ -516,7 +540,7 @@ mod activity {
 
     fn activity(r: &mut Resident<Count>, sys: &mut Fake) -> Vec<(ActivityKind, String)> {
         let frame = applinker_ipc::encode(&Request::Activity).unwrap_or_default();
-        match r.answer(&frame, sys) {
+        match r.answer(&frame, sys).0 {
             Response::Activity { entries } => {
                 entries.into_iter().map(|e| (e.what, e.name)).collect()
             }

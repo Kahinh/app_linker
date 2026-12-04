@@ -23,6 +23,7 @@ Shell hook `HSHELL_WINDOWCREATED` + attente noyau sur handle + snapshot Toolhelp
 
 ### 4. Installation et mise à jour (`docs/bench/update.md`)
 Velopack + signature ed25519 (en attente des clés, #35). Configuration dans `%LOCALAPPDATA%\AppLinker\config\`.
+*Précision (#34)* : binaires installés dans `%LOCALAPPDATA%\AppLinker.App\` (identifiant de paquet `AppLinker.App`), **séparés des données** (`%LOCALAPPDATA%\AppLinker\`) : la désinstallation Velopack efface tout le dossier de l'app, la configuration doit pouvoir survivre. Démarrage avec Windows vers `AppLinker.App\current\applinker.exe`, chemin stable entre versions. Étapes d'installation traitées par le résident sans le SDK Velopack (`vpk pack --skipVeloAppCheck`).
 
 ### 5. IPC
 Pipe nommé `\\.\pipe\AppLinker-<SID>`, ACL limitée à l'utilisateur, messages JSON préfixés par leur longueur, champ `protocol` versionné (règles R-I1/R-I2).

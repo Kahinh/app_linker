@@ -313,9 +313,14 @@ fn answer(hwnd: HWND, ctx: &mut Context) {
         hwnd,
         monitor: &mut ctx.monitor,
     };
-    let response = ctx.handler.on_request(&request, &mut services);
+    let (response, flow) = ctx.handler.on_request(&request, &mut services);
     pipe.reply(&response);
     ctx.tray.refresh(hwnd, ctx.handler.view());
+    if flow == Flow::Exit {
+        log::info!("arrêt demandé par un client du pipe");
+        // SAFETY: appel sans paramètre pointeur, sur le thread de la boucle.
+        unsafe { PostQuitMessage(0) };
+    }
 }
 
 thread_local! {

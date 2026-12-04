@@ -40,6 +40,9 @@ pub enum Request {
     /// Dernières actions du résident (R-I1 : demande ajoutée ; un résident plus ancien répond
     /// par une erreur, que l'interface traite comme « aucune activité »).
     Activity,
+    /// Arrêt du résident (désinstallation, mise à jour) ; les apps gérées restent ouvertes.
+    /// R-I1 : demande ajoutée ; un résident plus ancien répond par une erreur.
+    Quit,
 }
 
 /// Réponse du résident.

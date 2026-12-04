@@ -10,8 +10,11 @@ use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForMonitor, GetDpiForSystem,
     GetSystemMetricsForDpi, MDT_EFFECTIVE_DPI, SetProcessDpiAwarenessContext,
 };
-use windows::Win32::UI::WindowsAndMessaging::SM_CXSMICON;
-use windows::core::w;
+use windows::Win32::UI::WindowsAndMessaging::{
+    IDYES, MB_DEFBUTTON2, MB_ICONQUESTION, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO, MessageBoxW,
+    SM_CXSMICON,
+};
+use windows::core::{HSTRING, w};
 
 use crate::icons::Taskbar;
 
@@ -23,6 +26,14 @@ pub fn use_per_monitor_dpi() {
     if let Err(e) = result {
         log::debug!("sensibilité DPI déjà fixée : {e}");
     }
+}
+
+/// Question Oui/Non bloquante, « Non » par défaut (ex. à la désinstallation).
+#[must_use]
+pub fn confirm(title: &str, text: &str) -> bool {
+    let style = MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_SETFOREGROUND | MB_TOPMOST;
+    // SAFETY: chaînes HSTRING vivantes pendant l'appel ; aucune fenêtre propriétaire.
+    unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(title), style) == IDYES }
 }
 
 /// Numéro de build de Windows (0 s'il est illisible). `GetVersionEx` ment sans manifeste :
