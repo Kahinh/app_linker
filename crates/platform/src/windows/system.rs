@@ -6,6 +6,11 @@ use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint};
 use windows::Win32::System::Registry::{
     HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW,
 };
+use windows::Win32::System::Threading::{
+    GetCurrentProcess, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+    PROCESS_POWER_THROTTLING_EXECUTION_SPEED, PROCESS_POWER_THROTTLING_STATE,
+    ProcessPowerThrottling, SetProcessInformation, SetProcessWorkingSetSize,
+};
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForMonitor, GetDpiForSystem,
     GetSystemMetricsForDpi, MDT_EFFECTIVE_DPI, SetProcessDpiAwarenessContext,
@@ -116,5 +121,38 @@ fn primary_dpi() -> u32 {
         Ok(()) if x > 0 => x,
         // SAFETY: fonction sans pointeur.
         _ => unsafe { GetDpiForSystem() },
+    }
+}
+
+/// Mode efficacité (EcoQoS) : le résident, qui ne fait que réagir, accepte d'être planifié sur
+/// les cœurs économes, à fréquence réduite. Sa classe de priorité ne change pas : abaissée, elle
+/// serait héritée par les apps qu'il lance. L'état EcoQoS, lui, n'est pas hérité (testé).
+pub fn use_efficiency_mode() {
+    let state = PROCESS_POWER_THROTTLING_STATE {
+        Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+        StateMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+    };
+    // SAFETY: pseudo-handle du processus courant ; structure et taille cohérentes.
+    let result = unsafe {
+        SetProcessInformation(
+            GetCurrentProcess(),
+            ProcessPowerThrottling,
+            (&raw const state).cast(),
+            u32::try_from(size_of_val(&state)).unwrap_or(12),
+        )
+    };
+    if let Err(e) = result {
+        log::debug!("mode efficacité indisponible : {e}");
+    }
+}
+
+/// Rend au système les pages touchées au démarrage (lecture de la configuration, instantané des
+/// processus, icône) : elles reviennent à la demande, depuis la mémoire de réserve, si besoin.
+pub fn trim_working_set() {
+    // SAFETY: pseudo-handle du processus courant ; `usize::MAX` deux fois = vider l'ensemble de travail.
+    if let Err(e) = unsafe { SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX) }
+    {
+        log::debug!("ensemble de travail conservé : {e}");
     }
 }

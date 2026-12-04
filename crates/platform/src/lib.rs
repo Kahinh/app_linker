@@ -21,5 +21,6 @@ pub use windows::{
     CloseRequest, Error, LaunchError, SingleInstance, build_number, confirm, connect_resident,
     describe_file, icon_png, installed_apps, launch, notify_running_instance, pick_file,
     pick_save_path, pipe_name, prefers_french, remove_autostart, request_close, run, running_apps,
-    snapshot, supports_mica, sync_autostart, system_accent, terminate, use_per_monitor_dpi,
+    snapshot, supports_mica, sync_autostart, system_accent, terminate, trim_working_set,
+    use_efficiency_mode, use_per_monitor_dpi,
 };
