@@ -225,6 +225,29 @@ impl User {
     }
 }
 
+/// Tout s'ouvre pendant le traitement du démarrage, et plus rien n'arrive ensuite : comme
+/// l'utilisateur qui revient au menu une fois les fenêtres affichées, on réveille la boucle par
+/// des demandes d'état sur le pipe, jusqu'à la fin de la boucle.
+fn look_at_the_menu_later() {
+    // Le temps que les fenêtres s'affichent : sans fenêtre, une fermeture polie est impossible.
+    std::thread::sleep(Duration::from_millis(1500));
+    let mut answered = false;
+    for _ in 0..40 {
+        let asked = applinker_platform::connect_resident()
+            .map_err(|e| e.to_string())
+            .and_then(|mut pipe| {
+                applinker_ipc::exchange(&mut pipe, &Request::State).map_err(|e| e.to_string())
+            });
+        match asked {
+            Ok(_) => answered = true,
+            // Boucle terminée : plus personne ne répond.
+            Err(_) if answered => return,
+            Err(_) => {}
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
 impl User {
     /// Ouvre le dossier depuis le menu au démarrage, puis le ferme dès que le menu le montre
     /// entièrement ouvert.
@@ -261,7 +284,11 @@ impl ShellHandler for User {
     }
 
     fn on_request(&mut self, request: &[u8], sys: &mut dyn System) -> (Vec<u8>, Flow) {
-        self.resident.on_request(request, sys)
+        let reply = self.resident.on_request(request, sys);
+        if self.by_menu {
+            self.use_menu(false, sys);
+        }
+        reply
     }
 
     fn on_event(&mut self, event: ShellEvent, sys: &mut dyn System) -> Flow {
@@ -273,6 +300,9 @@ impl ShellHandler for User {
         if startup && !self.by_menu {
             self.open_main(sys);
         } else if self.by_menu {
+            if startup {
+                std::thread::spawn(look_at_the_menu_later);
+            }
             self.use_menu(startup, sys);
         }
         self.seen.activity = self.activity(sys);
