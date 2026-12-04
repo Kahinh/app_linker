@@ -6,6 +6,8 @@
 //! - Fichier ouvert à la première ligne seulement ; niveau `info` par défaut,
 //!   `APPLINKER_LOG=debug` (ou `trace`, `warn`, `error`) pour le modifier.
 
+pub mod crash;
+pub mod diagnostic;
 mod time;
 
 use std::fs::{self, File, OpenOptions};

@@ -1,6 +1,6 @@
 <script lang="ts">
   // Paramètres (#28) : enregistrés aussitôt, comme le reste de l'interface.
-  import { about, openLogs } from '../lib/backend';
+  import { about, exportDiagnostic, openLogs } from '../lib/backend';
   import Button from '../lib/components/Button.svelte';
   import SegmentedControl from '../lib/components/SegmentedControl.svelte';
   import Switch from '../lib/components/Switch.svelte';
@@ -25,6 +25,22 @@
   async function update(change: Partial<Settings>): Promise<boolean> {
     if (!store.config) return false;
     return store.commit({ ...store.config, settings: { ...store.config.settings, ...change } });
+  }
+
+  let maskPaths = $state(true);
+  let exporting = $state(false);
+  let exported = $state('');
+
+  async function exportNow() {
+    exporting = true;
+    try {
+      const path = await exportDiagnostic(maskPaths, t.settings.diagnosticTitle, t.settings.diagnosticFilter);
+      if (path) exported = t.settings.diagnosticSaved(path);
+    } catch (e) {
+      exported = t.settings.diagnosticFailed(String(e));
+    } finally {
+      exporting = false;
+    }
   }
 
   // Les textes sont choisis au chargement de la page : on la recharge dans la nouvelle langue.
@@ -93,6 +109,12 @@
       <div class="row">
         <div><Button icon="folderOpen" onclick={() => void openLogs()}>{t.settings.logs}</Button></div>
         <p class="secondary type-caption">{t.settings.logsHint}</p>
+      </div>
+      <div class="row">
+        <div><Button icon="arrowDownload" disabled={exporting} onclick={() => void exportNow()}>{t.settings.diagnostic}</Button></div>
+        <p class="secondary type-caption">{t.settings.diagnosticHint}</p>
+        <Switch label={t.settings.maskPaths} checked={maskPaths} onchange={(on) => (maskPaths = on)} />
+        <p class="secondary type-caption" role="status">{exported}</p>
       </div>
     </section>
   </div>

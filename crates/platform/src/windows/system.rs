@@ -38,7 +38,8 @@ pub fn confirm(title: &str, text: &str) -> bool {
 
 /// Numéro de build de Windows (0 s'il est illisible). `GetVersionEx` ment sans manifeste :
 /// la valeur du registre est fiable et ne demande aucun droit.
-pub(super) fn build_number() -> u32 {
+#[must_use]
+pub fn build_number() -> u32 {
     let mut text = [0u16; 16];
     let mut size = u32::try_from(size_of_val(&text)).unwrap_or(32);
     // SAFETY: tampon UTF-16 dont la taille en octets est transmise ; chaîne terminée par la fonction.

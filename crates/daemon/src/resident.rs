@@ -53,6 +53,8 @@ pub struct Resident<H> {
     shell_checks: Vec<Millis>,
     /// Dernières actions, pour l'interface.
     journal: Journal,
+    /// Le lancement précédent s'est terminé par un plantage : à dire une fois au démarrage.
+    crashed: bool,
 }
 
 impl<H: Host> Resident<H> {
@@ -73,7 +75,14 @@ impl<H: Host> Resident<H> {
             needs_safety_net,
             shell_checks: Vec::new(),
             journal: Journal::default(),
+            crashed: false,
         }
+    }
+
+    /// Le lancement précédent a planté (rapport local non encore signalé) : l'utilisateur en est
+    /// averti une fois, au démarrage de la boucle.
+    pub fn announce_crash(&mut self) {
+        self.crashed = true;
     }
 
     fn state(&self) -> TrayState {
@@ -230,6 +239,9 @@ impl<H: Host> Resident<H> {
         }
         let processes = system.snapshot();
         self.run(Event::Reconcile { processes, startup }, system);
+        if std::mem::take(&mut self.crashed) && self.engine.config().settings.notify_errors {
+            system.notify(self.strings.crashed, self.strings.crashed_body);
+        }
         if self.needs_safety_net {
             self.safety_net = Some(system.now() + SAFETY_NET_MS);
         }

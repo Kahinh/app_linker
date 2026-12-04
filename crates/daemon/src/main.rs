@@ -46,10 +46,16 @@ fn run() -> Result<(), applinker_platform::Error> {
         }
         return Ok(());
     };
-    if let Some(dir) = applinker_log::default_dir() {
-        applinker_log::init(dir);
+    let logs = applinker_log::default_dir();
+    if let Some(dir) = &logs {
+        applinker_log::init(dir.clone());
+        applinker_log::crash::install(dir.clone(), "applinker", version());
     }
     log::info!("démarrage, version {}", version());
+    let crashed = logs.as_deref().and_then(applinker_log::crash::take_unseen);
+    if let Some(report) = &crashed {
+        log::warn!("le lancement précédent a planté : {}", report.display());
+    }
     platform::use_per_monitor_dpi();
 
     let config_dir = applinker_config::default_dir();
@@ -63,6 +69,9 @@ fn run() -> Result<(), applinker_platform::Error> {
         resident::Host::open(&mut host);
     }
     let mut resident = resident::Resident::new(strings, expand(config), unreadable, host);
+    if crashed.is_some() {
+        resident.announce_crash();
+    }
     let result = platform::run(&mut resident);
     log::info!("arrêt");
     result

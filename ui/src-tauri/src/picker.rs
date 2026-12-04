@@ -156,11 +156,11 @@ pub async fn missing_files(paths: Vec<String>) -> Result<Vec<String>, String> {
 }
 
 #[cfg(windows)]
-fn owner_of(window: &tauri::WebviewWindow) -> isize {
+pub fn owner_of(window: &tauri::WebviewWindow) -> isize {
     window.hwnd().map_or(0, |hwnd| hwnd.0 as isize)
 }
 
 #[cfg(not(windows))]
-fn owner_of(_: &tauri::WebviewWindow) -> isize {
+pub fn owner_of(_: &tauri::WebviewWindow) -> isize {
     0
 }

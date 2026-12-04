@@ -56,7 +56,7 @@ App Linker s'exécute **dans la session de l'utilisateur, sans élévation**. Il
 
 ### Confidentialité
 - **R-V1** Aucune télémétrie. Seule requête réseau : la vérification de mise à jour (≤ 1 / 24 h, désactivable).
-- **R-V2** Logs locaux bornés ; le diagnostic exportable (#64) propose l'anonymisation des chemins utilisateur.
+- **R-V2** Logs et rapports de plantage locaux et bornés (`logs\crash-*.txt`, 5 au plus) ; le diagnostic exportable (#64) est un fichier que l'utilisateur enregistre et transmet lui-même, nom d'utilisateur masqué dans les chemins par défaut.
 
 ## Revue
 Toute PR touchant `ProcessController`, `ConfigStore`, l'IPC, l'Updater, les liens ou `.github/workflows` passe par l'agent `security-auditor`, qui cite les règles `R-x` concernées.

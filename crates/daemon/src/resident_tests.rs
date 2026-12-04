@@ -234,6 +234,17 @@ fn failure_notifications_can_be_turned_off() {
 }
 
 #[test]
+fn a_previous_crash_is_announced_once_at_startup() {
+    let mut r = resident(config());
+    r.announce_crash();
+    let mut sys = Fake::default();
+    r.on_event(ShellEvent::Reconcile { startup: true }, &mut sys);
+    r.on_event(ShellEvent::Reconcile { startup: false }, &mut sys);
+    assert_eq!(sys.notified.len(), 1);
+    assert_eq!(sys.notified[0].0, FR.crashed);
+}
+
+#[test]
 fn tooltip_counts_open_folders() {
     let mut r = resident(config());
     let mut sys = Fake::default();
