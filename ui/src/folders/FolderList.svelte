@@ -23,7 +23,10 @@
   <ul>
     {#each store.config?.folders ?? [] as folder (folder.id)}
       {@const phase = store.stateOf(folder.id)?.phase ?? 'idle'}
-      <li>
+      <li data-folder-id={folder.id} class:drop-target={store.dropTarget === folder.id && store.selected !== folder.id}>
+        {#if store.dropTarget === folder.id && store.selected !== folder.id}
+          <span class="visually-hidden" role="status">{t.app.dropOn(folder.name)}</span>
+        {/if}
         <NavItem
           label={folder.name}
           detail={summary(folder.id, folder.mode, folder.items, folder.enabled)}
@@ -71,6 +74,11 @@
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+  .drop-target {
+    border-radius: var(--radius-control);
+    outline: 2px dashed var(--color-accent-default);
+    outline-offset: -2px;
   }
   .footer {
     display: flex;

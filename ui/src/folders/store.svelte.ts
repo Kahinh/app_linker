@@ -3,7 +3,19 @@
 // d'échec, l'écran revient à la dernière configuration enregistrée et l'explique.
 import * as backend from '../lib/backend';
 import { t } from '../lib/i18n';
-import { type Config, type Folder, removeFolder, restoreFolder } from '../lib/model';
+import {
+  type Config,
+  type Folder,
+  removeFolder,
+  replaceFolder,
+  restoreFolder,
+  withPickedApp,
+  withoutApp,
+} from '../lib/model';
+import type { PickerApp } from '../picker/search';
+
+/** Durée pendant laquelle « Annuler » reste proposé (suspendue au survol et au focus). */
+const UNDO_MS = 8000;
 
 export type Notice = {
   severity: 'info' | 'warning' | 'critical' | 'success';
@@ -19,7 +31,10 @@ class FoldersStore {
   page: 'folder' | 'activity' | 'settings' = $state('folder');
   /** Dernières actions du résident (relues avec son état). */
   activity: backend.Activity[] = $state([]);
-  notice: Notice | null = $state(null);
+  #notice: Notice | null = $state(null);
+  #expiry: ReturnType<typeof setTimeout> | undefined;
+  /** Dossier visé par un glisser-déposer en cours depuis l'Explorateur. */
+  dropTarget: string | null = $state(null);
   /** Configuration à charger impossible : l'écran reste vide et le dit. */
   unreadable = $state(false);
 
@@ -30,6 +45,30 @@ class FoldersStore {
   set selected(id: string | null) {
     this.#selected = id;
     this.page = 'folder';
+  }
+
+  get notice(): Notice | null {
+    return this.#notice;
+  }
+
+  set notice(next: Notice | null) {
+    clearTimeout(this.#expiry);
+    this.#notice = next;
+    this.resumeNotice();
+  }
+
+  /** Survol ou focus sur l'InfoBar : on laisse le temps de lire et d'agir. */
+  holdNotice(): void {
+    clearTimeout(this.#expiry);
+  }
+
+  resumeNotice(): void {
+    const offered = this.#notice;
+    if (!offered?.undo) return;
+    clearTimeout(this.#expiry);
+    this.#expiry = setTimeout(() => {
+      if (this.#notice === offered) this.#notice = null;
+    }, UNDO_MS);
   }
 
   get folder(): Folder | undefined {
@@ -92,6 +131,38 @@ class FoldersStore {
           if (ok) this.selected = folder.id;
         });
         this.notice = null;
+      },
+    };
+  }
+
+  /** Ajoute des apps à un dossier (rôle « principale » : la dernière devient l'app principale). */
+  async addApps(folderId: string, picked: PickerApp[], role: 'main' | 'linked' = 'linked'): Promise<boolean> {
+    let next = this.config;
+    let folder = next?.folders.find((f) => f.id === folderId);
+    if (!next || !folder || !picked.length) return false;
+    for (const app of picked) {
+      const result = withPickedApp(next, app);
+      next = result.config;
+      if (!folder.items.includes(result.id)) folder = { ...folder, items: [...folder.items, result.id] };
+      if (role === 'main') folder = { ...folder, mainApp: result.id };
+    }
+    return this.commit(replaceFolder(next, folder));
+  }
+
+  /** Retire une app du dossier ; « Annuler » la remet à sa place. */
+  async removeApp(folder: Folder, appId: string): Promise<void> {
+    if (!this.config || !(await this.commit(replaceFolder(this.config, withoutApp(folder, appId))))) return;
+    const name = this.config.apps.find((a) => a.id === appId)?.name ?? appId;
+    this.notice = {
+      severity: 'info',
+      message: t.removed(name),
+      undo: () => {
+        this.notice = null;
+        const current = this.config?.folders.find((f) => f.id === folder.id);
+        if (!this.config || !current || current.items.includes(appId)) return;
+        const items = [...current.items];
+        items.splice(folder.items.indexOf(appId), 0, appId);
+        void this.commit(replaceFolder(this.config, { ...current, items }));
       },
     };
   }

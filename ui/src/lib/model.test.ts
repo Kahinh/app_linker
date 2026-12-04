@@ -12,7 +12,9 @@ import {
   foldersUsing,
   iconSource,
   joinArgs,
+  linkedOf,
   moveFolder,
+  moveLinked,
   newId,
   removeFolder,
   restoreFolder,
@@ -161,4 +163,17 @@ test('retrait d’une app : deux au moins, jamais l’app principale', () => {
   assert.deepEqual(foldersUsing(c, 'b').map((x) => x.id), ['f', 'g']);
   assert.equal(iconSource({ id: 's', name: 'S', launch: { aumid: 'A!b' } }), 'shell:AppsFolder\\A!b');
   assert.equal(iconSource({ id: 'w', name: 'W', launch: { uri: 'https://x' } }), undefined);
+});
+
+test('réordonner les apps liées garde la principale en tête', () => {
+  const group = folder('g', { items: ['a', 'b', 'c'] });
+  assert.deepEqual(moveLinked(group, 'c', 0).items, ['c', 'a', 'b']);
+  assert.deepEqual(moveLinked(group, 'a', 9).items, ['b', 'c', 'a'], 'position bornée');
+  assert.deepEqual(moveLinked(group, 'a', -3).items, ['a', 'b', 'c']);
+  assert.equal(moveLinked(group, 'x', 0), group, 'app absente : rien ne change');
+
+  const main = folder('m', { mode: 'main', mainApp: 'b', items: ['a', 'b', 'c'] });
+  assert.deepEqual(linkedOf(main), ['a', 'c']);
+  assert.deepEqual(moveLinked(main, 'c', 0).items, ['b', 'c', 'a']);
+  assert.equal(moveLinked(main, 'b', 1), main, 'la principale ne se déplace pas parmi les liées');
 });
