@@ -112,7 +112,7 @@ Au démarrage, à la reprise de veille, au déverrouillage et à la reprise apr�
 
 ## 8. Configuration v1
 
-Fichier `%LOCALAPPDATA%\AppLinker\config.json` :
+Fichier `%LOCALAPPDATA%\AppLinker\config\config.json` :
 
 ```json
 {
@@ -134,6 +134,11 @@ Fichier `%LOCALAPPDATA%\AppLinker\config.json` :
 ```
 
 Champs inconnus conservés à la réécriture (compatibilité ascendante) ; `schemaVersion` gouverne les migrations.
+
+Fichiers voisins :
+- `config.json.bak` : version précédente, reprise si `config.json` est illisible.
+- `config.json.v{N}.bak` : dernière configuration au schéma `N`, conservée à la première écriture après un changement de schéma (mise à jour ou retour arrière). Le chargement n'écrit jamais rien.
+- Retour à une version plus ancienne : si `config.json` a un schéma plus récent, la version ancienne reprend `config.json.v{son schéma}.bak` ; à défaut, elle refuse la configuration et tourne à vide sans la modifier.
 
 ## 9. Hors périmètre v1 (Future)
 Liens web (#46, #47), import/export (#65), déclenchement avancé et cascade (#66), placement des fenêtres (#69).

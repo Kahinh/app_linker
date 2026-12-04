@@ -66,8 +66,8 @@ fn load_config(dir: Option<&std::path::Path>) -> (applinker_core::Config, bool) 
     };
     match applinker_config::ConfigStore::new(dir).load() {
         Ok(loaded) => {
-            if let Some(e) = loaded.primary_error {
-                log::warn!("configuration principale illisible, sauvegarde utilisée : {e}");
+            if let Some(warning) = loaded.warning() {
+                log::warn!("{warning}");
             }
             (loaded.config, false)
         }

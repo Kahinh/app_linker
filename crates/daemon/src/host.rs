@@ -38,8 +38,8 @@ impl Host for DesktopHost {
 
     fn reload(&mut self) -> Result<Config, String> {
         let loaded = self.store()?.load().map_err(|e| e.to_string())?;
-        if let Some(e) = loaded.primary_error {
-            log::warn!("configuration principale illisible, sauvegarde utilisée : {e}");
+        if let Some(warning) = loaded.warning() {
+            log::warn!("{warning}");
         }
         #[cfg(windows)]
         crate::sync_autostart(loaded.config.settings.start_with_windows);

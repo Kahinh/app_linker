@@ -24,7 +24,7 @@ description: Versionnage, publication et mise à jour automatique d'App Linker -
 - Échec → rester sur la version courante, log + InfoBar discrète.
 
 ## Config et migrations
-- Toute évolution de schéma incrémente `schemaVersion`, avec migration testée N-1 → N et sauvegarde `.bak` préalable.
+- Toute évolution de schéma incrémente `schemaVersion`, avec migration testée N-1 → N ; le fichier d'origine est conservé (`config.json.v{N}.bak`) à la première réécriture, ce qui permet le retour arrière (voir `docs/spec.md`).
 - Après mise à jour : chemin de l'entrée autostart vérifié.
 
 ## Checklist de release
