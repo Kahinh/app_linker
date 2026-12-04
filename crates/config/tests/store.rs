@@ -248,3 +248,48 @@ fn published_example_still_loads() {
     assert_eq!(loaded.origin, Origin::Primary);
     assert!(!loaded.config.folders.is_empty());
 }
+
+#[test]
+fn failed_write_keeps_the_saved_config() {
+    // Disque plein ou dossier en lecture seule : l'écriture du fichier temporaire échoue,
+    // ici parce qu'un dossier occupe sa place.
+    let t = TempDir::new();
+    let mut store = ConfigStore::new(&t.0);
+    store.save(&sample()).unwrap();
+    fs::create_dir(t.0.join("config.json.tmp")).unwrap();
+
+    let mut changed = sample();
+    changed.folders[0].name = "Renommé".into();
+    assert!(matches!(store.save(&changed), Err(ConfigError::Io(_))));
+    let loaded = ConfigStore::new(&t.0).load().unwrap();
+    assert_eq!(loaded.origin, Origin::Primary);
+    assert_eq!(
+        loaded.config,
+        sample(),
+        "la configuration enregistrée est intacte"
+    );
+
+    fs::remove_dir(t.0.join("config.json.tmp")).unwrap();
+    store.save(&changed).unwrap();
+    assert_eq!(
+        ConfigStore::new(&t.0).load().unwrap().config,
+        changed,
+        "l'écriture reprend"
+    );
+}
+
+#[test]
+fn leftover_temp_file_is_ignored_then_replaced() {
+    // Coupure pendant l'écriture : un fichier temporaire tronqué reste sur le disque.
+    let t = TempDir::new();
+    let mut store = ConfigStore::new(&t.0);
+    store.save(&sample()).unwrap();
+    fs::write(t.0.join("config.json.tmp"), "{ \"schema\": 1, \"ap").unwrap();
+
+    let mut store = ConfigStore::new(&t.0);
+    let loaded = store.load().unwrap();
+    assert_eq!(loaded.origin, Origin::Primary);
+    assert_eq!(loaded.config, sample());
+    store.save(&sample()).unwrap();
+    assert!(!t.0.join("config.json.tmp").exists());
+}
