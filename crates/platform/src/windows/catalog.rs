@@ -253,8 +253,10 @@ fn version_string(exe: &str, field: &str) -> Option<String> {
         &format!(r"\StringFileInfo\{lang:04x}{page:04x}\{field}"),
     )?;
     let units: Vec<u16> = value
-        .chunks_exact(2)
-        .map(|p| u16::from_le_bytes([p[0], p[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&pair| u16::from_le_bytes(pair))
         .take_while(|&u| u != 0)
         .collect();
     let text = String::from_utf16_lossy(&units).trim().to_owned();
@@ -409,8 +411,8 @@ fn bitmap_rgba(bitmap: HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
 
 /// BGRA prémultiplié → RGBA. Une image sans canal alpha (tout à 0) devient opaque.
 fn straight_rgba(mut pixels: Vec<u8>) -> Vec<u8> {
-    let opaque = pixels.chunks_exact(4).all(|p| p[3] == 0);
-    for p in pixels.chunks_exact_mut(4) {
+    let opaque = pixels.as_chunks::<4>().0.iter().all(|p| p[3] == 0);
+    for p in pixels.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
         if opaque {
             p[3] = 255;
