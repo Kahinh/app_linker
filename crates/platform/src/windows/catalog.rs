@@ -302,6 +302,20 @@ fn describe_internet_shortcut(path: &str, item: &IShellItem) -> Result<Entry, Er
 /// Apps qui ont une fenêtre ouverte en ce moment (chemins d'exécutables, sans doublon).
 #[must_use]
 pub fn running_apps() -> Vec<Entry> {
+    let pids = app_window_pids();
+    let mut seen = BTreeSet::new();
+    pids.into_iter()
+        .filter_map(|pid| Process::open(pid, Default::default()).ok()?.image().ok())
+        .filter(|exe| {
+            let file = exe.rsplit('\\').next().unwrap_or(exe).to_lowercase();
+            !SHELL_PROCESSES.contains(&file.as_str()) && seen.insert(exe.to_lowercase())
+        })
+        .filter_map(|exe| describe_file(&exe).ok())
+        .collect()
+}
+
+/// Processus qui ont une fenêtre d'app : visible, sans propriétaire, titrée, pas une palette.
+pub(super) fn app_window_pids() -> BTreeSet<u32> {
     let mut pids = BTreeSet::new();
     extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> BOOL {
         // SAFETY: `lparam` pointe l'ensemble de l'appelant, vivant pendant EnumWindows.
@@ -325,15 +339,7 @@ pub fn running_apps() -> Vec<Entry> {
     if let Err(e) = unsafe { EnumWindows(Some(visit), LPARAM((&raw mut pids) as isize)) } {
         log::debug!("énumération des fenêtres : {e}");
     }
-    let mut seen = BTreeSet::new();
-    pids.into_iter()
-        .filter_map(|pid| Process::open(pid, Default::default()).ok()?.image().ok())
-        .filter(|exe| {
-            let file = exe.rsplit('\\').next().unwrap_or(exe).to_lowercase();
-            !SHELL_PROCESSES.contains(&file.as_str()) && seen.insert(exe.to_lowercase())
-        })
-        .filter_map(|exe| describe_file(&exe).ok())
-        .collect()
+    pids
 }
 
 /// Icône d'une app (désignation shell : chemin, ou `shell:AppsFolder\…`) en PNG, au moins `size` px.

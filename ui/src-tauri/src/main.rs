@@ -6,6 +6,7 @@
 
 mod about;
 mod appearance;
+mod discover;
 mod layout;
 mod links;
 mod picker;
@@ -65,6 +66,7 @@ fn main() {
             links::test_links,
             layout::displays,
             layout::capture_layout,
+            discover::discover_process,
             page_error,
             page_ready,
         ])

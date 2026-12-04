@@ -4,6 +4,7 @@ mod appearance;
 mod autostart;
 mod browsers;
 mod catalog;
+mod discover;
 mod environment;
 mod event_loop;
 mod instance;
@@ -23,6 +24,7 @@ pub use browsers::{default_browser_exe, installed_browsers, open_links};
 pub use catalog::{
     describe_file, icon_png, installed_apps, pick_file, pick_save_path, running_apps,
 };
+pub use discover::discover_process;
 pub use event_loop::run;
 pub use instance::{SingleInstance, is_resident_running, notify_running_instance};
 pub use launch::{LaunchError, launch};
