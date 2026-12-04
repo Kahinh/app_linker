@@ -10,12 +10,16 @@ type Step = fn(&mut Value);
 /// `STEPS[i]` migre de la version `i` vers `i + 1`. La version 0 désigne un fichier sans `schemaVersion`.
 const STEPS: &[Step] = &[v0_to_v1];
 
+/// Version de schéma d'un document (0 : fichier sans `schemaVersion`).
+pub(crate) fn version_of(doc: &Value) -> u64 {
+    doc.get("schemaVersion")
+        .and_then(Value::as_u64)
+        .unwrap_or(0)
+}
+
 /// Amène un document JSON à la version courante.
 pub(crate) fn to_current(mut doc: Value) -> Result<Value, ConfigError> {
-    let found = doc
-        .get("schemaVersion")
-        .and_then(Value::as_u64)
-        .unwrap_or(0);
+    let found = version_of(&doc);
     if found > u64::from(SCHEMA_VERSION) {
         return Err(ConfigError::TooNew { found });
     }

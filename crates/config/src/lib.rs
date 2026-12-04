@@ -2,6 +2,9 @@
 //!
 //! - JSON versionné (`schemaVersion`), migrations successives au chargement.
 //! - Écriture atomique : fichier temporaire synchronisé puis renommage, sauvegarde `.bak` préalable.
+//! - Changement de schéma (mise à jour ou retour à une version antérieure) : le fichier d'origine
+//!   est conservé tel quel dans `config.json.v{N}.bak` avant d'être remplacé ; une version plus
+//!   ancienne retrouve ainsi la configuration qu'elle avait laissée.
 //! - Configuration illisible : repli sur la sauvegarde, jamais de panique.
 //! - Champs inconnus conservés à la réécriture (compatibilité avec une version plus récente).
 //! - Aucune écriture hors des appels explicites à [`ConfigStore::save`].
@@ -81,6 +84,9 @@ pub enum Origin {
     Default,
     /// Fichier principal inutilisable, sauvegarde utilisée. Le message d'erreur est fourni.
     Backup,
+    /// Fichier principal écrit par une version plus récente (retour arrière) : la configuration
+    /// laissée par cette version avant la mise à jour est utilisée.
+    Snapshot,
 }
 
 /// Configuration chargée et sa provenance.
@@ -92,12 +98,31 @@ pub struct Loaded {
     pub primary_error: Option<ConfigError>,
 }
 
+impl Loaded {
+    /// Ce qu'il faut journaliser quand la configuration ne vient pas du fichier principal.
+    #[must_use]
+    pub fn warning(&self) -> Option<String> {
+        let error = self.primary_error.as_ref()?;
+        Some(match self.origin {
+            Origin::Snapshot => {
+                format!(
+                    "{error} : configuration laissée par cette version avant la mise à jour utilisée"
+                )
+            }
+            _ => format!("configuration principale illisible, sauvegarde utilisée : {error}"),
+        })
+    }
+}
+
 /// Accès à la configuration sur disque.
 #[derive(Debug)]
 pub struct ConfigStore {
     dir: PathBuf,
     /// JSON lu au dernier chargement, pour conserver les champs inconnus.
     raw: Option<Value>,
+    /// Schéma du fichier principal sur disque quand il diffère du schéma courant : il sera
+    /// conservé à part avant d'être remplacé.
+    foreign_schema: Option<u64>,
 }
 
 impl ConfigStore {
@@ -106,6 +131,7 @@ impl ConfigStore {
         Self {
             dir: dir.into(),
             raw: None,
+            foreign_schema: None,
         }
     }
 
@@ -114,15 +140,17 @@ impl ConfigStore {
         self.dir.join(FILE)
     }
 
-    /// Charge la configuration, avec repli sur la sauvegarde.
+    /// Charge la configuration, avec repli sur la sauvegarde. Ne modifie aucun fichier.
     ///
     /// # Errors
     /// Ni le fichier principal ni la sauvegarde ne sont utilisables, ou la configuration
-    /// est plus récente que ce programme ([`ConfigError::TooNew`], jamais masquée par la sauvegarde).
+    /// est plus récente que ce programme ([`ConfigError::TooNew`], jamais masquée par la
+    /// sauvegarde) sans instantané laissé par cette version.
     pub fn load(&mut self) -> Result<Loaded, ConfigError> {
         let primary = self.dir.join(FILE);
+        self.raw = None;
+        self.foreign_schema = None;
         if !primary.exists() && !self.dir.join(BACKUP).exists() {
-            self.raw = None;
             return Ok(Loaded {
                 config: Config::default(),
                 origin: Origin::Default,
@@ -130,22 +158,36 @@ impl ConfigStore {
             });
         }
         match read(&primary) {
-            Ok((config, raw)) => {
-                self.raw = Some(raw);
+            Ok(read) => {
+                self.foreign_schema =
+                    (read.schema != u64::from(SCHEMA_VERSION)).then_some(read.schema);
+                self.raw = Some(read.raw);
                 Ok(Loaded {
-                    config,
+                    config: read.config,
                     origin: Origin::Primary,
                     primary_error: None,
                 })
             }
-            Err(e @ ConfigError::TooNew { .. }) => Err(e),
+            Err(ConfigError::TooNew { found }) => {
+                let snapshot = snapshot_path(&self.dir, u64::from(SCHEMA_VERSION));
+                let Ok(read) = read(&snapshot) else {
+                    return Err(ConfigError::TooNew { found });
+                };
+                self.foreign_schema = Some(found);
+                self.raw = Some(read.raw);
+                Ok(Loaded {
+                    config: read.config,
+                    origin: Origin::Snapshot,
+                    primary_error: Some(ConfigError::TooNew { found }),
+                })
+            }
             Err(primary_error) => {
-                let Ok((config, raw)) = read(&self.dir.join(BACKUP)) else {
+                let Ok(read) = read(&self.dir.join(BACKUP)) else {
                     return Err(primary_error);
                 };
-                self.raw = Some(raw);
+                self.raw = Some(read.raw);
                 Ok(Loaded {
-                    config,
+                    config: read.config,
                     origin: Origin::Backup,
                     primary_error: Some(primary_error),
                 })
@@ -175,20 +217,42 @@ impl ConfigStore {
             file.sync_all()?;
         }
         if primary.exists() {
+            if let Some(schema) = self.foreign_schema {
+                fs::copy(&primary, snapshot_path(&self.dir, schema))?;
+            }
             fs::copy(&primary, self.dir.join(BACKUP))?;
         }
         // Remplacement atomique (MoveFileExW avec MOVEFILE_REPLACE_EXISTING sous Windows).
         fs::rename(&temp, &primary)?;
         self.raw = Some(value);
+        self.foreign_schema = None;
         Ok(())
     }
 }
 
-fn read(path: &Path) -> Result<(Config, Value), ConfigError> {
+/// Fichier où est conservée la dernière configuration au schéma `schema`.
+fn snapshot_path(dir: &Path, schema: u64) -> PathBuf {
+    dir.join(format!("{FILE}.v{schema}.bak"))
+}
+
+struct Read {
+    config: Config,
+    /// Document migré au schéma courant.
+    raw: Value,
+    /// Schéma du fichier lu, avant migration.
+    schema: u64,
+}
+
+fn read(path: &Path) -> Result<Read, ConfigError> {
     let text = fs::read_to_string(path)?;
-    let raw: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))?;
-    let migrated = migrate::to_current(raw)?;
-    let config: Config = serde_json::from_value(migrated.clone())?;
+    let doc: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))?;
+    let schema = migrate::version_of(&doc);
+    let raw = migrate::to_current(doc)?;
+    let config: Config = serde_json::from_value(raw.clone())?;
     config.validate().map_err(ConfigError::Invalid)?;
-    Ok((config, migrated))
+    Ok(Read {
+        config,
+        raw,
+        schema,
+    })
 }

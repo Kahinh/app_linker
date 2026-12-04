@@ -165,3 +165,86 @@ fn launch_target_variants_survive_disk() {
     store.save(&c).unwrap();
     assert_eq!(ConfigStore::new(&t.0).load().unwrap().config, c);
 }
+
+/// Mise à jour N-1 → N : le fichier d'origine est conservé avant d'être réécrit au nouveau schéma.
+#[test]
+fn previous_schema_is_kept_before_its_first_rewrite() {
+    let t = TempDir::new();
+    fs::create_dir_all(&t.0).unwrap();
+    let mut v0 = serde_json::to_value(sample()).unwrap();
+    v0.as_object_mut().unwrap().remove("schemaVersion");
+    let original = serde_json::to_vec(&v0).unwrap();
+    fs::write(t.0.join("config.json"), &original).unwrap();
+
+    let mut store = ConfigStore::new(&t.0);
+    let loaded = store.load().unwrap();
+    assert_eq!(loaded.origin, Origin::Primary);
+    assert_eq!(loaded.config.folders, sample().folders);
+    assert!(
+        !t.0.join("config.json.v0.bak").exists(),
+        "le chargement n'écrit rien"
+    );
+
+    store.save(&loaded.config).unwrap();
+    assert_eq!(fs::read(t.0.join("config.json.v0.bak")).unwrap(), original);
+    fs::remove_file(t.0.join("config.json.v0.bak")).unwrap();
+    store.save(&loaded.config).unwrap();
+    assert!(
+        !t.0.join("config.json.v0.bak").exists(),
+        "une seule fois, au changement de schéma"
+    );
+}
+
+/// Retour à la version précédente après une mise à jour qui a changé le schéma : la configuration
+/// laissée par cette version est reprise, celle de la version récente est conservée à part.
+#[test]
+fn rolling_back_uses_the_snapshot_of_this_schema() {
+    let t = TempDir::new();
+    let mut store = ConfigStore::new(&t.0);
+    store.save(&sample()).unwrap();
+    fs::copy(t.0.join("config.json"), t.0.join("config.json.v1.bak")).unwrap();
+    let newer = r#"{ "schemaVersion": 2, "apps": [], "folders": [] }"#;
+    fs::write(t.0.join("config.json"), newer).unwrap();
+
+    let mut store = ConfigStore::new(&t.0);
+    let loaded = store.load().unwrap();
+    assert_eq!(loaded.origin, Origin::Snapshot);
+    assert!(matches!(
+        loaded.primary_error,
+        Some(ConfigError::TooNew { found: 2 })
+    ));
+    assert_eq!(loaded.config.folders, sample().folders);
+    assert_eq!(
+        fs::read_to_string(t.0.join("config.json")).unwrap(),
+        newer,
+        "rien n'est écrit au chargement"
+    );
+
+    store.save(&loaded.config).unwrap();
+    assert_eq!(
+        fs::read_to_string(t.0.join("config.json.v2.bak")).unwrap(),
+        newer
+    );
+    assert_eq!(
+        ConfigStore::new(&t.0).load().unwrap().origin,
+        Origin::Primary
+    );
+}
+
+/// Configuration réelle de la version publiée précédente (exemple de `docs/spec.md`) : elle doit
+/// toujours se charger telle quelle.
+#[test]
+fn published_example_still_loads() {
+    let spec = include_str!("../../../docs/spec.md");
+    let start = spec
+        .find("```json")
+        .expect("exemple JSON dans docs/spec.md")
+        + "```json".len();
+    let end = start + spec[start..].find("```").unwrap();
+    let t = TempDir::new();
+    fs::create_dir_all(&t.0).unwrap();
+    fs::write(t.0.join("config.json"), &spec[start..end]).unwrap();
+    let loaded = ConfigStore::new(&t.0).load().unwrap();
+    assert_eq!(loaded.origin, Origin::Primary);
+    assert!(!loaded.config.folders.is_empty());
+}
