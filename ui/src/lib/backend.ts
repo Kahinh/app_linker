@@ -18,6 +18,17 @@ export interface ResidentState {
   folders: FolderState[];
 }
 
+export type ActivityKind = 'folder_opened' | 'folder_closed' | 'launched' | 'launch_failed' | 'not_detected' | 'closed';
+
+export interface Activity {
+  /** Millisecondes depuis l'époque Unix. */
+  at: number;
+  what: ActivityKind;
+  name: string;
+  app?: string;
+  reason?: string;
+}
+
 export interface SaveError {
   message: string;
   problems: string[];
@@ -51,6 +62,17 @@ export async function residentState(): Promise<ResidentState | null> {
     };
   }
   return invoke('resident_state');
+}
+
+/** Dernières actions du résident, de la plus ancienne à la plus récente. */
+export async function residentActivity(): Promise<Activity[]> {
+  if (inTauri) return invoke('resident_activity');
+  const at = Date.now();
+  return [
+    { at: at - 60_000, what: 'folder_opened', name: 'Dofus' },
+    { at: at - 59_000, what: 'launched', name: 'Map Traveller', app: 'map' },
+    { at: at - 58_000, what: 'launch_failed', name: 'Discord', app: 'discord', reason: 'Le fichier spécifié est introuvable.' },
+  ];
 }
 
 export async function folderAction(folder: string, open: boolean): Promise<void> {

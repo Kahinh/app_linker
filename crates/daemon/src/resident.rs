@@ -9,6 +9,9 @@ use applinker_platform::shell::{
     TrayView,
 };
 
+use applinker_ipc::ActivityKind;
+
+use crate::activity::Journal;
 use crate::strings::Strings;
 
 /// Délai entre `WM_CLOSE` et l'arrêt forcé, quand celui-ci est autorisé.
@@ -48,6 +51,8 @@ pub struct Resident<H> {
     needs_safety_net: bool,
     /// Instantanés ponctuels après un lancement par le shell.
     shell_checks: Vec<Millis>,
+    /// Dernières actions, pour l'interface.
+    journal: Journal,
 }
 
 impl<H: Host> Resident<H> {
@@ -67,6 +72,7 @@ impl<H: Host> Resident<H> {
             safety_net: None,
             needs_safety_net,
             shell_checks: Vec::new(),
+            journal: Journal::default(),
         }
     }
 
@@ -86,7 +92,11 @@ impl<H: Host> Resident<H> {
         let mut events = VecDeque::from([first]);
         let mut notices = Vec::new();
         while let Some(event) = events.pop_front() {
-            for command in self.engine.handle(event, system.now()) {
+            // Ouvertures et fermetures de dossiers notées avant les actions qu'elles entraînent.
+            let before = self.open_set();
+            let commands = self.engine.handle(event, system.now());
+            self.record_folders(&before);
+            for command in commands {
                 match command {
                     Command::Notify(notice) => notices.push(notice),
                     command => self.execute(command, system, &mut events),
@@ -96,13 +106,33 @@ impl<H: Host> Resident<H> {
         self.announce(&notices, system);
     }
 
-    fn open_folders(&self) -> usize {
-        let config = self.engine.config();
-        config
+    /// Dossiers ouverts (phase autre que repos).
+    fn open_set(&self) -> HashSet<FolderId> {
+        self.engine
+            .config()
             .folders
             .iter()
             .filter(|f| self.engine.phase(&f.id) != FolderPhase::Idle)
-            .count()
+            .map(|f| f.id.clone())
+            .collect()
+    }
+
+    /// Ouvertures et fermetures de dossiers survenues pendant le traitement d'un événement.
+    fn record_folders(&mut self, before: &HashSet<FolderId>) {
+        let after = self.open_set();
+        let config = self.engine.config();
+        let changes: Vec<(ActivityKind, String)> = config
+            .folders
+            .iter()
+            .filter_map(|f| match (before.contains(&f.id), after.contains(&f.id)) {
+                (false, true) => Some((ActivityKind::FolderOpened, f.name.clone())),
+                (true, false) => Some((ActivityKind::FolderClosed, f.name.clone())),
+                _ => None,
+            })
+            .collect();
+        for (what, name) in changes {
+            self.journal.record(what, &name, None, None);
+        }
     }
 
     fn execute(&mut self, command: Command, system: &mut dyn System, events: &mut VecDeque<Event>) {
@@ -118,6 +148,8 @@ impl<H: Host> Resident<H> {
                             let delay = grace.saturating_sub(SHELL_CHECK_BEFORE_GRACE_END_MS);
                             self.shell_checks.push(system.now() + delay);
                         }
+                        self.journal
+                            .record(ActivityKind::Launched, &app.name, Some(&id.0), None);
                         events.push_back(Event::Launched(id));
                         events.extend(created.map(Event::Started));
                     }
@@ -130,6 +162,9 @@ impl<H: Host> Resident<H> {
                 force,
             } => {
                 log::info!("fermeture de « {} » ({})", app.0, process.key.pid);
+                let name = self.app_name(&app);
+                self.journal
+                    .record(ActivityKind::Closed, &name, Some(&app.0), None);
                 let outcome = system.close(&process, force.then_some(FORCE_AFTER_MS));
                 if outcome == CloseOutcome::NoWindow {
                     // État explicite (#56) : sans fenêtre, seul l'arrêt forcé, choisi par app, ferme.
@@ -152,22 +187,20 @@ impl<H: Host> Resident<H> {
 
     /// Journalise chaque problème et le signale par une seule notification par événement
     /// (un dossier de cinq apps en échec ne produit pas cinq notifications).
-    fn announce(&self, notices: &[Notice], system: &mut dyn System) {
+    fn announce(&mut self, notices: &[Notice], system: &mut dyn System) {
         for notice in notices {
-            match notice {
+            let (what, app, reason) = match notice {
                 Notice::LaunchFailed { app, reason } => {
-                    log::warn!(
-                        "« {} » n'a pas pu être ouverte : {reason}",
-                        self.app_name(app)
-                    );
+                    (ActivityKind::LaunchFailed, app, Some(reason.as_str()))
                 }
-                Notice::NotDetected { app } => {
-                    log::warn!(
-                        "« {} » a été lancée mais n'a pas été détectée",
-                        self.app_name(app)
-                    );
-                }
+                Notice::NotDetected { app } => (ActivityKind::NotDetected, app, None),
+            };
+            let name = self.app_name(app);
+            match reason {
+                Some(reason) => log::warn!("« {name} » n'a pas pu être ouverte : {reason}"),
+                None => log::warn!("« {name} » a été lancée mais n'a pas été détectée"),
             }
+            self.journal.record(what, &name, Some(&app.0), reason);
         }
         if !self.engine.config().settings.notify_errors {
             return;
@@ -266,7 +299,7 @@ impl<H: Host> ShellHandler for Resident<H> {
         let s = self.strings;
         let state = self.state();
         let tooltip = match state {
-            TrayState::Active => s.tooltip(s.tooltip_active, self.open_folders()),
+            TrayState::Active => s.tooltip(s.tooltip_active, self.open_set().len()),
             TrayState::Paused => s.tooltip_paused.to_owned(),
             TrayState::Error => s.tooltip_error.to_owned(),
         };

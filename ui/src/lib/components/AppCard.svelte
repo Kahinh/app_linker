@@ -81,9 +81,10 @@
   }
   .warning {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: var(--space-1);
     color: var(--color-status-warning);
+    white-space: normal;
   }
   .badge {
     padding: 0 var(--space-2);

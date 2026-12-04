@@ -31,6 +31,7 @@ fn main() {
             store::save_config,
             resident::resident_state,
             resident::folder_action,
+            resident::resident_activity,
             picker::installed_apps,
             picker::running_apps,
             picker::app_icon,

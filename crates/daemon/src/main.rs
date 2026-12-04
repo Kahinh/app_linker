@@ -3,6 +3,7 @@
 // Hors Windows, seuls les tests utilisent ces modules.
 #![cfg_attr(not(windows), allow(dead_code))]
 
+mod activity;
 mod host;
 mod resident;
 mod strings;

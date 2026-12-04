@@ -32,6 +32,9 @@ impl<H: Host> Resident<H> {
             Request::CloseFolder { folder } => {
                 self.folder_event(folder, Event::CloseFolder, system)
             }
+            Request::Activity => Response::Activity {
+                entries: self.journal.entries(),
+            },
             Request::Pause | Request::Resume => {
                 let pause = request == Request::Pause;
                 if pause != self.engine.is_paused() {

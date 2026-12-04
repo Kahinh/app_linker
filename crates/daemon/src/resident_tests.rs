@@ -508,3 +508,59 @@ mod requests {
         assert!(sys.launched.is_empty());
     }
 }
+
+mod activity {
+    use applinker_ipc::{ActivityKind, Request, Response};
+
+    use super::*;
+
+    fn activity(r: &mut Resident<Count>, sys: &mut Fake) -> Vec<(ActivityKind, String)> {
+        let frame = applinker_ipc::encode(&Request::Activity).unwrap_or_default();
+        match r.answer(&frame, sys) {
+            Response::Activity { entries } => {
+                entries.into_iter().map(|e| (e.what, e.name)).collect()
+            }
+            other => panic!("réponse inattendue : {other:?}"),
+        }
+    }
+
+    #[test]
+    fn opening_and_failures_are_explained() {
+        let mut r = resident(config());
+        let mut sys = Fake {
+            fail: true,
+            ..Fake::default()
+        };
+        start(&mut r, &mut sys, DOFUS);
+        for _ in 0..5 {
+            deliver_deadline(&mut r, &mut sys);
+        }
+        assert_eq!(
+            activity(&mut r, &mut sys),
+            [
+                (ActivityKind::FolderOpened, "Dofus".to_owned()),
+                (ActivityKind::LaunchFailed, "map".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn launches_and_closes_are_recorded() {
+        let mut r = resident(config());
+        let mut sys = Fake::default();
+        let dofus = start(&mut r, &mut sys, DOFUS);
+        r.on_event(ShellEvent::ProcessExited(dofus), &mut sys);
+        for _ in 0..3 {
+            deliver_deadline(&mut r, &mut sys);
+        }
+        let kinds: Vec<ActivityKind> = activity(&mut r, &mut sys)
+            .into_iter()
+            .map(|(k, _)| k)
+            .collect();
+        assert_eq!(
+            kinds[..2],
+            [ActivityKind::FolderOpened, ActivityKind::Launched]
+        );
+        assert!(kinds.contains(&ActivityKind::Closed), "{kinds:?}");
+    }
+}

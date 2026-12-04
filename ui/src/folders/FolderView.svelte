@@ -3,6 +3,7 @@
   import Button from '../lib/components/Button.svelte';
   import SegmentedControl from '../lib/components/SegmentedControl.svelte';
   import Switch from '../lib/components/Switch.svelte';
+  import { lastFailure } from '../lib/activity';
   import { iconLoader, missingFiles } from '../lib/backend';
   import { inTauri } from '../lib/platform';
   import { t } from '../lib/i18n';
@@ -94,6 +95,17 @@
   });
   const isMissing = (app: App | undefined) => !!app && 'exe' in app.launch && missing.includes(app.launch.exe);
 
+  /** Problème à montrer sur la carte : fichier introuvable, sinon dernier échec de lancement. */
+  function problemOf(app: App | undefined): string | undefined {
+    if (!app) return undefined;
+    if (isMissing(app)) return t.app.missing;
+    const failure = lastFailure(store.activity, app.id);
+    if (!failure) return undefined;
+    const title = failure.what === 'launch_failed' ? t.activity.card.launch_failed : t.activity.card.not_detected;
+    return failure.reason ? `${title} : ${failure.reason}` : `${title}. ${t.activity.notDetectedHint}`;
+  }
+  const canRetry = $derived(folder.enabled && !!store.resident && !store.resident.paused);
+
   // Glisser-déposer d'exécutables ou de raccourcis depuis l'Explorateur.
   $effect(() => {
     if (!inTauri) return;
@@ -172,7 +184,7 @@
           name={nameOf(folder.mainApp)}
           detail={main ? targetOf(main) : ''}
           loadIcon={iconLoader(main)}
-          warning={isMissing(main) ? t.app.missing : undefined}
+          warning={problemOf(main)}
           running={live?.running.includes(folder.mainApp)}
           statusText={status}
         >
@@ -193,11 +205,14 @@
               name={nameOf(id)}
               detail={app ? targetOf(app) : ''}
               loadIcon={iconLoader(app)}
-              warning={isMissing(app) ? t.app.missing : undefined}
+              warning={problemOf(app)}
               running={live?.running.includes(id)}
               statusText={status}
             >
               {#snippet actions()}
+                {#if app && canRetry && lastFailure(store.activity, id)}
+                  <Button variant="subtle" onclick={() => store.act(folder.id, true)}>{t.activity.retry}</Button>
+                {/if}
                 {#if folder.mode === 'main'}
                   <Button variant="subtle" icon="arrowUp" label={t.chooseMain} onclick={() => save({ ...folder, mainApp: id })} />
                 {/if}
