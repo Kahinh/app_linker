@@ -120,13 +120,13 @@ Fermer la fenêtre d'App Linker ne l'arrête pas : la fenêtre est libérée de 
 | Échap | Fermer la fenêtre |
 
 ## Mises à jour
-Les mises à jour automatiques arrivent dans une prochaine version (#35) : elles seront signées, téléchargées en arrière-plan et appliquées au démarrage suivant, sans fermer vos apps. En attendant, installez la nouvelle version par-dessus : vos dossiers et réglages sont conservés, et une version plus ancienne réinstallée retrouve les siens.
+À chaque démarrage, App Linker cherche une nouvelle version. S'il en trouve une, il la télécharge, vérifie sa signature, l'installe et redémarre de lui-même, en quelques secondes. Vos apps restent ouvertes et vos dossiers continuent de les suivre. Une version plus ancienne n'est jamais installée. Si un dossier est en train de se fermer, la mise à jour attend qu'il ait fini. Pour la désactiver : **Paramètres › À propos › Mettre à jour automatiquement**. Vous pouvez aussi installer une version par-dessus à la main : vos dossiers et réglages sont conservés.
 
 ## Désinstaller
 **Paramètres Windows › Applications › Applications installées › App Linker › Désinstaller**. App Linker s'arrête (vos apps restent ouvertes), retire son démarrage avec Windows, puis vous demande s'il faut aussi supprimer vos dossiers, réglages et journaux. Par défaut, ils sont conservés pour une réinstallation.
 
 ## Confidentialité
 - **Aucune télémétrie**, aucun compte, aucune publicité.
-- Aucune requête réseau aujourd'hui. Les mises à jour automatiques (#35) ajouteront une seule vérification, au plus une fois par jour.
+- Une seule requête réseau : la recherche de mise à jour, une fois par démarrage, sur GitHub (désactivable). Aucune donnée personnelle n'est envoyée.
 - Journaux et rapports de plantage restent sur votre ordinateur (`%LOCALAPPDATA%\AppLinker\logs`), bornés en taille. Le diagnostic n'est créé que si vous le demandez, et c'est vous qui le transmettez.
 - App Linker ne demande jamais de droits administrateur, ne lit pas la mémoire des autres programmes et ne ferme jamais une app qu'il n'a pas ouverte, sauf si vous le lui demandez.

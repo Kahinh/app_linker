@@ -26,7 +26,8 @@ Certaines applications vont toujours ensemble : un jeu et son outil compagnon, u
 - **Démarrage avec Windows**, silencieux, dans la zone de notification.
 - **Interface sobre et moderne** (Windows 11, clair et sombre, français et anglais, clavier et lecteur d'écran).
 - **Diagnostic local** exportable, sans télémétrie.
-- *Bientôt* : **mise à jour automatique** signée (#35) ; **liens web** dans les dossiers (#46).
+- **Mise à jour automatique** signée : au démarrage, App Linker installe la nouvelle version s'il y en a une, sans fermer vos apps (#35).
+- *Bientôt* : **liens web** dans les dossiers (#46).
 
 ## Installation
 
@@ -48,7 +49,7 @@ Tout le reste (dossiers, modes, options, désinstallation) : **[guide d'utilisat
 
 ## Confidentialité
 
-Aucune télémétrie, aucun compte. App Linker ne fait aujourd'hui **aucune requête réseau** ; les mises à jour automatiques ajouteront une seule vérification, au plus une fois par jour. Journaux et rapports de plantage restent sur votre ordinateur ; le diagnostic n'est créé que si vous le demandez, et c'est vous qui le transmettez. Aucune élévation, aucune lecture de la mémoire des autres programmes.
+Aucune télémétrie, aucun compte. La seule requête réseau d'App Linker est la recherche de mise à jour, une fois par démarrage, auprès de GitHub ; elle est désactivable dans les Paramètres. Journaux et rapports de plantage restent sur votre ordinateur ; le diagnostic n'est créé que si vous le demandez, et c'est vous qui le transmettez. Aucune élévation, aucune lecture de la mémoire des autres programmes.
 
 ## Principes
 

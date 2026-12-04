@@ -104,7 +104,14 @@
       <h2 id="settings-about" class="type-subtitle">{t.settings.about}</h2>
       <div class="row">
         <p>{t.settings.version(version)}</p>
-        <p class="secondary type-caption">{t.settings.updates}</p>
+      </div>
+      <div class="row">
+        <Switch
+          label={t.settings.updates}
+          checked={settings.checkForUpdates ?? true}
+          onchange={(on) => update({ checkForUpdates: on })}
+        />
+        <p class="secondary type-caption">{t.settings.updatesHint}</p>
       </div>
       <div class="row">
         <div><Button icon="folderOpen" onclick={() => void openLogs()}>{t.settings.logs}</Button></div>
