@@ -102,7 +102,7 @@ Au démarrage, à la reprise de veille, au déverrouillage et à la reprise apr�
 | S6 | Groupe {A,B,C} `anyApp` | ouvrir B | A et C lancés |
 | S7 | S6 | fermer A (ouverte par App Linker) | B et C fermés, une seule fois, sans boucle |
 | S8 | Groupe {A,B,C} `lastTrigger` | ouvrir B puis fermer A | rien |
-| S9 | S8 | fermer B | A et C fermés |
+| S9 | S8 | fermer B | C fermée ; A, déjà fermée par l'utilisateur, n'est pas relancée |
 | S10 | X dans Groupe F1 {X,Y} et Principal F2 (X → Z) | ouvrir X | Y et Z lancés |
 | S11 | S10 + Y requise par F3 actif | fermer X | Z fermé, Y conservé |
 | S12 | Principal, app liée introuvable | ouvrir la principale | notification, 3 tentatives max, les autres éléments lancés |
