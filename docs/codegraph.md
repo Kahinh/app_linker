@@ -31,7 +31,7 @@ graph TD
 | **log** | ❌ | ❌ | ❌ | — | ❌ | ❌ |
 | **platform** | ✅ | ❌ | ❌ | ✅ | — | ❌ |
 | **daemon** | ✅ | ✅ | ✅ | ✅ | ✅ | — |
-| **ui** (Tauri) | ✅ (types) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| **ui** (Tauri) | ✅ (types) | ✅ | ✅ | ✅ | ✅ | ❌ |
 
 Règles : `core` est pur (aucune I/O, seule dépendance externe : `serde`) ; aucun cycle ; seul `daemon` connaît tout le monde ; l'UI ne parle au résident que par `ipc` (elle lit et écrit la configuration via `config`, puis demande au résident de la recharger).
 
@@ -76,4 +76,4 @@ _Généré par `python3 tools/codegraph.py` (vérifié en CI : arêtes interdite
 
 ## Interface (`ui/`, hors espace de travail Cargo)
 
-`applinker-ui` (Tauri 2 + Svelte 5) est un espace de travail séparé (`ui/src-tauri`) : la CI Linux du cœur ne dépend pas de WebKitGTK et le résident ne voit jamais l'arbre de Tauri. Dépendances internes : `core` (types), `config` (lecture/écriture atomique, champs inconnus conservés), `ipc` (état du résident, rechargement, ouvrir/fermer un dossier), `platform` (apparence, connexion au pipe). Côté Rust : `store` (configuration), `resident` (IPC), `appearance`, `window`. Front : `ui/src/lib` (tokens générés, composants, thème, `model` pur et testé, `i18n` FR/EN, `backend`), `ui/src/folders` (écran Dossiers), `ui/src/gallery` (galerie du design system, `?gallery`).
+`applinker-ui` (Tauri 2 + Svelte 5) est un espace de travail séparé (`ui/src-tauri`) : la CI Linux du cœur ne dépend pas de WebKitGTK et le résident ne voit jamais l'arbre de Tauri. Dépendances internes : `core` (types), `config` (lecture/écriture atomique, champs inconnus conservés), `ipc` (état du résident, rechargement, ouvrir/fermer un dossier), `platform` (apparence, connexion au pipe), `log` (journal `logs\\ui\\`, erreurs de la page comprises). Côté Rust : `store` (configuration), `resident` (IPC), `appearance`, `window`. Front : `ui/src/lib` (tokens générés, composants, thème, `model` pur et testé, `i18n` FR/EN, `backend`), `ui/src/folders` (écran Dossiers), `ui/src/gallery` (galerie du design system, `?gallery`).

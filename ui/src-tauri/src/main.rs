@@ -10,6 +10,11 @@ mod store;
 mod window;
 
 fn main() {
+    // Journal propre à l'interface (`logs\ui\`) : jamais le même fichier que le résident.
+    if let Some(dir) = applinker_log::default_dir() {
+        applinker_log::init(dir.join("ui"));
+    }
+    log::info!("ouverture de l'interface");
     let result = tauri::Builder::default()
         // Une seule interface : une seconde ouverture ramène la fenêtre existante au premier plan.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -22,10 +27,17 @@ fn main() {
             store::save_config,
             resident::resident_state,
             resident::folder_action,
+            page_error,
         ])
         .setup(|app| Ok(window::create(app.handle())?))
         .run(tauri::generate_context!());
     if let Err(e) = result {
         log::error!("interface : {e}");
     }
+}
+
+/// Erreur JavaScript de la page, consignée dans le journal de l'interface.
+#[tauri::command]
+fn page_error(message: String) {
+    log::error!("page : {message}");
 }

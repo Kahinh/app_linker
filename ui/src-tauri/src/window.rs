@@ -28,6 +28,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .center()
         .visible(false)
         .on_page_load(|window, payload| {
+            log::info!("page : {:?}", payload.event());
             if payload.event() == PageLoadEvent::Finished
                 && let Err(e) = window.show()
             {
