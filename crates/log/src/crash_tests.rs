@@ -25,7 +25,6 @@ fn report_says_what_where_and_what_happened_before() {
         at: "2026-12-04T10:00:00.000Z",
         thread: "main",
         panic: "panicked at src/x.rs:1:2:\nboum",
-        backtrace: "0: main",
         recent: "ligne 1\r\n",
     });
     assert!(text.starts_with("Rapport de plantage d'App Linker — rien n'a été envoyé."));
@@ -33,7 +32,7 @@ fn report_says_what_where_and_what_happened_before() {
         "applinker 0.6.0",
         "2026-12-04T10:00:00.000Z",
         "boum",
-        "0: main",
+        "src/x.rs:1:2",
         "ligne 1",
     ] {
         assert!(text.contains(part), "{part} absent de :\n{text}");

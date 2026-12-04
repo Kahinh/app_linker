@@ -1,10 +1,9 @@
 //! Rapport de plantage local (#64) : écrit à côté des journaux, jamais envoyé.
 //!
-//! Une panique écrit `crash-<horodatage>.txt` (version, message et emplacement, pile, dernières
+//! Une panique écrit `crash-<horodatage>.txt` (version, message et emplacement, dernières
 //! lignes du journal) avant l'arrêt. Au lancement suivant, le résident repère le rapport qu'il
 //! n'a pas encore signalé (`crash.seen`) et le dit une fois à l'utilisateur.
 
-use std::backtrace::Backtrace;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -30,7 +29,6 @@ pub fn install(dir: PathBuf, program: &'static str, version: String) {
             at: &at,
             thread: &thread,
             panic: &info.to_string(),
-            backtrace: &Backtrace::force_capture().to_string(),
             recent: &recent_lines(&dir),
         });
         log::error!("arrêt inattendu ({thread}) : {info}");
@@ -45,8 +43,9 @@ pub struct Report<'a> {
     pub version: &'a str,
     pub at: &'a str,
     pub thread: &'a str,
+    /// Message et emplacement (`fichier:ligne`) : les binaires publiés sont sans symboles,
+    /// une pile n'y donnerait que des adresses (et coûterait ~25 Ko au résident).
     pub panic: &'a str,
-    pub backtrace: &'a str,
     pub recent: &'a str,
 }
 
@@ -56,7 +55,7 @@ pub fn report(r: &Report) -> String {
     format!(
         "Rapport de plantage d'App Linker — rien n'a été envoyé.\r\n\r\n\
          Programme : {} {}\r\nHeure (UTC) : {}\r\nSystème : {} {}\r\nThread : {}\r\n\r\n\
-         {}\r\n\r\nPile :\r\n{}\r\n\r\nDerniers événements du journal :\r\n{}",
+         {}\r\n\r\nDerniers événements du journal :\r\n{}",
         r.program,
         r.version,
         r.at,
@@ -64,7 +63,6 @@ pub fn report(r: &Report) -> String {
         std::env::consts::ARCH,
         r.thread,
         r.panic.trim_end(),
-        r.backtrace.trim_end(),
         r.recent
     )
 }
