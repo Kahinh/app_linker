@@ -148,16 +148,25 @@ impl Engine {
         now: Millis,
         out: &mut Vec<Command>,
     ) {
-        let mut ended = Vec::new();
-        for (id, phase) in &mut self.phases {
-            if let Phase::Closing { remaining, .. } = phase
-                && remaining.remove(&key)
-                && remaining.is_empty()
-            {
-                ended.push(id.clone());
+        let mut any_ended = false;
+        for phase in self.phases.values_mut() {
+            if let Phase::Closing { remaining, .. } = phase {
+                any_ended |= remaining.remove(&key) && remaining.is_empty();
             }
         }
-        ended.sort_by(|a, b| a.0.cmp(&b.0));
+        if !any_ended {
+            return;
+        }
+        // Ordre de la configuration : le résultat ne dépend pas de l'ordre d'une table de hachage.
+        let ended: Vec<FolderId> = self
+            .config
+            .folders
+            .iter()
+            .filter(|f| {
+                matches!(self.phases.get(&f.id), Some(Phase::Closing { remaining, .. }) if remaining.is_empty())
+            })
+            .map(|f| f.id.clone())
+            .collect();
         for id in ended {
             self.end_closing(&id, now, out);
         }
