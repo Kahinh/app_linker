@@ -38,5 +38,5 @@ description: Budgets de consommation d'App Linker, méthode de mesure sur Window
 - **Interface** : `pwsh tools/measure-ui.ps1 -Exe …\applinker-ui.exe` — temps d'ouverture, RAM hôte + WebView2, absence de processus résiduels après fermeture (exécuté en CI).
 - **Profilage** : Windows Performance Recorder (`wpr -start CPU`) + WPA ; Process Explorer pour les handles.
 - **Fuites** : 100 cycles start/stop (`bench-cycles.ps1`), comparer handles et RAM après échauffement et à la fin.
-- **Taille** : `applinker.exe` ≤ 512 Ko — 508 Ko depuis #129 (icônes compactées par `tools/png-pack.js`) : la marge est mince, toute fonction ajoutée au résident doit être compensée.
+- **Taille** : `applinker.exe` ≤ 512 Ko — 510 Ko depuis l'audit #128 (icônes compactées par `tools/png-pack.js` ; éviter `sort`/`sort_by` dans le résident : le tri stable coûte ~3,5 Ko) : la marge est mince, toute fonction ajoutée au résident doit être compensée.
 - Toujours documenter : machine, Windows build, méthode, moyenne **et** pic.
