@@ -19,8 +19,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DeregisterShellHookWindow, DestroyWindow, DispatchMessageW,
     GWLP_USERDATA, GetMessageW, GetWindowLongPtrW, HSHELL_WINDOWCREATED, KillTimer, MSG,
     PBT_APMRESUMEAUTOMATIC, PostQuitMessage, RegisterClassExW, RegisterShellHookWindow,
-    RegisterWindowMessageW, SetTimer, SetWindowLongPtrW, WM_POWERBROADCAST, WM_SETTINGCHANGE,
-    WM_TIMER, WM_WTSSESSION_CHANGE, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_POPUP, WTS_SESSION_UNLOCK,
+    RegisterWindowMessageW, SPI_SETLOGICALDPIOVERRIDE, SetTimer, SetWindowLongPtrW,
+    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_TIMER,
+    WM_WTSSESSION_CHANGE, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_POPUP, WTS_SESSION_UNLOCK,
 };
 use windows::core::{PCWSTR, w};
 
@@ -260,7 +261,15 @@ fn route(hwnd: HWND, ctx: &mut Context, msg: u32, wparam: WPARAM, lparam: LPARAM
         WM_WTSSESSION_CHANGE if wparam.0 == WTS_SESSION_UNLOCK as usize => {
             Some(ShellEvent::Reconcile { startup: false })
         }
-        WM_SETTINGCHANGE if tray::is_theme_change(lparam) => {
+        // Thème, échelle ou définition changés : l'icône est redessinée (couleur, taille).
+        WM_DISPLAYCHANGE | WM_DPICHANGED => {
+            ctx.tray.reload(hwnd, ctx.handler.view());
+            None
+        }
+        WM_SETTINGCHANGE
+            if tray::is_theme_change(lparam)
+                || wparam.0 == SPI_SETLOGICALDPIOVERRIDE.0 as usize =>
+        {
             ctx.tray.reload(hwnd, ctx.handler.view());
             None
         }

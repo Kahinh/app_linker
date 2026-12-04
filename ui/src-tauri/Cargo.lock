@@ -97,6 +97,7 @@ dependencies = [
  "applinker-platform",
  "log",
  "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-single-instance",
