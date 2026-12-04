@@ -1,0 +1,131 @@
+# Banc de cycles (#38) : le vrai résident, des apps factices, N cycles d'ouverture et de fermeture.
+# Usage : pwsh tools/bench-cycles.ps1 -Exe target/release/applinker.exe `
+#           -FakeApp target/release/examples/fakeapp.exe [-Cycles 100]
+#
+# Deux dossiers partagent une app :
+#   « Principal » (mode Principal) : bench-main lance bench-tool et bench-shared ;
+#   « Groupe » (mode Groupe, fermeture à la dernière app de l'utilisateur) : bench-group, bench-shared.
+# Un cycle : l'utilisateur ouvre bench-main (deux fois un cycle sur deux : multicompte), puis
+# bench-group ; il ferme les principales (bench-tool doit se fermer, bench-shared rester : le
+# Groupe la requiert encore), puis bench-group (bench-shared doit se fermer).
+# Relevés : délai de lancement des apps liées, anomalies, RAM privée et handles du résident
+# après échauffement puis à la fin (fuites).
+param(
+    [Parameter(Mandatory)] [string] $Exe,
+    [Parameter(Mandatory)] [string] $FakeApp,
+    [int] $Cycles = 100
+)
+$ErrorActionPreference = 'Stop'
+$Exe = (Resolve-Path $Exe).Path
+$FakeApp = (Resolve-Path $FakeApp).Path
+
+# Profil isolé : rien de l'utilisateur n'est lu ni écrit.
+$root = Join-Path ([IO.Path]::GetTempPath()) "applinker-bench-$PID"
+$env:LOCALAPPDATA = $root
+$bin = Join-Path $root 'bin'
+$configDir = Join-Path $root 'AppLinker\config'
+New-Item -ItemType Directory -Force $bin, $configDir | Out-Null
+
+$names = 'bench-main', 'bench-tool', 'bench-shared', 'bench-group'
+$path = @{}
+foreach ($name in $names) {
+    $path[$name] = Join-Path $bin "$name.exe"
+    Copy-Item $FakeApp $path[$name]
+}
+
+function App($id) { @{ id = $id; name = $id; launch = @{ exe = $path[$id] }; forceKill = $true } }
+$config = @{
+    schemaVersion = 1
+    settings = @{ startWithWindows = $false; notifyErrors = $false; closeDelayMs = 0; language = 'fr' }
+    apps = @($names | ForEach-Object { App $_ })
+    folders = @(
+        @{ id = 'principal'; name = 'Principal'; mode = 'main'; mainApp = 'bench-main'
+           items = @('bench-main', 'bench-tool', 'bench-shared') },
+        @{ id = 'groupe'; name = 'Groupe'; mode = 'group'; closePolicy = 'lastTrigger'
+           items = @('bench-group', 'bench-shared') }
+    )
+}
+$config | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 (Join-Path $configDir 'config.json')
+
+function Running($name) { @(Get-Process -Name $name -ErrorAction SilentlyContinue) }
+
+# Attend que `$name` compte `$count` processus ; renvoie le délai en ms, ou -1 au-delà du délai.
+function WaitFor($name, $count, $timeoutMs = 15000) {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    while ($watch.ElapsedMilliseconds -lt $timeoutMs) {
+        if ((Running $name).Count -eq $count) { return $watch.ElapsedMilliseconds }
+        Start-Sleep -Milliseconds 25
+    }
+    -1
+}
+
+function CloseWindows($name) {
+    foreach ($p in Running $name) { [void] $p.CloseMainWindow() }
+}
+
+$resident = Start-Process -FilePath $Exe -ArgumentList '--background' -PassThru
+Start-Sleep -Seconds 5
+$warmup = [math]::Min(5, $Cycles)
+$anomalies = [Collections.Generic.List[string]]::new()
+$latencies = [Collections.Generic.List[double]]::new()
+$before = $null
+$watch = [Diagnostics.Stopwatch]::StartNew()
+
+for ($i = 1; $i -le $Cycles; $i++) {
+    if ($i -eq $warmup + 1) {
+        $resident.Refresh()
+        $before = @{ private = $resident.PrivateMemorySize64; handles = $resident.HandleCount }
+    }
+    $mains = if ($i % 2) { 1 } else { 2 }
+    for ($m = 0; $m -lt $mains; $m++) { Start-Process $path['bench-main'] | Out-Null }
+    $tool = WaitFor 'bench-tool' 1
+    $shared = WaitFor 'bench-shared' 1
+    if ($tool -lt 0 -or $shared -lt 0) { $anomalies.Add("cycle $i : apps liées non lancées") }
+    else { $latencies.Add([math]::Max($tool, $shared)) }
+    if ((WaitFor 'bench-main' $mains 2000) -lt 0) { $anomalies.Add("cycle $i : $mains principale(s) attendue(s)") }
+
+    Start-Process $path['bench-group'] | Out-Null
+    [void] (WaitFor 'bench-group' 1)
+    Start-Sleep -Milliseconds 300
+    if ((Running 'bench-shared').Count -ne 1) { $anomalies.Add("cycle $i : app partagée relancée") }
+
+    CloseWindows 'bench-main'
+    if ((WaitFor 'bench-tool' 0) -lt 0) { $anomalies.Add("cycle $i : bench-tool pas fermée avec la principale") }
+    Start-Sleep -Milliseconds 500
+    if ((Running 'bench-shared').Count -ne 1) { $anomalies.Add("cycle $i : app partagée fermée alors que le Groupe la requiert") }
+
+    CloseWindows 'bench-group'
+    if ((WaitFor 'bench-shared' 0) -lt 0) { $anomalies.Add("cycle $i : app partagée pas fermée avec le Groupe") }
+
+    # Un état incohérent ne doit pas fausser les cycles suivants.
+    foreach ($name in $names) { Running $name | Stop-Process -Force -ErrorAction SilentlyContinue }
+}
+$seconds = $watch.Elapsed.TotalSeconds
+Start-Sleep -Seconds 2
+$resident.Refresh()
+$alive = -not $resident.HasExited
+$after = @{ private = $resident.PrivateMemorySize64; handles = $resident.HandleCount }
+if ($alive) { Stop-Process -Id $resident.Id -Force }
+
+$sorted = @($latencies | Sort-Object)
+$median = if ($sorted.Count) { $sorted[[int][math]::Floor(($sorted.Count - 1) / 2)] } else { 0 }
+$p95 = if ($sorted.Count) { $sorted[[int][math]::Floor(($sorted.Count - 1) * 0.95)] } else { 0 }
+$deltaKb = ($after.private - $before.private) / 1KB
+$deltaHandles = $after.handles - $before.handles
+$report = @(
+    "### Cycles d'ouverture et de fermeture ($Cycles cycles, $([math]::Round($seconds)) s)",
+    '',
+    '| Mesure | Valeur |',
+    '|---|---|',
+    "| Résident vivant à la fin | $(if ($alive) { 'oui' } else { 'NON' }) |",
+    "| Anomalies | $($anomalies.Count) |",
+    "| Lancement des apps liées (médiane / p95) | $median ms / $p95 ms |",
+    ('| RAM privée après {0} cycles d''échauffement → fin | {1:N2} Mo → {2:N2} Mo ({3:+0;-0} Ko) |' -f $warmup, ($before.private / 1MB), ($after.private / 1MB), $deltaKb),
+    ('| Handles après échauffement → fin | {0} → {1} ({2:+0;-0}) |' -f $before.handles, $after.handles, $deltaHandles)
+)
+$report | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+$anomalies | Select-Object -First 20 | ForEach-Object { "- $_" } | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
+
+$failed = (-not $alive) -or $anomalies.Count -gt 0 -or $deltaHandles -gt 20 -or $deltaKb -gt 512
+if ($failed) { "::error::banc de cycles : anomalies, arrêt du résident ou fuite (voir le résumé)"; exit 1 }
