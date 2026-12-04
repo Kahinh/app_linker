@@ -97,6 +97,20 @@ impl<T> Waits<T> {
         Some(entry.tag)
     }
 
+    /// Abandonne les attentes dont l'étiquette passe `pred`.
+    pub fn cancel(&mut self, pred: impl Fn(&T) -> bool) {
+        let ids: Vec<usize> = self
+            .entries
+            .iter()
+            .filter(|(_, e)| pred(&e.tag))
+            .map(|(id, _)| *id)
+            .collect();
+        for id in ids {
+            // Un message déjà posté pour cette attente ne trouvera plus rien : sans effet.
+            self.complete(id);
+        }
+    }
+
     pub fn contains(&self, pred: impl Fn(&T) -> bool) -> bool {
         self.entries.values().any(|e| pred(&e.tag))
     }

@@ -99,6 +99,10 @@ impl System for Services<'_> {
     fn notify(&mut self, title: &str, body: &str) {
         tray::balloon(self.hwnd, title, body);
     }
+
+    fn cancel_forced_closes(&mut self) {
+        self.monitor.cancel_forced_closes();
+    }
 }
 
 /// Crée la fenêtre, l'icône et la surveillance, puis traite les messages jusqu'à « Quitter ».

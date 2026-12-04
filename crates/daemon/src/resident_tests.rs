@@ -60,6 +60,7 @@ struct Fake {
     names: HashSet<String>,
     deadline: Option<Millis>,
     notified: Vec<(String, String)>,
+    forced_closes_cancelled: u32,
 }
 
 impl System for Fake {
@@ -104,6 +105,9 @@ impl System for Fake {
     }
     fn notify(&mut self, title: &str, body: &str) {
         self.notified.push((title.to_owned(), body.to_owned()));
+    }
+    fn cancel_forced_closes(&mut self) {
+        self.forced_closes_cancelled += 1;
     }
 }
 
@@ -258,6 +262,19 @@ fn a_forgotten_process_or_a_reused_pid_stays_the_users() {
     assert!(
         sys.closed.is_empty(),
         "Map ouverte par l'utilisateur n'est pas fermée"
+    );
+}
+
+#[test]
+fn pausing_cancels_scheduled_force_kills() {
+    let mut r = resident(config());
+    let mut sys = Fake::default();
+    r.on_event(ShellEvent::TogglePause, &mut sys);
+    assert_eq!(sys.forced_closes_cancelled, 1);
+    r.on_event(ShellEvent::TogglePause, &mut sys);
+    assert_eq!(
+        sys.forced_closes_cancelled, 1,
+        "la reprise ne touche à rien"
     );
 }
 

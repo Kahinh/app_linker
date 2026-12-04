@@ -28,6 +28,9 @@ struct Entry {
     seq: u64,
     /// Origine donnée au processus qui apparaîtra.
     origin: Origin,
+    /// Plus voulu (dossier fermé ou suspendu) alors que la cible est déjà lancée : le processus
+    /// qui apparaîtra est à refermer aussitôt (#139).
+    unwanted: bool,
 }
 
 #[derive(Debug, Default)]
@@ -39,7 +42,8 @@ pub(super) struct Launches {
 impl Launches {
     /// Demande un lancement à `at` ; sans effet si l'app est déjà en cours de lancement.
     pub fn request(&mut self, app: &AppId, at: Millis, now: Millis, out: &mut Vec<Command>) {
-        if self.entries.contains_key(app) {
+        if let Some(entry) = self.entries.get_mut(app) {
+            entry.unwanted = false;
             return;
         }
         let seq = self.next_seq;
@@ -51,6 +55,7 @@ impl Launches {
                 attempts: 0,
                 seq,
                 origin: Origin::AppLinker,
+                unwanted: false,
             },
         );
         if at <= now {
@@ -78,9 +83,10 @@ impl Launches {
         self.entries.contains_key(app)
     }
 
-    /// L'app tourne (lancée par nous ou par l'utilisateur) : plus rien à lancer.
-    pub fn detected(&mut self, app: &AppId) {
-        self.entries.remove(app);
+    /// L'app tourne (lancée par nous ou par l'utilisateur) : plus rien à lancer. `true` si ce
+    /// lancement n'était plus voulu.
+    pub fn detected(&mut self, app: &AppId) -> bool {
+        self.entries.remove(app).is_some_and(|e| e.unwanted)
     }
 
     pub fn launched(&mut self, app: &AppId, grace_ms: Millis, now: Millis) {
@@ -130,10 +136,13 @@ impl Launches {
         }
     }
 
-    /// Abandonne les lancements programmés qui ne sont plus voulus (dossier fermé, suspension).
+    /// Abandonne les lancements programmés qui ne sont plus voulus (dossier fermé, suspension) ;
+    /// ceux déjà partis sont marqués, pour refermer ce qu'ils feront apparaître.
     pub fn cancel_unless(&mut self, wanted: impl Fn(&AppId) -> bool) {
-        self.entries
-            .retain(|app, e| wanted(app) || !matches!(e.stage, Stage::Due(_)));
+        self.entries.retain(|app, e| {
+            e.unwanted = !wanted(app);
+            !e.unwanted || !matches!(e.stage, Stage::Due(_))
+        });
     }
 
     pub fn next_deadline(&self) -> Option<Millis> {

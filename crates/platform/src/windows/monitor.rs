@@ -10,7 +10,9 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Threading::{INFINITE, PROCESS_SYNCHRONIZE};
 use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
 
-use super::process::{CloseRequest, Process, request_close, snapshot, terminate, verify};
+use super::process::{
+    CloseRequest, Process, is_child_process, request_close, snapshot, terminate, verify,
+};
 use super::waits::Waits;
 use crate::shell::{CloseOutcome, ShellEvent};
 
@@ -45,7 +47,21 @@ impl Monitor {
         }
         let process = Process::open(pid, PROCESS_SYNCHRONIZE).ok()?;
         let info = process.info(pid).ok()?;
-        (self.is_watched_name(&info.image) && self.watch(process, &info)).then_some(info)
+        if !self.is_watched_name(&info.image) {
+            return None;
+        }
+        // Fenêtre d'un processus enfant (Electron, Chromium…) : l'app est sa racine, déjà vue ou
+        // à venir ; sinon il déclencherait un dossier puis disparaîtrait à la réconciliation (#139).
+        if is_child_process(pid, file_name(&info.image)) {
+            return None;
+        }
+        self.watch(process, &info).then_some(info)
+    }
+
+    /// Abandonne les arrêts forcés programmés (suspension) : une fermeture propre déjà demandée
+    /// suit son cours, mais rien n'est plus tué (#139).
+    pub fn cancel_forced_closes(&mut self) {
+        self.waits.cancel(|p| matches!(p, Purpose::ForceClose(_)));
     }
 
     /// Suit un processus connu (lancé par App Linker) ; `false` s'il n'est pas retenu ou déjà suivi.
@@ -140,9 +156,12 @@ impl Monitor {
     }
 
     fn is_watched_name(&self, image: &str) -> bool {
-        let name = image.rsplit(['\\', '/']).next().unwrap_or(image);
-        self.names.contains(&name.to_lowercase())
+        self.names.contains(&file_name(image).to_lowercase())
     }
+}
+
+fn file_name(image: &str) -> &str {
+    image.rsplit(['\\', '/']).next().unwrap_or(image)
 }
 
 /// R-P2 : appelé seulement quand le moteur a autorisé l'arrêt forcé.

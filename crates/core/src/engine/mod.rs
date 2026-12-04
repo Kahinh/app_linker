@@ -252,17 +252,24 @@ impl Engine {
         if apps.is_empty() {
             return;
         }
-        let origin = self.claim_origin(&apps);
+        let (origin, unwanted) = self.claim_origin(&apps);
         let instance = Instance {
-            image: info.image,
+            image: info.image.clone(),
             apps: apps.clone(),
             origin,
         };
         self.instances.insert(info.key, instance);
-        if !self.paused {
-            for app in &apps {
-                self.on_app_started(app, origin, now, out);
-            }
+        if self.paused {
+            return;
+        }
+        // Lancé pour un dossier refermé entre-temps (fenêtre de grâce d'un launcher) : sans
+        // dossier pour le fermer plus tard, il est refermé dès son apparition (#139).
+        if unwanted && origin.is_launched_by_app_linker() && !self.is_wanted(&apps) {
+            out.push(self.close_command(info, &apps[0]));
+            return;
+        }
+        for app in &apps {
+            self.on_app_started(app, origin, now, out);
         }
     }
 
@@ -319,7 +326,8 @@ impl Engine {
                 Some(known) => known.origin,
                 None => match self.remembered.remove(&info.key) {
                     Some((image, origin)) if image.eq_ignore_ascii_case(&info.image) => origin,
-                    _ => self.claim_origin(&apps),
+                    // La réconciliation ne ferme jamais rien : un lancement abandonné reste ouvert.
+                    _ => self.claim_origin(&apps).0,
                 },
             };
             fresh.insert(
@@ -340,19 +348,21 @@ impl Engine {
         }
     }
 
-    /// Origine d'un nouveau processus : `AppLinker` si un lancement de l'une de ses apps était en cours.
-    /// Dans tous les cas, l'app tourne : ses lancements en attente sont soldés.
-    fn claim_origin(&mut self, apps: &[AppId]) -> Origin {
+    /// Origine d'un nouveau processus : `AppLinker` si un lancement de l'une de ses apps était en
+    /// cours, et si ce lancement n'était plus voulu. Dans tous les cas, l'app tourne : ses
+    /// lancements en attente sont soldés.
+    fn claim_origin(&mut self, apps: &[AppId]) -> (Origin, bool) {
         let pending = apps.iter().filter_map(|a| self.launches.pending_origin(a));
         // Une demande explicite l'emporte : le processus vaut alors une ouverture par l'utilisateur.
         let origin = pending.fold(Origin::User, |found, o| match (found, o) {
             (Origin::Requested, _) | (_, Origin::Requested) => Origin::Requested,
             _ => Origin::AppLinker,
         });
+        let mut unwanted = false;
         for app in apps {
-            self.launches.detected(app);
+            unwanted |= self.launches.detected(app);
         }
-        origin
+        (origin, unwanted)
     }
 
     fn on_config(&mut self, config: Config, now: Millis) {

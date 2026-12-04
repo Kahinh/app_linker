@@ -117,6 +117,10 @@ impl<H: Host> Resident<H> {
     /// Fait traiter `first` par le moteur et exécute ses commandes, dont les résultats
     /// (lancé, échec, processus créé) sont réinjectés dans l'ordre.
     fn run(&mut self, first: Event, system: &mut dyn System) {
+        // Suspendu : plus rien n'est tué, même un arrêt forcé déjà programmé (#139).
+        if matches!(first, Event::Pause) {
+            system.cancel_forced_closes();
+        }
         let mut events = VecDeque::from([first]);
         let mut notices = Vec::new();
         while let Some(event) = events.pop_front() {

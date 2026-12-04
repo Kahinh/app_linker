@@ -215,6 +215,18 @@ pub fn snapshot(keep: impl Fn(&str) -> bool) -> Result<Vec<ProcessInfo>, Error> 
     Ok(found)
 }
 
+/// `pid` est un processus enfant d'une app multi-processus (parent de même nom d'image) :
+/// comme dans [`snapshot`], seule la racine compte. En cas de doute, il est gardé.
+pub(super) fn is_child_process(pid: u32, name: &str) -> bool {
+    let Ok(entries) = list(|n| n.eq_ignore_ascii_case(name)) else {
+        return false;
+    };
+    entries
+        .iter()
+        .find(|e| e.pid == pid)
+        .is_some_and(|e| tree::is_child(e, &entries))
+}
+
 /// Processus en cours dont le nom d'image passe `keep`, sans les ouvrir.
 fn list(keep: impl Fn(&str) -> bool) -> Result<Vec<tree::Entry>, Error> {
     // SAFETY: instantané des processus, handle possédé par `Process` (fermé par Drop).

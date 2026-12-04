@@ -176,6 +176,8 @@ pub trait System {
     fn set_deadline(&mut self, at: Option<Millis>);
     /// Notification Windows (erreur à signaler) ; un clic dessus ouvre l'interface.
     fn notify(&mut self, title: &str, body: &str);
+    /// Abandonne les arrêts forcés programmés (suspension) ; les fermetures propres suivent leur cours.
+    fn cancel_forced_closes(&mut self);
 }
 
 /// Le résident, vu par la boucle de messages.

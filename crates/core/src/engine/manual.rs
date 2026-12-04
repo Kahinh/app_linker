@@ -25,8 +25,15 @@ impl Engine {
                     self.launches.request(&trigger, now, now, out);
                     self.launches.mark_requested(&trigger);
                 }
-                // Déclencheur déjà ouvert (par App Linker, pour un autre dossier) : on active.
-                Some(None) => self.activate(id, true, now, out),
+                // Déclencheur déjà ouvert (par App Linker, pour un autre dossier) : il devient le
+                // choix de l'utilisateur, sinon la prochaine réconciliation, ne lui trouvant aucun
+                // déclencheur, rendrait le dossier inactif et ses apps ne se fermeraient plus (#139).
+                Some(None) => {
+                    if let Some(trigger) = self.running_trigger(id) {
+                        self.instances.mark_requested(&trigger);
+                    }
+                    self.activate(id, true, now, out);
+                }
                 None => {}
             },
         }
@@ -38,6 +45,15 @@ impl Engine {
         let manageable = self.folder(id).is_some_and(handled);
         if manageable && !matches!(self.phases.get(id), Some(Phase::Closing { .. })) {
             self.begin_close(id, true, now, out);
+        }
+    }
+
+    /// Déclencheur en cours : la principale, ou le premier élément d'un groupe.
+    fn running_trigger(&self, id: &FolderId) -> Option<AppId> {
+        let folder = self.folder(id)?;
+        match folder.mode {
+            Mode::Main => folder.main_app.clone(),
+            Mode::Group => folder.items.first().cloned(),
         }
     }
 

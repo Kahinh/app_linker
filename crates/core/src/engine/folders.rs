@@ -314,6 +314,15 @@ impl Engine {
         targets
     }
 
+    /// Fermeture d'un processus lancé par App Linker : arrêt forcé permis si l'app l'autorise.
+    pub(super) fn close_command(&self, process: ProcessInfo, app: &AppId) -> Command {
+        Command::Close {
+            process,
+            app: app.clone(),
+            force: self.config.app(app).is_some_and(|a| a.force_kill),
+        }
+    }
+
     fn required_elsewhere(&self, app: &AppId, except: &FolderId) -> bool {
         self.phases.iter().any(|(id, phase)| {
             id != except
@@ -332,14 +341,23 @@ impl Engine {
         }
     }
 
-    fn cancel_unwanted_launches(&mut self) {
-        let wanted: HashSet<AppId> = self
-            .phases
+    /// Apps des dossiers actifs : celles dont les lancements restent voulus.
+    fn wanted_apps(&self) -> HashSet<AppId> {
+        self.phases
             .iter()
             .filter(|(_, p)| matches!(p, Phase::Active))
             .filter_map(|(id, _)| self.folder(id))
             .flat_map(|f| f.items.iter().cloned())
-            .collect();
+            .collect()
+    }
+
+    pub(super) fn is_wanted(&self, apps: &[AppId]) -> bool {
+        let wanted = self.wanted_apps();
+        apps.iter().any(|a| wanted.contains(a))
+    }
+
+    fn cancel_unwanted_launches(&mut self) {
+        let wanted = self.wanted_apps();
         self.launches.cancel_unless(|app| wanted.contains(app));
     }
 
