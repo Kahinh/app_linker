@@ -1,5 +1,6 @@
 //! Appels système Windows. Chaque bloc `unsafe` justifie ses invariants.
 
+mod appearance;
 mod autostart;
 mod event_loop;
 mod instance;
@@ -10,6 +11,7 @@ mod system;
 mod tray;
 mod waits;
 
+pub use appearance::{supports_mica, system_accent};
 pub use autostart::sync_autostart;
 pub use event_loop::run;
 pub use instance::{SingleInstance, notify_running_instance};

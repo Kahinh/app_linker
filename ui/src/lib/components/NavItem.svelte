@@ -1,0 +1,97 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+
+  let {
+    label,
+    selected = false,
+    status,
+    statusLabel,
+    onclick,
+    leading,
+  }: {
+    label: string;
+    selected?: boolean;
+    /** Pastille : dossier ouvert, désactivé ou en erreur. */
+    status?: 'open' | 'off' | 'error';
+    statusLabel?: string;
+    onclick?: () => void;
+    /** Pile d'icônes des apps du dossier. */
+    leading?: Snippet;
+  } = $props();
+</script>
+
+<button class="item" class:off={status === 'off'} aria-current={selected ? 'page' : undefined} {onclick}>
+  <span class="indicator" aria-hidden="true"></span>
+  {#if leading}<span class="leading">{@render leading()}</span>{/if}
+  <span class="label">{label}</span>
+  {#if status && status !== 'off'}
+    <span class="status {status}" title={statusLabel}></span>
+  {/if}
+  {#if statusLabel}<span class="visually-hidden">{statusLabel}</span>{/if}
+</button>
+
+<style>
+  .item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    inline-size: 100%;
+    min-block-size: 36px;
+    padding: 0 var(--space-3);
+    border: 0;
+    border-radius: var(--radius-control);
+    font: inherit;
+    text-align: start;
+    color: var(--color-fg-primary);
+    background: transparent;
+    transition: background var(--motion-fast) var(--motion-decelerate);
+  }
+  .item:hover {
+    background: var(--color-bg-subtle-hover);
+  }
+  .item:active {
+    background: var(--color-bg-subtle-press);
+  }
+  [aria-current='page'] {
+    background: var(--color-bg-subtle-hover);
+  }
+  .indicator {
+    position: absolute;
+    inset-inline-start: 0;
+    inline-size: 3px;
+    block-size: 0;
+    border-radius: 2px;
+    background: var(--color-accent-default);
+    transition: block-size var(--motion-normal) var(--motion-decelerate);
+  }
+  [aria-current='page'] .indicator {
+    block-size: 16px;
+  }
+  .label {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .off .label,
+  .off .leading {
+    color: var(--color-fg-disabled);
+  }
+  .status {
+    inline-size: 8px;
+    block-size: 8px;
+    border-radius: 50%;
+  }
+  .open {
+    background: var(--color-status-running);
+  }
+  .error {
+    background: var(--color-status-critical);
+  }
+  @media (forced-colors: active) {
+    [aria-current='page'] {
+      outline: 1px solid Highlight;
+    }
+  }
+</style>
