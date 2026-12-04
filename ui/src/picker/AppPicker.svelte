@@ -189,7 +189,7 @@
           <AppIcon name={app.name} load={app.icon ? () => shellIcon(app.icon) : undefined} />
           <span class="text">
             <span class="name">
-              {#if match.hit}{app.name.slice(0, match.hit[0])}<mark>{app.name.slice(...match.hit)}</mark>{app.name.slice(match.hit[1])}{:else}{app.name}{/if}
+              {#if match.hit}{app.name.slice(0, match.hit[0])}<span class="hit">{app.name.slice(...match.hit)}</span>{app.name.slice(match.hit[1])}{:else}{app.name}{/if}
             </span>
             <span class="secondary type-caption">{sourceOf(app)}</span>
           </span>
@@ -318,7 +318,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  mark {
+  .hit {
     color: inherit;
     background: transparent;
     font-weight: var(--type-body-strong-weight);
@@ -364,5 +364,14 @@
   }
   .browse {
     margin-inline-end: auto;
+  }
+  @media (forced-colors: active) {
+    .option.active {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+    .hit {
+      text-decoration-color: CanvasText;
+    }
   }
 </style>
