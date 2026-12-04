@@ -133,6 +133,8 @@ pub trait System {
 pub trait ShellHandler {
     fn view(&self) -> TrayView;
     fn on_event(&mut self, event: ShellEvent, system: &mut dyn System) -> Flow;
+    /// Demande de l'interface (trame `ipc` complète) ; renvoie la trame de réponse.
+    fn on_request(&mut self, request: &[u8], system: &mut dyn System) -> Vec<u8>;
 }
 
 #[cfg(test)]

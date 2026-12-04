@@ -34,6 +34,9 @@ impl Host for Count {
         target.enabled = enabled;
         Ok(disk.clone())
     }
+    fn reload(&mut self) -> Result<Config, String> {
+        self.disk.clone().ok_or_else(|| "illisible".into())
+    }
 }
 
 /// Système simulé : enregistre les appels ; les lancements réussissent sauf `fail`.
@@ -368,4 +371,98 @@ fn a_folder_is_opened_and_closed_from_the_menu() {
         2,
         "principale et app liée, ouvertes par App Linker"
     );
+}
+
+mod requests {
+    use applinker_ipc::{Phase, Request, Response};
+
+    use super::*;
+
+    fn ask(r: &mut Resident<Count>, sys: &mut Fake, request: &Request) -> Option<Response> {
+        let frame = applinker_ipc::encode(request).ok()?;
+        applinker_ipc::decode(&r.on_request(&frame, sys)).ok()
+    }
+
+    fn state(r: &mut Resident<Count>, sys: &mut Fake) -> Option<applinker_ipc::State> {
+        match ask(r, sys, &Request::State)? {
+            Response::State(state) => Some(state),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn state_lists_folders_with_phase_and_running_apps() {
+        let mut r = resident(config());
+        let mut sys = Fake::default();
+        r.on_event(ShellEvent::Reconcile { startup: true }, &mut sys);
+        start(&mut r, &mut sys, DOFUS);
+        let state = state(&mut r, &mut sys);
+        let folder = state.as_ref().and_then(|s| s.folders.first());
+        assert_eq!(folder.map(|f| f.phase), Some(Phase::Active));
+        assert_eq!(
+            folder.map(|f| f.running.clone()),
+            Some(vec!["dofus".to_owned(), "map".to_owned()])
+        );
+        assert_eq!(state.map(|s| s.paused), Some(false));
+    }
+
+    #[test]
+    fn open_close_and_pause_act_like_the_tray() {
+        let mut r = resident(config());
+        let mut sys = Fake::default();
+        r.on_event(ShellEvent::Reconcile { startup: true }, &mut sys);
+        let open = Request::OpenFolder { folder: "f".into() };
+        assert_eq!(ask(&mut r, &mut sys, &open), Some(Response::Done));
+        assert_eq!(sys.launched, [DOFUS, MAP]);
+        let close = Request::CloseFolder { folder: "f".into() };
+        assert_eq!(ask(&mut r, &mut sys, &close), Some(Response::Done));
+        assert_eq!(sys.closed.len(), 2);
+
+        assert_eq!(ask(&mut r, &mut sys, &Request::Pause), Some(Response::Done));
+        assert_eq!(state(&mut r, &mut sys).map(|s| s.paused), Some(true));
+        assert!(matches!(
+            ask(&mut r, &mut sys, &open),
+            Some(Response::Error { .. })
+        ));
+        assert_eq!(
+            ask(&mut r, &mut sys, &Request::Resume),
+            Some(Response::Done)
+        );
+        assert_eq!(r.state(), TrayState::Active);
+    }
+
+    #[test]
+    fn unknown_folder_and_garbage_are_errors() {
+        let mut r = resident(config());
+        let mut sys = Fake::default();
+        let open = Request::OpenFolder {
+            folder: "absent".into(),
+        };
+        assert!(matches!(
+            ask(&mut r, &mut sys, &open),
+            Some(Response::Error { .. })
+        ));
+        let reply = applinker_ipc::decode::<Response>(&r.on_request(b"\x03\0\0\0abc", &mut sys));
+        assert!(matches!(reply, Ok(Response::Error { .. })));
+        assert!(sys.launched.is_empty());
+    }
+
+    #[test]
+    fn reload_applies_the_saved_config_without_launching() {
+        let mut r = resident(Config::default());
+        let mut sys = Fake::default();
+        r.on_event(ShellEvent::Reconcile { startup: true }, &mut sys);
+        assert!(matches!(
+            ask(&mut r, &mut sys, &Request::Reload),
+            Some(Response::Error { .. })
+        ));
+        r.host.disk = Some(config());
+        assert_eq!(
+            ask(&mut r, &mut sys, &Request::Reload),
+            Some(Response::Done)
+        );
+        assert!(sys.names.contains("dofus.exe"));
+        assert_eq!(state(&mut r, &mut sys).map(|s| s.folders.len()), Some(1));
+        assert!(sys.launched.is_empty());
+    }
 }

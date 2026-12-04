@@ -94,14 +94,20 @@ impl<T> Waits<T> {
 
 /// Rappel du pool de threads : uniquement un message vers le thread du résident.
 unsafe extern "system" fn on_signaled(context: *mut c_void, timed_out: u8) {
+    post_with(
+        MSG_WAIT_DONE,
+        WPARAM(context as usize),
+        LPARAM(isize::from(timed_out)),
+    );
+}
+
+/// Poste `msg` (sans paramètre) à la fenêtre du résident ; utilisable depuis un autre thread.
+pub(super) fn post(msg: u32) {
+    post_with(msg, WPARAM(0), LPARAM(0));
+}
+
+fn post_with(msg: u32, wparam: WPARAM, lparam: LPARAM) {
     let hwnd = HWND(TARGET.load(Ordering::Acquire) as *mut c_void);
     // SAFETY: message sans pointeur ; si la fenêtre n'existe plus, l'envoi échoue sans effet.
-    let _ = unsafe {
-        PostMessageW(
-            Some(hwnd),
-            MSG_WAIT_DONE,
-            WPARAM(context as usize),
-            LPARAM(isize::from(timed_out)),
-        )
-    };
+    let _ = unsafe { PostMessageW(Some(hwnd), msg, wparam, lparam) };
 }

@@ -31,6 +31,11 @@ pub trait Host {
     /// # Errors
     /// Message pour le journal ; rien n'a changé.
     fn set_folder_enabled(&mut self, folder: &FolderId, enabled: bool) -> Result<Config, String>;
+    /// Relit la configuration enregistrée par l'interface et renvoie celle à appliquer.
+    ///
+    /// # Errors
+    /// Message pour l'interface ; la configuration en cours est conservée.
+    fn reload(&mut self) -> Result<Config, String>;
 }
 
 pub struct Resident<H> {
@@ -251,6 +256,12 @@ impl<H: Host> ShellHandler for Resident<H> {
         }
     }
 
+    fn on_request(&mut self, request: &[u8], system: &mut dyn System) -> Vec<u8> {
+        let response = self.answer(request, system);
+        self.arm(system);
+        requests::encode(&response)
+    }
+
     fn on_event(&mut self, event: ShellEvent, system: &mut dyn System) -> Flow {
         match event {
             ShellEvent::Open => self.host.open(),
@@ -298,6 +309,9 @@ fn watched_names(config: &Config) -> HashSet<String> {
         .flat_map(signature::file_names)
         .collect()
 }
+
+#[path = "requests.rs"]
+mod requests;
 
 #[cfg(test)]
 #[path = "resident_tests.rs"]

@@ -18,6 +18,9 @@ impl Host for NoUi {
     fn set_folder_enabled(&mut self, _: &FolderId, _: bool) -> Result<Config, String> {
         Err("sans objet".into())
     }
+    fn reload(&mut self) -> Result<Config, String> {
+        Err("sans objet".into())
+    }
 }
 
 fn system32(exe: &str) -> String {
@@ -71,6 +74,10 @@ struct User {
 impl ShellHandler for User {
     fn view(&self) -> TrayView {
         self.resident.view()
+    }
+
+    fn on_request(&mut self, request: &[u8], sys: &mut dyn System) -> Vec<u8> {
+        self.resident.on_request(request, sys)
     }
 
     fn on_event(&mut self, event: ShellEvent, sys: &mut dyn System) -> Flow {

@@ -244,6 +244,12 @@ impl Config {
     pub fn app(&self, id: &AppId) -> Option<&App> {
         self.apps.iter().find(|a| &a.id == id)
     }
+
+    /// Recherche un dossier par identifiant.
+    #[must_use]
+    pub fn folder(&self, id: &FolderId) -> Option<&Folder> {
+        self.folders.iter().find(|f| &f.id == id)
+    }
 }
 
 fn default_true() -> bool {
