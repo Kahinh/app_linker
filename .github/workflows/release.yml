@@ -56,7 +56,7 @@ jobs:
         if: github.ref_type == 'tag'
         run: python tools/changelog.py check ${{ steps.version.outputs.version }}
       # Build propre, sans cache : rien de ce qui est publié ne vient d'un cache partagé.
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: rustup toolchain install   # version de rust-toolchain.toml
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22

@@ -19,7 +19,7 @@ use windows::core::PCWSTR;
 use super::Error;
 use super::system::{small_icon_px, taskbar};
 use crate::icons;
-use crate::shell::{FolderAction, FolderOrder, ShellEvent, TrayView};
+use crate::shell::{FolderAction, FolderOrder, ShellEvent, TrayState, TrayStatus, TrayView};
 
 /// Message de rappel de l'icône.
 pub(super) const MSG_TRAY: u32 = WM_APP + 1;
@@ -50,13 +50,13 @@ pub(super) fn click(lparam: LPARAM) -> Option<Click> {
 #[derive(Default)]
 pub(super) struct TrayIcon {
     icon: Option<HICON>,
-    shown: Option<TrayView>,
+    shown: Option<TrayStatus>,
 }
 
 impl TrayIcon {
-    pub fn add(&mut self, hwnd: HWND, view: TrayView) -> Result<(), Error> {
-        let icon = load_icon(&view)?;
-        let mut data = notify_data(hwnd, &view, icon);
+    pub fn add(&mut self, hwnd: HWND, status: TrayStatus) -> Result<(), Error> {
+        let icon = load_icon(status.state)?;
+        let mut data = notify_data(hwnd, &status, icon);
         data.uFlags |= NIF_MESSAGE;
         data.uCallbackMessage = MSG_TRAY;
         // SAFETY: structure initialisée, valide pendant l'appel.
@@ -66,36 +66,32 @@ impl TrayIcon {
             Shell_NotifyIconW(NIM_SETVERSION, &raw const data).ok()?;
         }
         self.replace(icon);
-        self.shown = Some(view);
+        self.shown = Some(status);
         Ok(())
     }
 
     /// Après un redémarrage de l'Explorateur, l'icône est à recréer entièrement.
-    pub fn readd(&mut self, hwnd: HWND, view: TrayView) {
+    pub fn readd(&mut self, hwnd: HWND, status: TrayStatus) {
         self.shown = None;
-        if let Err(e) = self.add(hwnd, view) {
+        if let Err(e) = self.add(hwnd, status) {
             log::error!("réaffichage de l'icône après redémarrage de l'Explorateur : {e}");
         }
     }
 
     /// Met l'icône à jour seulement si l'état affiché a changé.
-    pub fn refresh(&mut self, hwnd: HWND, view: TrayView) {
-        if self
-            .shown
-            .as_ref()
-            .is_some_and(|shown| !shown.icon_differs(&view))
-        {
+    pub fn refresh(&mut self, hwnd: HWND, status: TrayStatus) {
+        if self.shown.as_ref() == Some(&status) {
             return;
         }
-        let state_changed = self.shown.as_ref().map(|v| v.state) != Some(view.state);
-        if let Err(e) = self.modify(hwnd, view, state_changed) {
+        let state_changed = self.shown.as_ref().map(|v| v.state) != Some(status.state);
+        if let Err(e) = self.modify(hwnd, status, state_changed) {
             log::error!("mise à jour de l'icône : {e}");
         }
     }
 
     /// Thème de la barre des tâches changé : nouvelle icône.
-    pub fn reload(&mut self, hwnd: HWND, view: TrayView) {
-        if let Err(e) = self.modify(hwnd, view, true) {
+    pub fn reload(&mut self, hwnd: HWND, status: TrayStatus) {
+        if let Err(e) = self.modify(hwnd, status, true) {
             log::error!("changement de thème de l'icône : {e}");
         }
     }
@@ -112,19 +108,19 @@ impl TrayIcon {
         self.icon = None;
     }
 
-    fn modify(&mut self, hwnd: HWND, view: TrayView, new_icon: bool) -> Result<(), Error> {
+    fn modify(&mut self, hwnd: HWND, status: TrayStatus, new_icon: bool) -> Result<(), Error> {
         let icon = if new_icon {
-            load_icon(&view)?
+            load_icon(status.state)?
         } else {
             self.icon.unwrap_or_default()
         };
-        let data = notify_data(hwnd, &view, icon);
+        let data = notify_data(hwnd, &status, icon);
         // SAFETY: structure initialisée, valide pendant l'appel.
         unsafe { Shell_NotifyIconW(NIM_MODIFY, &raw const data) }.ok()?;
         if new_icon {
             self.replace(icon);
         }
-        self.shown = Some(view);
+        self.shown = Some(status);
         Ok(())
     }
 
@@ -258,16 +254,16 @@ unsafe fn append_folders(menu: HMENU, view: &TrayView) -> Result<(), Error> {
     Ok(())
 }
 
-fn load_icon(view: &TrayView) -> Result<HICON, Error> {
+fn load_icon(state: TrayState) -> Result<HICON, Error> {
     let wanted = small_icon_px();
     let size = icons::best_size(wanted);
-    let png = icons::png(view.state, taskbar(), size);
+    let png = icons::png(state, taskbar(), size);
     let px = i32::try_from(wanted).unwrap_or(16);
     // SAFETY: données PNG statiques et complètes ; format d'icône Win32.
     unsafe { CreateIconFromResourceEx(png, true, ICON_FORMAT, px, px, LR_DEFAULTCOLOR) }
 }
 
-fn notify_data(hwnd: HWND, view: &TrayView, icon: HICON) -> NOTIFYICONDATAW {
+fn notify_data(hwnd: HWND, status: &TrayStatus, icon: HICON) -> NOTIFYICONDATAW {
     let mut data = NOTIFYICONDATAW {
         cbSize: notify_size(),
         hWnd: hwnd,
@@ -275,7 +271,7 @@ fn notify_data(hwnd: HWND, view: &TrayView, icon: HICON) -> NOTIFYICONDATAW {
         hIcon: icon,
         ..Default::default()
     };
-    copy_truncated(&mut data.szTip, &view.tooltip);
+    copy_truncated(&mut data.szTip, &status.tooltip);
     data
 }
 

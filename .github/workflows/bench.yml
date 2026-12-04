@@ -46,7 +46,7 @@ jobs:
     timeout-minutes: ${{ fromJSON(inputs.timeout_minutes || '45') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: rustup toolchain install   # version de rust-toolchain.toml
       - run: cargo build --release --locked -p applinker
       - run: cargo build --release --locked -p applinker-platform --example fakeapp
       - name: Matériel

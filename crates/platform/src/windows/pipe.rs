@@ -70,7 +70,9 @@ pub(super) struct PipeServer {
     event: HANDLE,
     /// Adresses stables tant qu'une opération est en cours : en boîte, jamais déplacées.
     overlapped: Box<OVERLAPPED>,
-    buffer: Box<[u8]>,
+    /// Alloué à la connexion d'un client, rendu à sa déconnexion : l'interface est presque
+    /// toujours fermée (#143). Jamais redimensionné pendant une lecture.
+    buffer: Vec<u8>,
     stage: Stage,
     wait: Option<HANDLE>,
 }
@@ -94,7 +96,7 @@ impl PipeServer {
             pipe,
             event,
             overlapped: Box::default(),
-            buffer: vec![0; FRAME as usize].into_boxed_slice(),
+            buffer: Vec::new(),
             stage: Stage::Stopped,
             wait: None,
         };
@@ -202,8 +204,11 @@ impl PipeServer {
 
     fn read(&mut self) {
         self.stage = Stage::Reading;
+        if self.buffer.is_empty() {
+            self.buffer = vec![0; FRAME as usize];
+        }
         let started = self.reset_overlapped().and_then(|()| {
-            // SAFETY: tampon et `OVERLAPPED` en boîte, à adresse stable, possédés par ce serveur
+            // SAFETY: tampon (sur le tas) et `OVERLAPPED` en boîte, à adresse stable, possédés par ce serveur
             // et gardés jusqu'à la fin de la lecture (annulée et attendue dans `Drop`).
             pending_ok(unsafe {
                 ReadFile(
@@ -225,6 +230,8 @@ impl PipeServer {
         self.cancel();
         // SAFETY: pipe possédé ; sans client, l'appel échoue sans effet.
         let _ = unsafe { DisconnectNamedPipe(self.pipe) };
+        // Plus aucune opération ne le touche (annulée et attendue ci-dessus).
+        self.buffer = Vec::new();
         if let Err(e) = self.listen() {
             // Recréé à la prochaine sortie de veille ou au déverrouillage.
             self.stage = Stage::Stopped;

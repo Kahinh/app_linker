@@ -140,7 +140,7 @@ pub fn run(handler: &mut dyn ShellHandler) -> Result<(), Error> {
     with_context(ptr, |ctx| {
         // À l'ouverture de session, la barre des tâches peut ne pas être prête : l'icône sera
         // ajoutée à la réception de `TaskbarCreated`, la surveillance continue en attendant.
-        if let Err(e) = ctx.tray.add(hwnd, ctx.handler.view()) {
+        if let Err(e) = ctx.tray.add(hwnd, ctx.handler.status()) {
             log::warn!("zone de notification indisponible, icône différée : {e}");
         }
         dispatch(hwnd, ctx, ShellEvent::Reconcile { startup: true });
@@ -304,14 +304,14 @@ fn route(hwnd: HWND, ctx: &mut Context, msg: u32, wparam: WPARAM, lparam: LPARAM
         }
         // Thème, échelle ou définition changés : l'icône est redessinée (couleur, taille).
         WM_DISPLAYCHANGE | WM_DPICHANGED => {
-            ctx.tray.reload(hwnd, ctx.handler.view());
+            ctx.tray.reload(hwnd, ctx.handler.status());
             None
         }
         WM_SETTINGCHANGE
             if tray::is_theme_change(lparam)
                 || wparam.0 == SPI_SETLOGICALDPIOVERRIDE.0 as usize =>
         {
-            ctx.tray.reload(hwnd, ctx.handler.view());
+            ctx.tray.reload(hwnd, ctx.handler.status());
             None
         }
         m if m == ctx.shell_hook && wparam.0 & 0x7FFF == HSHELL_WINDOWCREATED as usize => ctx
@@ -321,7 +321,7 @@ fn route(hwnd: HWND, ctx: &mut Context, msg: u32, wparam: WPARAM, lparam: LPARAM
         // Explorateur redémarré : icône et abonnements à refaire, et ce qui a démarré sans shell
         // hook entre-temps à retrouver (audit #128).
         m if m == ctx.taskbar_created => {
-            ctx.tray.readd(hwnd, ctx.handler.view());
+            ctx.tray.readd(hwnd, ctx.handler.status());
             unsubscribe(hwnd);
             subscribe(hwnd);
             Some(ShellEvent::Reconcile { startup: false })
@@ -341,7 +341,7 @@ fn dispatch(hwnd: HWND, ctx: &mut Context, event: ShellEvent) {
     match ctx.handler.on_event(event, &mut services) {
         // SAFETY: fin de la boucle de messages de ce thread.
         Flow::Exit => unsafe { PostQuitMessage(0) },
-        Flow::Continue => ctx.tray.refresh(hwnd, ctx.handler.view()),
+        Flow::Continue => ctx.tray.refresh(hwnd, ctx.handler.status()),
     }
 }
 
@@ -359,7 +359,7 @@ fn answer(hwnd: HWND, ctx: &mut Context) {
     };
     let (response, flow) = ctx.handler.on_request(&request, &mut services);
     pipe.reply(&response);
-    ctx.tray.refresh(hwnd, ctx.handler.view());
+    ctx.tray.refresh(hwnd, ctx.handler.status());
     if flow == Flow::Exit {
         log::info!("arrêt demandé par un client du pipe");
         // SAFETY: appel sans paramètre pointeur, sur le thread de la boucle.

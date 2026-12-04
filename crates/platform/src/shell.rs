@@ -13,7 +13,7 @@ pub enum TrayState {
     Error,
 }
 
-/// Ce que l'icône et son menu doivent montrer, recalculé après chaque événement.
+/// Ce que l'icône et son menu doivent montrer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrayView {
     pub state: TrayState,
@@ -29,11 +29,22 @@ pub struct TrayView {
 }
 
 impl TrayView {
-    /// L'icône (image et info-bulle) diffère : le menu, lui, est construit à l'affichage.
+    /// La part de la vue qui concerne l'icône.
     #[must_use]
-    pub fn icon_differs(&self, other: &Self) -> bool {
-        self.state != other.state || self.tooltip != other.tooltip
+    pub fn status(&self) -> TrayStatus {
+        TrayStatus {
+            state: self.state,
+            tooltip: self.tooltip.clone(),
+        }
     }
+}
+
+/// Ce que montre l'icône (image et info-bulle), seul recalculé après chaque événement : le menu
+/// ([`TrayView`]) n'est construit qu'à son ouverture (#143).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrayStatus {
+    pub state: TrayState,
+    pub tooltip: String,
 }
 
 /// Entrée du menu qui agit sur un dossier.
@@ -182,7 +193,12 @@ pub trait System {
 
 /// Le résident, vu par la boucle de messages.
 pub trait ShellHandler {
+    /// Icône et menu complets, à l'ouverture du menu.
     fn view(&self) -> TrayView;
+    /// Icône seule, après chaque événement ; à fournir quand le menu coûte à construire.
+    fn status(&self) -> TrayStatus {
+        self.view().status()
+    }
     fn on_event(&mut self, event: ShellEvent, system: &mut dyn System) -> Flow;
     /// Demande d'un client (trame `ipc` complète) ; renvoie la trame de réponse, envoyée avant
     /// d'appliquer la suite (`Flow::Exit` : arrêt demandé).

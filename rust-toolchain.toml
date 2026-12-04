@@ -1,0 +1,6 @@
+# Toolchain épinglée : CI, préversions et releases compilent avec le même compilateur et le
+# même clippy (#143). À relever volontairement, dans une PR dédiée.
+[toolchain]
+channel = "1.97.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
