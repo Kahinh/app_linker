@@ -21,9 +21,18 @@ use velopack::{
 };
 
 /// Clé publique de signature des releases (minisign). Rotation : `docs/security.md`.
+#[cfg(not(feature = "update-test-feed"))]
 const PUBLIC_KEY: &str = "RWRPaY5t7iZtvVhFz/pMratxu8ZFrHmDV/jPcp65rb+BX7hcnqpE7Yfa";
 /// HTTPS, hôte fixé (R-U1) : la dernière release publiée.
+#[cfg(not(feature = "update-test-feed"))]
 const FEED_URL: &str = "https://github.com/kahinh/app_linker/releases/latest/download/";
+
+/// Essai N → N+1 de la CI (`tools/test-update.ps1`) : flux local signé par une clé jetable,
+/// fournie à la compilation. Jamais dans une release (le workflow de release le vérifie).
+#[cfg(feature = "update-test-feed")]
+const PUBLIC_KEY: &str = env!("APPLINKER_UPDATE_TEST_KEY");
+#[cfg(feature = "update-test-feed")]
+const FEED_URL: &str = "http://127.0.0.1:8765/";
 
 /// Identifiant du paquet Velopack (`tools/package.ps1`).
 const PACKAGE_ID: &str = "AppLinker.App";
@@ -223,7 +232,8 @@ mod tests {
             verify(br#"{"Assets":[{}]}"#, SIGNATURE, TEST_KEY).is_err(),
             "altéré"
         );
-        assert!(verify(SIGNED, SIGNATURE, PUBLIC_KEY).is_err(), "autre clé");
+        let other = "RWRPaY5t7iZtvVhFz/pMratxu8ZFrHmDV/jPcp65rb+BX7hcnqpE7Yfa";
+        assert!(verify(SIGNED, SIGNATURE, other).is_err(), "autre clé");
         assert!(verify(SIGNED, "pas une signature", TEST_KEY).is_err());
         assert!(verify(SIGNED, "", TEST_KEY).is_err());
     }

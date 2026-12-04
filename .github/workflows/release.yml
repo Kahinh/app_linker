@@ -72,6 +72,13 @@ jobs:
         working-directory: ui
       - run: cargo build --release --locked
         working-directory: ui/src-tauri
+      # La mise à jour d'une release vise GitHub avec la vraie clé, jamais le flux d'essai de la CI.
+      - name: Interface sans le flux d'essai de mise à jour
+        shell: pwsh
+        run: |
+          if (Select-String -Path ui/src-tauri/target/release/applinker-ui.exe -Pattern '127.0.0.1:8765' -SimpleMatch -Quiet) {
+            "::error::interface compilée avec update-test-feed"; exit 1
+          }
       - name: Conso au repos
         shell: pwsh
         run: ./tools/measure-idle.ps1 -Exe target/release/applinker.exe -Seconds 60

@@ -164,6 +164,26 @@ jobs:
           name: applinker-ui-${{ github.sha }}
           path: ui/src-tauri/target/release/applinker-ui.exe
           retention-days: 14
+      # Interface d'essai de la mise à jour (#35) : flux local, clé jetable générée ici.
+      - name: Interface d'essai de mise à jour (flux local, clé jetable)
+        shell: pwsh
+        run: |
+          $out = New-Item -ItemType Directory -Force update-test
+          $key = Join-Path $out 'update-test.key'
+          Push-Location ui
+          npx tauri signer generate --ci -p dryrun -w $key
+          Pop-Location
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $pub = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((Get-Content "$key.pub" -Raw).Trim()))
+          $env:APPLINKER_UPDATE_TEST_KEY = ($pub -split "`n")[1].Trim()
+          cargo build --release --locked --features update-test-feed --manifest-path ui/src-tauri/Cargo.toml
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item ui/src-tauri/target/release/applinker-ui.exe $out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: applinker-ui-update-test-${{ github.sha }}
+          path: update-test
+          retention-days: 3
 
   installer:
     name: Installateur (Windows)
@@ -185,3 +205,17 @@ jobs:
       - name: Installer puis désinstaller pour de vrai
         shell: pwsh
         run: ./tools/test-install.ps1 -Releases releases
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: applinker-ui-update-test-${{ github.sha }}
+          path: update-test
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: ui
+      - name: Mise à jour automatique N → N+1 pour de vrai
+        shell: pwsh
+        run: ./tools/test-update.ps1 -Resident bin/applinker.exe -Ui update-test/applinker-ui.exe -Key update-test/update-test.key

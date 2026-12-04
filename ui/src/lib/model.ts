@@ -39,6 +39,7 @@ export interface Settings {
   language: string;
   launchOnStartupReconcile?: boolean;
   notifyErrors?: boolean;
+  checkForUpdates?: boolean;
   [field: string]: unknown;
 }
 
