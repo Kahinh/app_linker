@@ -19,17 +19,32 @@ fn connect() -> Result<std::fs::File, String> {
     Err("App Linker ne tourne que sous Windows".into())
 }
 
-/// État du résident ; `None` s'il ne tourne pas (l'interface l'indique).
+/// État du résident ; `None` s'il ne tourne pas (l'interface l'indique). Une erreur s'il
+/// tourne sans répondre (pipe indisponible, #141) : l'interface le signale autrement.
 #[tauri::command(async)]
-pub fn resident_state() -> Option<State> {
+pub fn resident_state() -> Result<Option<State>, String> {
     match request(&Request::State) {
-        Ok(Response::State(state)) => Some(state),
-        Ok(_) => None,
+        Ok(Response::State(state)) => Ok(Some(state)),
+        Ok(_) => Ok(None),
+        Err(e) if is_running() => {
+            log::warn!("résident en marche mais injoignable : {e}");
+            Err(e)
+        }
         Err(e) => {
             log::info!("résident injoignable : {e}");
-            None
+            Ok(None)
         }
     }
+}
+
+#[cfg(windows)]
+fn is_running() -> bool {
+    applinker_platform::is_resident_running()
+}
+
+#[cfg(not(windows))]
+fn is_running() -> bool {
+    false
 }
 
 /// « Ouvrir le dossier » / « Fermer le dossier », comme depuis le menu de la zone de notification.

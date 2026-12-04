@@ -42,6 +42,9 @@ pub(super) const MSG_PIPE: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP
 const FRAME: u32 = 64 * 1024;
 /// Une réponse qui ne peut pas être écrite dans ce délai (client qui ne lit pas) est abandonnée.
 const WRITE_TIMEOUT_MS: u32 = 1_000;
+/// L'interface envoie sa demande dès la connexion : un client resté muet au-delà libère
+/// l'unique connexion pour les suivants (#141). Attente ponctuelle, seulement client connecté.
+const READ_IDLE_MS: u32 = 5_000;
 
 /// Nom du pipe de l'utilisateur courant.
 ///
@@ -97,6 +100,11 @@ impl PipeServer {
         };
         server.listen()?;
         Ok(server)
+    }
+
+    /// Plus aucune opération en cours : l'IPC est à recréer.
+    pub fn is_stopped(&self) -> bool {
+        self.stage == Stage::Stopped
     }
 
     /// L'opération en cours est terminée ; renvoie une demande complète à traiter, s'il y en a une.
@@ -189,7 +197,7 @@ impl PipeServer {
                 return Err(e);
             }
         }
-        self.arm()
+        self.arm(INFINITE)
     }
 
     fn read(&mut self) {
@@ -206,7 +214,8 @@ impl PipeServer {
                 )
             })
         });
-        if started.and_then(|()| self.arm()).is_err() {
+        // Délai écoulé : `on_signaled` trouve la lecture inachevée et libère la connexion.
+        if started.and_then(|()| self.arm(READ_IDLE_MS)).is_err() {
             self.restart();
         }
     }
@@ -217,6 +226,8 @@ impl PipeServer {
         // SAFETY: pipe possédé ; sans client, l'appel échoue sans effet.
         let _ = unsafe { DisconnectNamedPipe(self.pipe) };
         if let Err(e) = self.listen() {
+            // Recréé à la prochaine sortie de veille ou au déverrouillage.
+            self.stage = Stage::Stopped;
             log::error!("IPC indisponible : {e}");
         }
     }
@@ -230,7 +241,7 @@ impl PipeServer {
         unsafe { ResetEvent(self.event) }
     }
 
-    fn arm(&mut self) -> Result<(), Error> {
+    fn arm(&mut self, timeout_ms: u32) -> Result<(), Error> {
         let mut wait = HANDLE::default();
         // SAFETY: événement possédé, gardé jusqu'au désenregistrement ; aucun contexte.
         unsafe {
@@ -239,7 +250,7 @@ impl PipeServer {
                 self.event,
                 Some(on_signaled),
                 None,
-                INFINITE,
+                timeout_ms,
                 WT_EXECUTEONLYONCE,
             )
         }?;

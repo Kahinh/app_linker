@@ -131,7 +131,9 @@
 
   const banner = $derived(
     store.notice ??
-      (store.config && store.resident === null
+      (store.config && store.unreachable
+        ? { severity: 'warning' as const, message: t.residentUnreachable }
+        : store.config && store.resident === null
         ? { severity: 'info' as const, message: t.residentAbsent }
         : store.resident?.paused
           ? { severity: 'warning' as const, message: t.paused }

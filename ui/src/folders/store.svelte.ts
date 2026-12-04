@@ -1,8 +1,8 @@
 // État de l'écran Dossiers : configuration enregistrée, état du résident, sélection.
 // Chaque modification est enregistrée aussitôt (comme les Paramètres de Windows) ; en cas
 // d'échec, l'écran revient à la dernière configuration enregistrée et l'explique.
-import * as backend from '../lib/backend';
-import { t } from '../lib/i18n';
+import * as backend from "../lib/backend";
+import { t } from "../lib/i18n";
 import {
   type Config,
   type Folder,
@@ -11,14 +11,14 @@ import {
   restoreFolder,
   withPickedApp,
   withoutApp,
-} from '../lib/model';
-import type { PickerApp } from '../picker/search';
+} from "../lib/model";
+import type { PickerApp } from "../picker/search";
 
 /** Durée pendant laquelle « Annuler » reste proposé (suspendue au survol et au focus). */
 const UNDO_MS = 8000;
 
 export type Notice = {
-  severity: 'info' | 'warning' | 'critical' | 'success';
+  severity: "info" | "warning" | "critical" | "success";
   message: string;
   undo?: () => void;
 };
@@ -26,9 +26,11 @@ export type Notice = {
 class FoldersStore {
   config: Config | null = $state(null);
   resident: backend.ResidentState | null = $state(null);
+  /** Le résident tourne mais ne répond pas (pipe indisponible). */
+  unreachable = $state(false);
   #selected: string | null = $state(null);
   /** Page affichée à droite ; choisir un dossier ramène à `folder`. */
-  page: 'folder' | 'activity' | 'settings' = $state('folder');
+  page: "folder" | "activity" | "settings" = $state("folder");
   /** Dernières actions du résident (relues avec son état). */
   activity: backend.Activity[] = $state([]);
   #notice: Notice | null = $state(null);
@@ -44,7 +46,7 @@ class FoldersStore {
 
   set selected(id: string | null) {
     this.#selected = id;
-    this.page = 'folder';
+    this.page = "folder";
   }
 
   get notice(): Notice | null {
@@ -84,18 +86,23 @@ class FoldersStore {
       const { config, recovered } = await backend.loadConfig();
       this.config = config;
       this.selected = config.folders[0]?.id ?? null;
-      if (recovered) this.notice = { severity: 'warning', message: t.recovered };
+      if (recovered)
+        this.notice = { severity: "warning", message: t.recovered };
     } catch {
       this.unreadable = true;
-      this.notice = { severity: 'critical', message: t.loadFailed };
+      this.notice = { severity: "critical", message: t.loadFailed };
     }
     await this.refresh();
   }
 
   /** Relit l'état du résident (au retour du focus et après chaque action). */
   async refresh(): Promise<void> {
+    this.unreachable = false;
     [this.resident, this.activity] = await Promise.all([
-      backend.residentState().catch(() => null),
+      backend.residentState().catch(() => {
+        this.unreachable = true;
+        return null;
+      }),
       backend.residentActivity().catch(() => []),
     ]);
   }
@@ -111,8 +118,13 @@ class FoldersStore {
     } catch (e) {
       this.config = previous;
       const problems = (e as backend.SaveError | undefined)?.problems ?? [];
-      const detail = problems.length ? problems.join(' ; ') : String((e as backend.SaveError)?.message ?? e);
-      this.notice = { severity: 'critical', message: `${t.saveFailed} ${detail}` };
+      const detail = problems.length
+        ? problems.join(" ; ")
+        : String((e as backend.SaveError)?.message ?? e);
+      this.notice = {
+        severity: "critical",
+        message: `${t.saveFailed} ${detail}`,
+      };
       return false;
     }
   }
@@ -121,40 +133,54 @@ class FoldersStore {
     if (!this.config) return;
     const { config, index, folder } = removeFolder(this.config, id);
     if (!folder || !(await this.commit(config))) return;
-    this.selected = config.folders[Math.min(index, config.folders.length - 1)]?.id ?? null;
+    this.selected =
+      config.folders[Math.min(index, config.folders.length - 1)]?.id ?? null;
     this.notice = {
-      severity: 'info',
+      severity: "info",
       message: t.deleted(folder.name),
       undo: () => {
         if (!this.config) return;
-        void this.commit(restoreFolder(this.config, folder, index)).then((ok) => {
-          if (ok) this.selected = folder.id;
-        });
+        void this.commit(restoreFolder(this.config, folder, index)).then(
+          (ok) => {
+            if (ok) this.selected = folder.id;
+          },
+        );
         this.notice = null;
       },
     };
   }
 
   /** Ajoute des apps à un dossier (rôle « principale » : la dernière devient l'app principale). */
-  async addApps(folderId: string, picked: PickerApp[], role: 'main' | 'linked' = 'linked'): Promise<boolean> {
+  async addApps(
+    folderId: string,
+    picked: PickerApp[],
+    role: "main" | "linked" = "linked",
+  ): Promise<boolean> {
     let next = this.config;
     let folder = next?.folders.find((f) => f.id === folderId);
     if (!next || !folder || !picked.length) return false;
     for (const app of picked) {
       const result = withPickedApp(next, app);
       next = result.config;
-      if (!folder.items.includes(result.id)) folder = { ...folder, items: [...folder.items, result.id] };
-      if (role === 'main') folder = { ...folder, mainApp: result.id };
+      if (!folder.items.includes(result.id))
+        folder = { ...folder, items: [...folder.items, result.id] };
+      if (role === "main") folder = { ...folder, mainApp: result.id };
     }
     return this.commit(replaceFolder(next, folder));
   }
 
   /** Retire une app du dossier ; « Annuler » la remet à sa place. */
   async removeApp(folder: Folder, appId: string): Promise<void> {
-    if (!this.config || !(await this.commit(replaceFolder(this.config, withoutApp(folder, appId))))) return;
+    if (
+      !this.config ||
+      !(await this.commit(
+        replaceFolder(this.config, withoutApp(folder, appId)),
+      ))
+    )
+      return;
     const name = this.config.apps.find((a) => a.id === appId)?.name ?? appId;
     this.notice = {
-      severity: 'info',
+      severity: "info",
       message: t.removed(name),
       undo: () => {
         this.notice = null;
@@ -171,7 +197,10 @@ class FoldersStore {
     try {
       await backend.folderAction(id, open);
     } catch (e) {
-      this.notice = { severity: 'critical', message: `${t.actionFailed} ${String(e)}` };
+      this.notice = {
+        severity: "critical",
+        message: `${t.actionFailed} ${String(e)}`,
+      };
     }
     await this.refresh();
   }

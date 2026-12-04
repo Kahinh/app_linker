@@ -48,7 +48,7 @@ export async function saveConfig(config: Config): Promise<void> {
   await invoke('save_config', { config });
 }
 
-/** `null` si le résident ne tourne pas. */
+/** `null` si le résident ne tourne pas ; rejetée s'il tourne sans répondre. */
 export async function residentState(): Promise<ResidentState | null> {
   if (!inTauri) {
     return {

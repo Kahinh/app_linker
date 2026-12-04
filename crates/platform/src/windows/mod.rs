@@ -20,7 +20,7 @@ pub use catalog::{
     describe_file, icon_png, installed_apps, pick_file, pick_save_path, running_apps,
 };
 pub use event_loop::run;
-pub use instance::{SingleInstance, notify_running_instance};
+pub use instance::{SingleInstance, is_resident_running, notify_running_instance};
 pub use launch::{LaunchError, launch};
 pub use pipe::{connect_resident, pipe_name};
 pub use process::{CloseRequest, request_close, snapshot, terminate};

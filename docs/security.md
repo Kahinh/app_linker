@@ -39,6 +39,7 @@ App Linker s'exécute **dans la session de l'utilisateur, sans élévation**. Il
 ### IPC entre le service résident et l'interface
 - **R-I1** Canal local limité à l'utilisateur courant (pipe nommé avec descripteur de sécurité restreint au SID de l'utilisateur, `PIPE_REJECT_REMOTE_CLIENTS`).
 - **R-I2** Messages typés et bornés en taille ; toute commande invalide est rejetée et journalisée.
+- **R-I3** Une connexion à la fois : un client muet plus de 5 s est déconnecté. Si le nom du pipe est pris (par un autre compte) ou si le pipe échoue, le résident le recrée à la sortie de veille et au déverrouillage, et l'interface affiche « App Linker ne répond pas » (#141).
 
 ### Liens web (Future)
 - **R-L1** Schémas `http`/`https` par défaut ; protocoles personnalisés sur confirmation ; `file:`, `javascript:`, `data:`, `vbscript:`, `search(-ms):`, `shell:`, `hcp:`, `mk:`, `its:`, `ms-its:` et `ms-*` refusés, sauf `ms-settings:` et `ms-windows-store:` (`validate::is_allowed_uri`, audit #128).
