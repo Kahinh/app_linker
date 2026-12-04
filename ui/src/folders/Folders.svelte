@@ -2,6 +2,7 @@
   // Écran Dossiers : liste à gauche, dossier sélectionné à droite (#26).
   import InfoBar from '../lib/components/InfoBar.svelte';
   import { t } from '../lib/i18n';
+  import Settings from '../settings/Settings.svelte';
   import FirstRun from './FirstRun.svelte';
   import FolderList from './FolderList.svelte';
   import FolderView from './FolderView.svelte';
@@ -55,7 +56,9 @@
         ondismiss={() => (store.notice = null)}
       />
     {/if}
-    {#if store.folder}
+    {#if store.settings}
+      <Settings />
+    {:else if store.folder}
       {#key store.folder.id}
         <FolderView folder={store.folder} />
       {/key}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import Button from '../lib/components/Button.svelte';
   import Dialog from '../lib/components/Dialog.svelte';
+  import Switch from '../lib/components/Switch.svelte';
   import TextField from '../lib/components/TextField.svelte';
   import { t } from '../lib/i18n';
   import { type App, foldersUsing, joinArgs, replaceApp, splitArgs } from '../lib/model';
@@ -14,6 +15,7 @@
   let args = $state('');
   let workingDir = $state('');
   let address = $state('');
+  let forceKill = $state(false);
   let tried = $state(false);
 
   const usedIn = $derived(app && store.config ? foldersUsing(store.config, app.id).map((f) => f.name) : []);
@@ -30,11 +32,14 @@
     args = 'exe' in launch ? joinArgs(launch.args ?? []) : '';
     workingDir = 'exe' in launch ? (launch.workingDir ?? '') : '';
     address = 'uri' in launch ? launch.uri : '';
+    forceKill = app.forceKill ?? false;
     tried = false;
   });
 
   function edited(current: App): App {
     const next: App = { ...current, name: name.trim() };
+    if (forceKill) next.forceKill = true;
+    else delete next.forceKill;
     if ('exe' in current.launch) {
       const launch: App['launch'] = { exe: file.trim() };
       const list = splitArgs(args);
@@ -67,6 +72,12 @@
       {:else}
         <p class="secondary type-caption">{t.app.store} · {app.launch.aumid}</p>
       {/if}
+      {#if !('uri' in app.launch)}
+        <div class="option">
+          <Switch label={t.app.forceKill} bind:checked={forceKill} />
+          <p class="secondary type-caption">{t.app.forceKillHint}</p>
+        </div>
+      {/if}
       {#if usedIn.length}<p class="secondary type-caption">{t.app.usedIn(usedIn.join(', '))}</p>{/if}
     </form>
   {/if}
@@ -85,5 +96,10 @@
   p {
     margin: 0;
     overflow-wrap: anywhere;
+  }
+  .option {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
   }
 </style>

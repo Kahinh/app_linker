@@ -57,6 +57,14 @@ export async function folderAction(folder: string, open: boolean): Promise<void>
   if (inTauri) await invoke('folder_action', { folder, open });
 }
 
+export async function about(): Promise<{ version: string }> {
+  return inTauri ? invoke('about') : { version: '0.0.0-dev' };
+}
+
+export async function openLogs(): Promise<void> {
+  if (inTauri) await invoke('open_logs');
+}
+
 const icons = new Map<string, Promise<string | null>>();
 
 /**

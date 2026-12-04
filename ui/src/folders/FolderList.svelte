@@ -1,6 +1,7 @@
 <script lang="ts">
   import NavItem from '../lib/components/NavItem.svelte';
   import Button from '../lib/components/Button.svelte';
+  import Icon from '../lib/Icon.svelte';
   import { t } from '../lib/i18n';
   import AppStack from './AppStack.svelte';
   import { store } from './store.svelte';
@@ -26,7 +27,7 @@
         <NavItem
           label={folder.name}
           detail={summary(folder.id, folder.mode, folder.items, folder.enabled)}
-          selected={store.selected === folder.id}
+          selected={!store.settings && store.selected === folder.id}
           status={!folder.enabled ? 'off' : phase !== 'idle' ? 'open' : undefined}
           statusLabel={phase !== 'idle' ? t.open : undefined}
           onclick={() => (store.selected = folder.id)}
@@ -38,6 +39,9 @@
   </ul>
   <div class="footer">
     <Button variant="subtle" icon="add" onclick={oncreate}>{t.newFolder}</Button>
+    <NavItem label={t.settings.title} selected={store.settings} onclick={() => (store.settings = true)}>
+      {#snippet leading()}<Icon name="settings" />{/snippet}
+    </NavItem>
   </div>
 </nav>
 
@@ -66,7 +70,14 @@
     list-style: none;
   }
   .footer {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-1);
     margin-block-start: auto;
     padding-block-start: var(--space-3);
+  }
+  .footer > :global(.button) {
+    align-self: flex-start;
   }
 </style>
