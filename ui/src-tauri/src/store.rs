@@ -29,6 +29,7 @@ pub struct Loaded {
 #[tauri::command(async)]
 pub fn load_config(store: State<'_, Store>) -> Result<Loaded, String> {
     let loaded = with_store(&store, ConfigStore::load).map_err(|e| e.to_string())?;
+    log::info!("configuration lue ({} ms)", crate::elapsed_ms());
     Ok(Loaded {
         config: loaded.config,
         recovered: loaded.primary_error.is_some(),

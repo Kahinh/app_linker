@@ -15,7 +15,7 @@ export async function followAppearance(doc: Document): Promise<void> {
 
 /** Premier rendu, données chargées : horodaté dans le journal pour décomposer l'ouverture (#142). */
 export function pageReady(): void {
-  if (inTauri) void invoke('page_ready').catch(() => {});
+  if (inTauri) void invoke('page_ready').catch((e) => console.error('page_ready', e));
 }
 
 /** Erreurs de la page vers le journal de l'interface (diagnostic sans télémétrie). */
