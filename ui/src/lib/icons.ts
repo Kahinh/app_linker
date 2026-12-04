@@ -3,7 +3,9 @@ import add from '@fluentui/svg-icons/icons/add_20_regular.svg?raw';
 import arrowRight from '@fluentui/svg-icons/icons/arrow_right_20_regular.svg?raw';
 import arrowRepeat from '@fluentui/svg-icons/icons/arrow_repeat_all_20_regular.svg?raw';
 import checkmark from '@fluentui/svg-icons/icons/checkmark_20_regular.svg?raw';
+import chevronDown from '@fluentui/svg-icons/icons/chevron_down_20_regular.svg?raw';
 import chevronRight from '@fluentui/svg-icons/icons/chevron_right_20_regular.svg?raw';
+import chevronUp from '@fluentui/svg-icons/icons/chevron_up_20_regular.svg?raw';
 import deleteIcon from '@fluentui/svg-icons/icons/delete_20_regular.svg?raw';
 import dismiss from '@fluentui/svg-icons/icons/dismiss_20_regular.svg?raw';
 import errorCircle from '@fluentui/svg-icons/icons/error_circle_20_regular.svg?raw';
@@ -19,7 +21,9 @@ export const icons = {
   arrowRight,
   arrowRepeat,
   checkmark,
+  chevronDown,
   chevronRight,
+  chevronUp,
   delete: deleteIcon,
   dismiss,
   errorCircle,

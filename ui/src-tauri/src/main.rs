@@ -5,6 +5,8 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod appearance;
+mod resident;
+mod store;
 mod window;
 
 fn main() {
@@ -13,7 +15,14 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             window::bring_to_front(app)
         }))
-        .invoke_handler(tauri::generate_handler![appearance::appearance])
+        .manage(store::Store::new())
+        .invoke_handler(tauri::generate_handler![
+            appearance::appearance,
+            store::load_config,
+            store::save_config,
+            resident::resident_state,
+            resident::folder_action,
+        ])
         .setup(|app| Ok(window::create(app.handle())?))
         .run(tauri::generate_context!());
     if let Err(e) = result {

@@ -3,9 +3,16 @@
     checked = $bindable(false),
     label,
     disabled = false,
+    hideLabel = false,
     onchange,
-  }: { checked?: boolean; label: string; disabled?: boolean; onchange?: (checked: boolean) => void } =
-    $props();
+  }: {
+    checked?: boolean;
+    label: string;
+    disabled?: boolean;
+    /** Libellé déjà visible à côté : gardé pour les lecteurs d'écran seulement. */
+    hideLabel?: boolean;
+    onchange?: (checked: boolean) => void;
+  } = $props();
 
   function toggle() {
     checked = !checked;
@@ -15,7 +22,7 @@
 
 <button class="switch" role="switch" aria-checked={checked} {disabled} onclick={toggle}>
   <span class="track" aria-hidden="true"><span class="thumb"></span></span>
-  <span class="label">{label}</span>
+  <span class={hideLabel ? 'visually-hidden' : 'label'}>{label}</span>
 </button>
 
 <style>

@@ -1,0 +1,168 @@
+// Modèle de configuration côté interface (miroir de `crates/core/src/model.rs`, JSON camelCase)
+// et opérations pures sur les dossiers. La validation qui fait foi reste celle du cœur, appliquée
+// à l'enregistrement ; ici, seulement ce qu'il faut pour guider la saisie.
+
+export type Mode = 'group' | 'main';
+export type ClosePolicy = 'withMain' | 'anyApp' | 'lastTrigger' | 'never';
+export type CloseScope = 'openedByAppLinker' | 'all';
+
+export type LaunchTarget =
+  | { exe: string; args?: string[]; workingDir?: string }
+  | { uri: string }
+  | { aumid: string };
+
+export interface App {
+  id: string;
+  name: string;
+  launch: LaunchTarget;
+  detect?: string[];
+  startMinimized?: boolean;
+  [field: string]: unknown;
+}
+
+export interface Folder {
+  id: string;
+  name: string;
+  mode: Mode;
+  mainApp?: string;
+  items: string[];
+  enabled: boolean;
+  closePolicy?: ClosePolicy;
+  closeScope?: CloseScope;
+  closeDelayMs?: number;
+}
+
+export interface Settings {
+  startWithWindows: boolean;
+  closeDelayMs: number;
+  language: string;
+  [field: string]: unknown;
+}
+
+export interface Config {
+  schemaVersion: number;
+  settings: Settings;
+  apps: App[];
+  folders: Folder[];
+  [field: string]: unknown;
+}
+
+/** Politique appliquée quand aucune n'est choisie (`Folder::effective_close_policy`). */
+export function closePolicy(folder: Pick<Folder, 'mode' | 'closePolicy'>): ClosePolicy {
+  return folder.closePolicy ?? (folder.mode === 'main' ? 'withMain' : 'anyApp');
+}
+
+/** Portée appliquée quand aucune n'est choisie (`Folder::effective_close_scope`). */
+export function closeScope(folder: Pick<Folder, 'mode' | 'closePolicy' | 'closeScope'>): CloseScope {
+  return folder.closeScope ?? (closePolicy(folder) === 'anyApp' ? 'all' : 'openedByAppLinker');
+}
+
+export function policiesFor(mode: Mode): ClosePolicy[] {
+  return mode === 'main' ? ['withMain', 'never'] : ['anyApp', 'lastTrigger', 'never'];
+}
+
+/** Change de mode en gardant un dossier cohérent : app principale et politique adaptées. */
+export function withMode(folder: Folder, mode: Mode): Folder {
+  if (folder.mode === mode) return folder;
+  const next: Folder = { ...folder, mode };
+  if (mode === 'main') next.mainApp = folder.items[0];
+  else delete next.mainApp;
+  if (next.closePolicy && !policiesFor(mode).includes(next.closePolicy)) delete next.closePolicy;
+  return next;
+}
+
+/** Identifiant stable dérivé du nom, unique parmi `taken`. */
+export function newId(name: string, taken: Iterable<string>): string {
+  const used = new Set(taken);
+  const base =
+    name
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'dossier';
+  let id = base;
+  for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
+  return id;
+}
+
+export interface FolderDraft {
+  name: string;
+  mode: Mode;
+  items: string[];
+  mainApp?: string;
+  closePolicy: ClosePolicy;
+  closeScope: CloseScope;
+}
+
+export type DraftProblem = 'name' | 'items' | 'mainApp';
+
+/** Ce qui empêche encore de créer le dossier (vide si tout va bien). */
+export function draftProblems(draft: FolderDraft): DraftProblem[] {
+  const problems: DraftProblem[] = [];
+  if (!draft.name.trim()) problems.push('name');
+  if (draft.items.length < 2) problems.push('items');
+  if (draft.mode === 'main' && !(draft.mainApp && draft.items.includes(draft.mainApp))) {
+    problems.push('mainApp');
+  }
+  return problems;
+}
+
+/** Dossier créé à partir d'un brouillon valide ; les choix par défaut ne sont pas écrits. */
+export function folderFromDraft(draft: FolderDraft, taken: Iterable<string>): Folder {
+  const folder: Folder = {
+    id: newId(draft.name, taken),
+    name: draft.name.trim(),
+    mode: draft.mode,
+    items: [...draft.items],
+    enabled: true,
+  };
+  if (draft.mode === 'main') folder.mainApp = draft.mainApp;
+  return withClose(folder, draft.closePolicy, draft.closeScope);
+}
+
+/** Options de fermeture ; une valeur égale au défaut du mode est omise du fichier. */
+export function withClose(folder: Folder, policy: ClosePolicy, scope: CloseScope): Folder {
+  const next: Folder = { ...folder, closePolicy: policy };
+  if (policy === closePolicy({ mode: folder.mode })) delete next.closePolicy;
+  next.closeScope = scope;
+  if (scope === closeScope({ mode: folder.mode, closePolicy: next.closePolicy })) delete next.closeScope;
+  return next;
+}
+
+export function replaceFolder(config: Config, folder: Folder): Config {
+  return { ...config, folders: config.folders.map((f) => (f.id === folder.id ? folder : f)) };
+}
+
+export function moveFolder(config: Config, id: string, delta: -1 | 1): Config {
+  const from = config.folders.findIndex((f) => f.id === id);
+  const to = from + delta;
+  const moved = config.folders[from];
+  if (!moved || to < 0 || to >= config.folders.length) return config;
+  const folders = config.folders.filter((f) => f.id !== id);
+  folders.splice(to, 0, moved);
+  return { ...config, folders };
+}
+
+/** Supprime un dossier ; ses apps restent définies (elles peuvent servir ailleurs). */
+export function removeFolder(config: Config, id: string): { config: Config; index: number; folder?: Folder } {
+  const index = config.folders.findIndex((f) => f.id === id);
+  if (index < 0) return { config, index };
+  const folders = config.folders.filter((f) => f.id !== id);
+  return { config: { ...config, folders }, index, folder: config.folders[index] };
+}
+
+/** Annule une suppression : le dossier revient à sa place. */
+export function restoreFolder(config: Config, folder: Folder, index: number): Config {
+  const folders = [...config.folders];
+  folders.splice(Math.min(index, folders.length), 0, folder);
+  return { ...config, folders };
+}
+
+/** Texte secondaire d'une app : sa cible de lancement. */
+export function targetOf(app: App): string {
+  const launch = app.launch;
+  if ('exe' in launch) return launch.exe;
+  if ('uri' in launch) return launch.uri;
+  return launch.aumid;
+}
