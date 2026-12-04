@@ -2,6 +2,7 @@ name: Banc de validation
 
 # Banc de la V0.6 (#38) : repos de 10 min et 100 cycles d'ouverture et de fermeture avec le vrai
 # résident. Trop long pour chaque PR : lancé à la main, ou par une PR qui touche le banc.
+# Endurance (#128) : rondes de cycles séparées de repos, sur plusieurs heures (docs/audit/2026-12.md).
 # Résultats dans le résumé du job ; rapport de référence : docs/bench/v0.6.md.
 on:
   workflow_dispatch:
@@ -10,8 +11,17 @@ on:
         description: Durée de la mesure au repos (s)
         default: '600'
       cycles:
-        description: Nombre de cycles
+        description: Nombre de cycles (par ronde)
         default: '100'
+      rounds:
+        description: Endurance — nombre de rondes de cycles (1 = banc simple)
+        default: '1'
+      pause_seconds:
+        description: Endurance — repos entre deux rondes (s)
+        default: '0'
+      timeout_minutes:
+        description: Durée maximale du job (min, 350 au plus sur un runner GitHub)
+        default: '45'
   pull_request:
     paths:
       - .github/workflows/bench.yml
@@ -33,7 +43,7 @@ jobs:
   bench:
     name: Repos et cycles (Windows)
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: ${{ fromJSON(inputs.timeout_minutes || '45') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install stable --profile minimal && rustup default stable
@@ -49,10 +59,20 @@ jobs:
             Tee-Object -Append $env:GITHUB_STEP_SUMMARY
       - name: Repos
         shell: pwsh
-        run: ./tools/measure-idle.ps1 -Exe target/release/applinker.exe -Seconds ${{ inputs.idle_seconds || '600' }}
+        env:
+          IDLE_SECONDS: ${{ inputs.idle_seconds || '600' }}
+        run: ./tools/measure-idle.ps1 -Exe target/release/applinker.exe -Seconds ([int] $env:IDLE_SECONDS)
       - name: Cycles
         shell: pwsh
-        run: ./tools/bench-cycles.ps1 -Exe target/release/applinker.exe -FakeApp target/release/examples/fakeapp.exe -Cycles ${{ inputs.cycles || '100' }}
+        # Entrées passées par l'environnement et converties en entiers : jamais interpolées dans le script.
+        env:
+          CYCLES: ${{ inputs.cycles || '100' }}
+          ROUNDS: ${{ inputs.rounds || '1' }}
+          PAUSE_SECONDS: ${{ inputs.pause_seconds || '0' }}
+        run: >-
+          ./tools/bench-cycles.ps1 -Exe target/release/applinker.exe
+          -FakeApp target/release/examples/fakeapp.exe -Cycles ([int] $env:CYCLES)
+          -Rounds ([int] $env:ROUNDS) -PauseSeconds ([int] $env:PAUSE_SECONDS)
       - name: Traces du banc
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
