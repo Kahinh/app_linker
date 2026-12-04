@@ -104,6 +104,17 @@ $yes = { param($ok) if ($ok) { 'oui' } else { 'NON' } }
     "| Processus terminé à la fermeture | $(& $yes $cold.Closed) | $(& $yes $warm.Closed) | oui |",
     "| WebView2 restants après fermeture | $($cold.Left) | $($warm.Left) | 0 |"
 ) | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+# Console de la page (erreurs JavaScript, appels refusés) : lancement à part, journal Chromium
+# activé, pour ne pas fausser les mesures ci-dessus.
+$console = Join-Path $env:LOCALAPPDATA 'webview-console.log'
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--enable-logging --v=0 --log-file=`"$console`""
+$diag = Start-Process -FilePath $Exe -PassThru
+Start-Sleep -Seconds 6
+Stop-Process -Id $diag.Id -Force -ErrorAction SilentlyContinue
+Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
+$messages = @(Get-Content $console -ErrorAction SilentlyContinue | Where-Object { $_ -match 'CONSOLE|ERROR' }) | Select-Object -First 20
+if ($messages) { (@('', 'Console de la page :', '```') + $messages + '```') | Tee-Object -Append $env:GITHUB_STEP_SUMMARY }
+
 # Décomposition de la dernière ouverture (à chaud), d'après le journal de l'interface.
 $log = Join-Path $env:LOCALAPPDATA 'AppLinker\logs\ui\applinker.log'
 $lines = @(Get-Content $log -ErrorAction SilentlyContinue)
