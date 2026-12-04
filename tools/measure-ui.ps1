@@ -72,7 +72,9 @@ function Cycle {
     [void][Native.Win]::PostMessage($main.Handle, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)   # WM_CLOSE, comme le bouton ×
     $closed = $proc.WaitForExit(10000)
     if (-not $closed) { Stop-Process -Id $proc.Id -Force }
-    Start-Sleep -Seconds 2   # les processus WebView2 suivent leur hôte
+    # Les processus WebView2 suivent leur hôte, plus ou moins vite selon la charge de la machine.
+    $left = [Diagnostics.Stopwatch]::StartNew()
+    while (@(WebViews).Count -gt 0 -and $left.ElapsedMilliseconds -lt 10000) { Start-Sleep -Milliseconds 200 }
     [pscustomobject]@{
         OpenMs = $openMs
         Views  = $views.Count
