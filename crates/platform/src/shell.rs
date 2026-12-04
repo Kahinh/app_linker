@@ -127,6 +127,8 @@ pub trait System {
     fn set_watched_names(&mut self, names: HashSet<String>);
     /// Une seule échéance à la fois ; `None` l'annule.
     fn set_deadline(&mut self, at: Option<Millis>);
+    /// Notification Windows (erreur à signaler) ; un clic dessus ouvre l'interface.
+    fn notify(&mut self, title: &str, body: &str);
 }
 
 /// Le résident, vu par la boucle de messages.

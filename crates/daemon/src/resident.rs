@@ -84,11 +84,25 @@ impl<H: Host> Resident<H> {
     /// (lancé, échec, processus créé) sont réinjectés dans l'ordre.
     fn run(&mut self, first: Event, system: &mut dyn System) {
         let mut events = VecDeque::from([first]);
+        let mut notices = Vec::new();
         while let Some(event) = events.pop_front() {
             for command in self.engine.handle(event, system.now()) {
-                self.execute(command, system, &mut events);
+                match command {
+                    Command::Notify(notice) => notices.push(notice),
+                    command => self.execute(command, system, &mut events),
+                }
             }
         }
+        self.announce(&notices, system);
+    }
+
+    fn open_folders(&self) -> usize {
+        let config = self.engine.config();
+        config
+            .folders
+            .iter()
+            .filter(|f| self.engine.phase(&f.id) != FolderPhase::Idle)
+            .count()
     }
 
     fn execute(&mut self, command: Command, system: &mut dyn System, events: &mut VecDeque<Event>) {
@@ -125,7 +139,7 @@ impl<H: Host> Resident<H> {
                     );
                 }
             }
-            Command::Notify(notice) => self.notify(&notice),
+            Command::Notify(_) => {} // regroupées par `run`
         }
     }
 
@@ -136,16 +150,44 @@ impl<H: Host> Resident<H> {
             .map_or_else(|| id.0.clone(), |a| a.name.clone())
     }
 
-    /// En attendant les notifications (#30, V0.4), le journal.
-    fn notify(&self, notice: &Notice) {
-        let name = |id: &AppId| self.app_name(id);
-        match notice {
-            Notice::LaunchFailed { app, reason } => {
-                log::warn!("« {} » n'a pas pu être ouverte : {reason}", name(app))
+    /// Journalise chaque problème et le signale par une seule notification par événement
+    /// (un dossier de cinq apps en échec ne produit pas cinq notifications).
+    fn announce(&self, notices: &[Notice], system: &mut dyn System) {
+        for notice in notices {
+            match notice {
+                Notice::LaunchFailed { app, reason } => {
+                    log::warn!(
+                        "« {} » n'a pas pu être ouverte : {reason}",
+                        self.app_name(app)
+                    );
+                }
+                Notice::NotDetected { app } => {
+                    log::warn!(
+                        "« {} » a été lancée mais n'a pas été détectée",
+                        self.app_name(app)
+                    );
+                }
             }
-            Notice::NotDetected { app } => {
-                log::warn!("« {} » a été lancée mais n'a pas été détectée", name(app))
+        }
+        if !self.engine.config().settings.notify_errors {
+            return;
+        }
+        let s = self.strings;
+        match notices {
+            [] => {}
+            [Notice::LaunchFailed { app, reason }] => {
+                system.notify(&s.launch_failed.replace("{}", &self.app_name(app)), reason);
             }
+            [Notice::NotDetected { app }] => {
+                system.notify(
+                    &s.not_detected.replace("{}", &self.app_name(app)),
+                    s.not_detected_body,
+                );
+            }
+            several => system.notify(
+                &s.several_failed.replace("{}", &several.len().to_string()),
+                s.several_failed_body,
+            ),
         }
     }
 
@@ -224,13 +266,13 @@ impl<H: Host> ShellHandler for Resident<H> {
         let s = self.strings;
         let state = self.state();
         let tooltip = match state {
-            TrayState::Active => s.tooltip_active,
-            TrayState::Paused => s.tooltip_paused,
-            TrayState::Error => s.tooltip_error,
+            TrayState::Active => s.tooltip(s.tooltip_active, self.open_folders()),
+            TrayState::Paused => s.tooltip_paused.to_owned(),
+            TrayState::Error => s.tooltip_error.to_owned(),
         };
         TrayView {
             state,
-            tooltip: tooltip.to_owned(),
+            tooltip,
             open_label: s.open.to_owned(),
             toggle_label: if self.engine.is_paused() {
                 s.resume

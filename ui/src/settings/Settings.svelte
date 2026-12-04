@@ -44,6 +44,10 @@
         <p class="secondary type-caption">{t.firstRun.startupHint}</p>
       </div>
       <div class="row">
+        <Switch label={t.settings.notify} checked={settings.notifyErrors ?? true} onchange={(on) => update({ notifyErrors: on })} />
+        <p class="secondary type-caption">{t.settings.notifyHint}</p>
+      </div>
+      <div class="row">
         <span class="label" aria-hidden="true">{t.settings.language}</span>
         <SegmentedControl
           label={t.settings.language}

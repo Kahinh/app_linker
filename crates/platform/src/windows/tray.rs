@@ -4,8 +4,9 @@
 
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::UI::Shell::{
-    NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION,
-    NIN_SELECT, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
+    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIIF_RESPECT_QUIET_TIME, NIIF_WARNING,
+    NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION, NIN_BALLOONUSERCLICK, NIN_SELECT,
+    NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconFromResourceEx, CreatePopupMenu, DestroyIcon, DestroyMenu, GetCursorPos,
@@ -39,7 +40,7 @@ pub(super) enum Click {
 
 pub(super) fn click(lparam: LPARAM) -> Option<Click> {
     match (lparam.0 & 0xFFFF) as u32 {
-        WM_LBUTTONDBLCLK | NIN_KEYSELECT => Some(Click::Open),
+        WM_LBUTTONDBLCLK | NIN_KEYSELECT | NIN_BALLOONUSERCLICK => Some(Click::Open),
         WM_CONTEXTMENU => Some(Click::Menu),
         _ => None,
     }
@@ -266,6 +267,24 @@ fn notify_data(hwnd: HWND, view: &TrayView, icon: HICON) -> NOTIFYICONDATAW {
     };
     copy_truncated(&mut data.szTip, &view.tooltip);
     data
+}
+
+/// Notification de l'icône (affichée en toast par Windows 10/11, jamais pendant les heures calmes
+/// ni en plein écran).
+pub(super) fn balloon(hwnd: HWND, title: &str, body: &str) {
+    let mut data = NOTIFYICONDATAW {
+        cbSize: notify_size(),
+        hWnd: hwnd,
+        uFlags: NIF_INFO,
+        dwInfoFlags: NIIF_WARNING | NIIF_RESPECT_QUIET_TIME,
+        ..Default::default()
+    };
+    copy_truncated(&mut data.szInfoTitle, title);
+    copy_truncated(&mut data.szInfo, body);
+    // SAFETY: structure complète, icône existante de cette fenêtre.
+    if let Err(e) = unsafe { Shell_NotifyIconW(NIM_MODIFY, &raw const data) }.ok() {
+        log::warn!("notification non affichée : {e}");
+    }
 }
 
 fn notify_size() -> u32 {
