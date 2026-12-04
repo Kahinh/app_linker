@@ -5,6 +5,7 @@ use std::collections::{HashSet, VecDeque};
 use applinker_core::engine::{
     Command, Engine, Event, FolderPhase, Millis, Notice, ProcessKey, signature,
 };
+use applinker_core::trigger::Hotkey;
 use applinker_core::{AppId, Config, FolderId, LaunchTarget, LinksWindow};
 use applinker_platform::links::Request;
 use applinker_platform::shell::{
@@ -70,6 +71,8 @@ pub struct Resident<H> {
     /// Dernière réconciliation : la sortie de veille et le déverrouillage qui la suit n'en
     /// font qu'une (#143).
     last_reconcile: Option<Millis>,
+    /// Dossier de chaque raccourci global inscrit, dans l'ordre d'inscription (#66).
+    hotkeys: Vec<FolderId>,
 }
 
 /// En deçà, une réconciliation n'apprendrait rien de plus que la précédente.
@@ -96,6 +99,7 @@ impl<H: Host> Resident<H> {
             crashed: false,
             saved_launched: HashSet::new(),
             last_reconcile: None,
+            hotkeys: Vec::new(),
         }
     }
 
@@ -130,6 +134,12 @@ impl<H: Host> Resident<H> {
         if matches!(first, Event::Pause) {
             system.cancel_forced_closes();
         }
+        // Conditions d'activation (#66) : relevé à l'événement, jamais sur minuterie.
+        let environment = self
+            .engine
+            .needs_environment()
+            .then(|| system.environment());
+        self.engine.set_environment(environment);
         let mut events = VecDeque::from([first]);
         let mut notices = Vec::new();
         // Seul le moteur change l'ensemble des dossiers ouverts : un calcul par événement.
@@ -338,6 +348,7 @@ impl<H: Host> Resident<H> {
         self.last_reconcile = Some(now);
         if startup {
             system.set_watched_names(watched_names(self.engine.config()));
+            self.sync_hotkeys(system);
             // Une fois par démarrage, jamais sur minuterie : le résident reste sans réseau.
             if self.engine.config().settings.check_for_updates {
                 self.host.check_update();
@@ -374,7 +385,50 @@ impl<H: Host> Resident<H> {
         self.needs_safety_net = needs_safety_net(&config);
         system.set_watched_names(watched_names(&config));
         self.run(Event::ConfigChanged(config), system);
+        self.sync_hotkeys(system);
         self.reconcile(false, system);
+    }
+
+    /// Inscrit les raccourcis des dossiers activés ; un raccourci déjà pris par une autre app
+    /// est signalé.
+    fn sync_hotkeys(&mut self, system: &mut dyn System) {
+        let (folders, keys): (Vec<FolderId>, Vec<Hotkey>) = self
+            .engine
+            .config()
+            .folders
+            .iter()
+            .filter(|f| f.enabled)
+            .filter_map(|f| Some((f.id.clone(), Hotkey::parse(f.hotkey.as_deref()?)?)))
+            .unzip();
+        if folders.is_empty() && self.hotkeys.is_empty() {
+            return;
+        }
+        let refused = system.set_hotkeys(&keys);
+        self.hotkeys = folders;
+        let taken: Vec<String> = refused
+            .iter()
+            .filter_map(|&i| keys.get(i).map(ToString::to_string))
+            .collect();
+        if !taken.is_empty() && self.engine.config().settings.notify_errors {
+            let s = self.strings;
+            system.notify(
+                s.hotkey_taken,
+                &s.hotkey_taken_body.replace("{}", &taken.join(", ")),
+            );
+        }
+    }
+
+    /// Raccourci global : ouvre le dossier fermé, ferme le dossier ouvert.
+    fn on_hotkey(&mut self, place: usize, system: &mut dyn System) {
+        let Some(id) = self.hotkeys.get(place).cloned() else {
+            return;
+        };
+        let event = if self.engine.phase(&id) == FolderPhase::Idle {
+            Event::OpenFolder(id)
+        } else {
+            Event::CloseFolder(id)
+        };
+        self.run(event, system);
     }
 
     fn on_deadline(&mut self, system: &mut dyn System) {
@@ -468,6 +522,7 @@ impl<H: Host> ShellHandler for Resident<H> {
             ShellEvent::ProcessExited(key) => self.run(Event::Exited(key), system),
             ShellEvent::Reconcile { startup } => self.reconcile(startup, system),
             ShellEvent::Deadline => self.on_deadline(system),
+            ShellEvent::Hotkey(place) => self.on_hotkey(place, system),
         }
         self.arm(system);
         Flow::Continue

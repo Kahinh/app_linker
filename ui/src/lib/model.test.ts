@@ -6,6 +6,10 @@ import {
   type FolderDraft,
   canRemove,
   checkUrl,
+  cleanConditions,
+  fromClock,
+  hotkeyOf,
+  toClock,
   closePolicy,
   closeScope,
   draftProblems,
@@ -209,4 +213,18 @@ test('liens d’un dossier : ajout, ordre, retrait sans orphelin', () => {
   c = withoutLink(c, f(), 'exemple-com');
   assert.deepEqual(f().links, ['exemple-com-2']);
   assert.deepEqual(c.links?.map((l) => l.id), ['exemple-com-2'], 'plus utilisé : retiré');
+});
+
+test('déclenchement : raccourci saisi, heures, conditions vides omises', () => {
+  const key = (code: string, mods: Partial<Record<'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey', boolean>> = {}) =>
+    hotkeyOf({ code, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods });
+  assert.equal(key('KeyD', { ctrlKey: true, altKey: true }), 'Ctrl+Alt+D');
+  assert.equal(key('F12', { metaKey: true, shiftKey: true }), 'Shift+Win+F12');
+  assert.equal(key('KeyD', { shiftKey: true }), null, 'Maj seule volerait une lettre');
+  assert.equal(key('ControlLeft', { ctrlKey: true }), null, 'combinaison pas encore complète');
+  assert.equal(toClock(18 * 60 + 5), '18:05');
+  assert.equal(fromClock('07:30'), 450);
+  assert.equal(fromClock('24:00'), undefined);
+  assert.equal(cleanConditions({ days: [1, 2, 3, 4, 5, 6, 7], onAcPower: false }), undefined);
+  assert.deepEqual(cleanConditions({ days: [5, 1], externalDisplay: true }), { days: [1, 5], externalDisplay: true });
 });

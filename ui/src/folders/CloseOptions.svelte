@@ -1,7 +1,7 @@
 <script lang="ts">
   // Options de fermeture, dans le parcours de création comme dans le dossier (#26, #67) :
   // une phrase d'exemple concrète sous chaque choix, valeur par défaut adaptée au mode.
-  import Switch from '../lib/components/Switch.svelte';
+  import OptionSwitch from '../lib/components/OptionSwitch.svelte';
   import { t } from '../lib/i18n';
   import { type ClosePolicy, type CloseScope, type Mode, policiesFor } from '../lib/model';
 
@@ -28,7 +28,7 @@
     p === 'withMain' ? t.policyExample.withMain(mainName ?? t.mainApp) : t.policyExample[p];
 </script>
 
-<fieldset class="options">
+<fieldset class="panel">
   <legend class="type-body-strong">{t.onClose}</legend>
   {#each policiesFor(mode) as p (p)}
     <label class="choice">
@@ -40,19 +40,13 @@
     </label>
   {/each}
   {#if policy !== 'never'}
-    <div class="divider" role="presentation"></div>
-    <div class="scope">
-      <span class="text">
-        <span>{t.closeAll}</span>
-        <span class="type-caption secondary">{t.closeAllHint}</span>
-      </span>
-      <Switch
-        label={t.closeAll}
-        hideLabel
-        checked={scope === 'all'}
-        onchange={(all) => onchange(policy, all ? 'all' : 'openedByAppLinker')}
-      />
-    </div>
+    <div class="panel-divider" role="presentation"></div>
+    <OptionSwitch
+      label={t.closeAll}
+      hint={t.closeAllHint}
+      checked={scope === 'all'}
+      onchange={(all) => onchange(policy, all ? 'all' : 'openedByAppLinker')}
+    />
     {#if delayMs !== undefined}
       <p class="type-caption secondary delay">{t.closeDelay(Math.round(delayMs / 1000))}</p>
     {/if}
@@ -60,21 +54,6 @@
 </fieldset>
 
 <style>
-  .options {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    margin: 0;
-    padding: var(--space-4);
-    border: 1px solid var(--color-stroke-card);
-    border-radius: var(--radius-card);
-    background: var(--color-bg-layer);
-  }
-  legend {
-    float: inline-start;
-    padding: 0;
-    margin-block-end: var(--space-1);
-  }
   .choice {
     display: flex;
     gap: var(--space-3);
@@ -90,16 +69,6 @@
   .text {
     display: flex;
     flex-direction: column;
-  }
-  .divider {
-    block-size: 1px;
-    background: var(--color-stroke-divider);
-  }
-  .scope {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
   }
   .delay {
     margin: 0;

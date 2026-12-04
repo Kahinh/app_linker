@@ -4,6 +4,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::trigger::Conditions;
+
 /// Version du schéma de configuration produite par ce code.
 pub const SCHEMA_VERSION: u32 = 2;
 
@@ -195,6 +197,15 @@ pub struct Folder {
     pub links: Vec<LinkId>,
     #[serde(default, skip_serializing_if = "is_dedicated")]
     pub links_window: LinksWindow,
+    /// Les apps qu'App Linker ouvre pour ce dossier peuvent déclencher d'autres dossiers (#66).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub cascade: bool,
+    /// Conditions pour qu'un déclencheur active le dossier (#66).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conditions: Option<Conditions>,
+    /// Raccourci clavier global qui ouvre ou ferme le dossier (`Ctrl+Alt+D`, #66).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hotkey: Option<String>,
 }
 
 impl Folder {

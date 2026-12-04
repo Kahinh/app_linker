@@ -4,6 +4,7 @@ mod appearance;
 mod autostart;
 mod browsers;
 mod catalog;
+mod environment;
 mod event_loop;
 mod instance;
 mod launch;

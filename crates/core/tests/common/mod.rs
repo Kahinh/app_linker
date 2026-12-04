@@ -23,6 +23,9 @@ pub fn main_folder(id: &str, main: &str, items: &[&str]) -> Folder {
         close_delay_ms: None,
         links: Vec::new(),
         links_window: applinker_core::model::LinksWindow::Dedicated,
+        cascade: false,
+        conditions: None,
+        hotkey: None,
     }
 }
 

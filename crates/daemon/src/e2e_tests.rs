@@ -103,6 +103,9 @@ fn folder_of(main: App, linked: App) -> Config {
             close_delay_ms: Some(200),
             links: Vec::new(),
             links_window: applinker_core::model::LinksWindow::Dedicated,
+            cascade: false,
+            conditions: None,
+            hotkey: None,
         }],
         ..Config::default()
     }

@@ -36,6 +36,57 @@ export interface Folder {
   links?: string[];
   /** Absent : une nouvelle fenêtre par navigateur. */
   linksWindow?: LinksWindow;
+  /** Les apps ouvertes par ce dossier peuvent ouvrir d'autres dossiers (#66). */
+  cascade?: boolean;
+  conditions?: Conditions;
+  /** Raccourci global, ex. `Ctrl+Alt+D`. */
+  hotkey?: string;
+}
+
+/** Conditions pour qu'un déclencheur ouvre le dossier (#66). */
+export interface Conditions {
+  /** Minutes depuis minuit, fin exclue ; peut passer minuit. */
+  hours?: { from: number; to: number };
+  /** 1 = lundi … 7 = dimanche ; absent : tous les jours. */
+  days?: number[];
+  onAcPower?: boolean;
+  externalDisplay?: boolean;
+}
+
+/** Conditions sans champ vide ; aucune : `undefined` (rien n'est écrit dans le fichier). */
+export function cleanConditions(c: Conditions): Conditions | undefined {
+  const next: Conditions = {};
+  if (c.hours) next.hours = c.hours;
+  if (c.days?.length && c.days.length < 7) next.days = [...c.days].sort((a, b) => a - b);
+  if (c.onAcPower) next.onAcPower = true;
+  if (c.externalDisplay) next.externalDisplay = true;
+  return Object.keys(next).length ? next : undefined;
+}
+
+/** `HH:MM` ↔ minutes depuis minuit. */
+export function toClock(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  return `${String(h).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+}
+export function fromClock(text: string): number | undefined {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(text);
+  if (!m) return undefined;
+  const minutes = Number(m[1]) * 60 + Number(m[2]);
+  return Number(m[1]) < 24 && Number(m[2]) < 60 ? minutes : undefined;
+}
+
+const HOTKEY_KEY = /^(?:Key([A-Z])|Digit([0-9])|(F(?:[1-9]|1[0-9]|2[0-4])))$/;
+
+/**
+ * Raccourci saisi au clavier, au format du fichier (`Ctrl+Alt+D`) ; `null` tant que la combinaison
+ * n'est pas complète ou valable (il faut Ctrl, Alt ou Win, comme `Hotkey::parse`).
+ */
+export function hotkeyOf(e: Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey'>): string | null {
+  const m = HOTKEY_KEY.exec(e.code);
+  if (!m || !(e.ctrlKey || e.altKey || e.metaKey)) return null;
+  const key = m[1] ?? m[2] ?? m[3] ?? '';
+  const parts = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Win', key];
+  return parts.filter(Boolean).join('+');
 }
 
 /** Site ouvert dans un navigateur : jamais déclencheur, jamais fermé. */
