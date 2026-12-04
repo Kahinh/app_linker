@@ -37,6 +37,7 @@ vpk pack `
     --packVersion $Version `
     --packDir $stage `
     --mainExe applinker.exe `
+    --runtime win-x64 `
     --packTitle 'App Linker' `
     --packAuthors 'App Linker' `
     --icon ui/src-tauri/icons/icon.ico `

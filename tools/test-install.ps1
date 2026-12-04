@@ -36,7 +36,13 @@ function Install([string] $label) {
     Check "$label : raccourci du menu Démarrer" (Test-Path $shortcut)
     $entry = Uninstall-Entry
     Check "$label : entrée « Applications installées » (sans droits admin, HKCU)" ([bool] $entry)
-    Check "$label : résident démarré après l'installation" (Wait-Until { Resident-Running })
+    # En mode silencieux, Velopack ne lance pas l'app : on la lance comme il le fait après une
+    # installation normale (premier lancement), ce qui ouvre aussi la fenêtre de bienvenue.
+    $env:VELOPACK_FIRSTRUN = 'true'
+    Start-Process "$root\current\applinker.exe"
+    Remove-Item Env:VELOPACK_FIRSTRUN
+    Check "$label : résident démarré" (Wait-Until { Resident-Running })
+    Check "$label : fenêtre de bienvenue ouverte au premier lancement" (Wait-Until { [bool] (Get-Process applinker-ui -ErrorAction SilentlyContinue) })
     $expected = "`"$root\current\applinker.exe`" --background"
     Check "$label : démarrage avec Windows vers current\applinker.exe" (Wait-Until { (Run-Value) -eq $expected })
 }
