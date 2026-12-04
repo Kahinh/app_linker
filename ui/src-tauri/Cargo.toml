@@ -22,6 +22,7 @@ applinker-platform = { path = "../../crates/platform" }
 log = { version = "0.4.35", default-features = false }
 serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
 tauri = { version = "2.12.7", default-features = false, features = ["wry", "common-controls-v6", "compression"] }
+tauri-plugin-single-instance = { version = "2.5.5", default-features = false }
 
 [lints.rust]
 unsafe_code = "forbid"

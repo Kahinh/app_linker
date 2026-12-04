@@ -10,12 +10,12 @@ description: Budgets de consommation d'App Linker, méthode de mesure sur Window
 | Mesure | Au repos (tray seul) | UI ouverte | Après fermeture UI |
 |---|---|---|---|
 | CPU moyen sur 10 min | < 0,1 % (normalisé tous cœurs) | — | < 0,1 % |
-| RAM privée cumulée (tous processus App Linker + WebView) | < 20 Mo, idéal < 10 Mo | à mesurer | revenue au niveau repos ± 1 Mo |
+| RAM privée cumulée (tous processus App Linker + WebView) | < 20 Mo, idéal < 10 Mo | ≈ 90 Mo mesurés (hôte + 5 WebView2, runner CI sans GPU), à ne pas dépasser sans raison | revenue au niveau repos ± 1 Mo |
 | Réveils / s | ≈ 0 | — | ≈ 0 |
 | Disque | 0 écriture hors modification de config / log d'événement | — | 0 |
 | Réseau | 0 hors vérif de mise à jour (≤ 1 / 24 h) | — | 0 |
 | Latence de réaction | < 1 s après start/stop du déclencheur | — | — |
-| Ouverture UI | < 500 ms | — | — |
+| Ouverture UI (à chaud) | < 500 ms (426 ms en CI ; ≈ 6 s au tout premier démarrage de WebView2) | — | — |
 
 ## Règles de conception
 - **Événements, pas polling.** Si un fallback de polling est inévitable : adaptatif, lent (≥ 5 s), désactivé quand aucun dossier n'est actif.
@@ -33,7 +33,8 @@ description: Budgets de consommation d'App Linker, méthode de mesure sur Window
 
 ## Mesurer (Windows)
 - **Rapide** : Gestionnaire des tâches → Détails, colonnes « Mémoire (jeu de travail privé) », « Processeur », « Handles », « Threads ».
-- **Précis** : `Get-Process -Name app_linker,msedgewebview2 | Select CPU,PrivateMemorySize64,WorkingSet64,HandleCount` toutes les 10 s pendant 10 min (script dans `docs/bench/` quand disponible).
+- **Précis** : `Get-Process -Name applinker,applinker-ui,msedgewebview2 | Select CPU,PrivateMemorySize64,WorkingSet64,HandleCount` toutes les 10 s pendant 10 min (script dans `docs/bench/` quand disponible).
+- **Interface** : `pwsh tools/measure-ui.ps1 -Exe …\applinker-ui.exe` — temps d'ouverture, RAM hôte + WebView2, absence de processus résiduels après fermeture (exécuté en CI).
 - **Profilage** : Windows Performance Recorder (`wpr -start CPU`) + WPA ; Process Explorer pour les handles.
 - **Fuites** : 100 cycles start/stop, comparer handles et RAM début/fin.
 - Toujours documenter : machine, Windows build, méthode, moyenne **et** pic.

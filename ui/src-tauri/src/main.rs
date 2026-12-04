@@ -9,6 +9,10 @@ mod window;
 
 fn main() {
     let result = tauri::Builder::default()
+        // Une seule interface : une seconde ouverture ramène la fenêtre existante au premier plan.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            window::bring_to_front(app)
+        }))
         .invoke_handler(tauri::generate_handler![appearance::appearance])
         .setup(|app| Ok(window::create(app.handle())?))
         .run(tauri::generate_context!());
