@@ -31,7 +31,7 @@ App Linker s'exécute **dans la session de l'utilisateur, sans élévation**. Il
 
 ### Configuration
 - **R-C1** Fichier dans le profil utilisateur, ACL héritées (lisible par l'utilisateur seul).
-- **R-C2** Parseur strict : types et tailles bornés, chemins absolus exigés, champs inconnus conservés mais ignorés.
+- **R-C2** Parseur strict : fichier de 1 Mo au plus (`MAX_CONFIG_BYTES`), types et tailles bornés, chemins absolus exigés, champs inconnus conservés mais ignorés.
 - **R-C3** Une config ne peut rien déclencher au **chargement** : les lancements n'ont lieu que sur événement utilisateur (réconciliation sans lancement, spec §6).
 - **R-C4** Import (Future) : prévisualisation de tout ce qui sera lancé avant enregistrement.
 
@@ -40,7 +40,7 @@ App Linker s'exécute **dans la session de l'utilisateur, sans élévation**. Il
 - **R-I2** Messages typés et bornés en taille ; toute commande invalide est rejetée et journalisée.
 
 ### Liens web (Future)
-- **R-L1** Schémas `http`/`https` par défaut ; protocoles personnalisés sur confirmation ; `file:`, `javascript:`, `data:`, `vbscript:`, `ms-*` refusés.
+- **R-L1** Schémas `http`/`https` par défaut ; protocoles personnalisés sur confirmation ; `file:`, `javascript:`, `data:`, `vbscript:`, `search(-ms):`, `shell:`, `hcp:`, `mk:`, `its:`, `ms-its:` et `ms-*` refusés, sauf `ms-settings:` et `ms-windows-store:` (`validate::is_allowed_uri`, audit #128).
 - **R-L2** URL passées comme argument unique échappé au navigateur, jamais interprétées par un shell.
 
 ### Mise à jour (en attente, #35)
