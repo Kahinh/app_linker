@@ -6,8 +6,10 @@
 
 pub mod appearance;
 pub mod autostart;
+pub mod catalog;
 pub mod cmdline;
 pub mod icons;
+pub mod png;
 pub mod shell;
 pub mod tree;
 
@@ -16,7 +18,8 @@ mod windows;
 
 #[cfg(windows)]
 pub use windows::{
-    CloseRequest, Error, LaunchError, SingleInstance, connect_resident, launch,
-    notify_running_instance, pipe_name, prefers_french, request_close, run, snapshot,
-    supports_mica, sync_autostart, system_accent, terminate, use_per_monitor_dpi,
+    CloseRequest, Error, LaunchError, SingleInstance, connect_resident, describe_file, icon_png,
+    installed_apps, launch, notify_running_instance, pick_file, pipe_name, prefers_french,
+    request_close, run, running_apps, snapshot, supports_mica, sync_autostart, system_accent,
+    terminate, use_per_monitor_dpi,
 };
