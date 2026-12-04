@@ -134,9 +134,11 @@ pub enum CloseRequest {
 /// # Errors
 /// Processus présent mais inaccessible.
 pub fn request_close(expected: &ProcessInfo) -> Result<CloseRequest, Error> {
-    if verify(expected, PROCESS_ACCESS_RIGHTS(0))?.is_none() {
+    // Handle gardé jusqu'aux envois : tant qu'il est ouvert, Windows ne réattribue pas ce PID à
+    // un autre processus, qui recevrait sinon `WM_CLOSE` (audit #128).
+    let Some(_held) = verify(expected, PROCESS_ACCESS_RIGHTS(0))? else {
         return Ok(CloseRequest::Gone);
-    }
+    };
     let windows = main_windows(expected.key.pid);
     for hwnd in &windows {
         // SAFETY: message sans pointeur ; une fenêtre disparue fait seulement échouer l'envoi.

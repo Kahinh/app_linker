@@ -20,7 +20,7 @@ pub fn open_logs() -> Result<(), String> {
     let dir = applinker_log::default_dir().ok_or("dossier des journaux inconnu")?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     // L'Explorateur rend la main aussitôt ; on ne garde aucun processus enfant.
-    std::process::Command::new("explorer.exe")
+    std::process::Command::new(applinker_platform::explorer())
         .arg(&dir)
         .spawn()
         .map(drop)

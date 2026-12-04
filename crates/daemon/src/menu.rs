@@ -116,6 +116,7 @@ pub fn toggles(engine: &Engine) -> Vec<FolderToggle> {
         .folders
         .iter()
         .map(|f| FolderToggle {
+            folder: f.id.clone(),
             label: f.name.clone(),
             enabled: f.enabled,
         })

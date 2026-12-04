@@ -90,6 +90,41 @@ fn corrupted_primary_falls_back_to_backup() {
 }
 
 #[test]
+fn saving_over_a_corrupted_primary_keeps_the_good_backup() {
+    let t = TempDir::new();
+    let mut store = ConfigStore::new(&t.0);
+    store.save(&sample()).unwrap();
+    store.save(&sample()).unwrap();
+    fs::write(t.0.join("config.json"), "{ cassé").unwrap();
+    let mut changed = sample();
+    changed.folders[0].name = "Renommé".into();
+    let mut store = ConfigStore::new(&t.0);
+    store.load().unwrap();
+    store.save(&changed).unwrap();
+
+    fs::write(t.0.join("config.json"), "{ cassé").unwrap();
+    let loaded = ConfigStore::new(&t.0).load().unwrap();
+    assert_eq!(loaded.origin, Origin::Backup);
+    assert_eq!(
+        loaded.config,
+        sample(),
+        "la bonne sauvegarde n'a pas été écrasée"
+    );
+}
+
+#[test]
+fn oversized_file_is_refused_without_being_read() {
+    let t = TempDir::new();
+    fs::create_dir_all(&t.0).unwrap();
+    let huge = usize::try_from(applinker_config::MAX_CONFIG_BYTES).unwrap() + 1;
+    fs::write(t.0.join("config.json"), vec![b' '; huge]).unwrap();
+    assert!(matches!(
+        ConfigStore::new(&t.0).load(),
+        Err(ConfigError::TooLarge)
+    ));
+}
+
+#[test]
 fn corrupted_without_backup_is_an_error() {
     let t = TempDir::new();
     fs::create_dir_all(&t.0).unwrap();

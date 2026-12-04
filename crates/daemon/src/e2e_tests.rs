@@ -17,7 +17,9 @@ use std::time::{Duration, Instant};
 use applinker_core::engine::{ProcessInfo, ProcessKey};
 use applinker_core::{App, AppId, Config, Folder, FolderId, LaunchTarget, Mode};
 use applinker_ipc::{Activity, ActivityKind, Request, Response};
-use applinker_platform::shell::{Flow, FolderAction, ShellEvent, ShellHandler, System, TrayView};
+use applinker_platform::shell::{
+    Flow, FolderAction, FolderOrder, ShellEvent, ShellHandler, System, TrayView,
+};
 
 use crate::resident::{FORCE_AFTER_MS, Host, Resident};
 use crate::strings::FR;
@@ -258,16 +260,21 @@ impl User {
             &view.actions[..],
             [only] if only.action == FolderAction::Close && only.enabled
         );
-        let action = if startup {
-            FolderAction::Open
+        let order = if startup {
+            FolderOrder::Open
         } else if fully_open && !self.seen.closed_from_menu {
             self.seen.closed_from_menu = true;
-            FolderAction::Close
+            FolderOrder::Close
         } else {
             return;
         };
-        self.resident
-            .on_event(ShellEvent::Folder { rank: 0, action }, sys);
+        self.resident.on_event(
+            ShellEvent::Folder {
+                folder: FolderId("f".into()),
+                order,
+            },
+            sys,
+        );
         self.seen.menu = self
             .resident
             .view()

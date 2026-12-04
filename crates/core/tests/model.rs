@@ -150,6 +150,21 @@ fn uris_are_restricted() {
     assert!(!is_allowed_uri("file:///C:/evil.exe"));
     assert!(!is_allowed_uri("JavaScript:alert(1)"));
     assert!(!is_allowed_uri("pas d'adresse"));
+    for detourable in [
+        "ms-msdt:/id PCWDiagnostic",
+        "MS-AppInstaller:?source=http://x/a.appx",
+        "ms-officecmd:{}",
+        r"search-ms:query=x&crumb=location:\\attaquant\partage",
+        "shell:startup",
+        "hcp://system",
+        "its:x.chm::/a.htm",
+    ] {
+        assert!(!is_allowed_uri(detourable), "{detourable}");
+    }
+    assert!(is_allowed_uri("ms-settings:sound"));
+    assert!(is_allowed_uri(
+        "ms-windows-store://pdp/?productid=9NBLGGH4NNS1"
+    ));
 }
 
 #[test]

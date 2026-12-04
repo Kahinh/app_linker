@@ -283,10 +283,13 @@ fn route(hwnd: HWND, ctx: &mut Context, msg: u32, wparam: WPARAM, lparam: LPARAM
             .monitor
             .on_window_created(HWND(lparam.0 as *mut _))
             .map(ShellEvent::ProcessStarted),
+        // Explorateur redémarré : icône et abonnements à refaire, et ce qui a démarré sans shell
+        // hook entre-temps à retrouver (audit #128).
         m if m == ctx.taskbar_created => {
             ctx.tray.readd(hwnd, ctx.handler.view());
+            unsubscribe(hwnd);
             subscribe(hwnd);
-            None
+            Some(ShellEvent::Reconcile { startup: false })
         }
         _ => None,
     };

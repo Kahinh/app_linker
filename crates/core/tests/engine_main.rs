@@ -67,6 +67,50 @@ fn s4_reopening_during_delay_cancels_close() {
 }
 
 #[test]
+fn reopening_during_closing_reactivates_the_folder_once_closed() {
+    let mut sim = Sim::new(dofus_config());
+    let (c1, _) = sim.start(DOFUS);
+    let map = sim.complete_launch("map", MAP);
+    sim.exit(c1);
+    let out = sim.advance(5_000);
+    assert_eq!(closed_keys(&out), vec![map]);
+    assert_eq!(sim.phase("f"), FolderPhase::Closing);
+
+    let (c2, out) = sim.start(DOFUS);
+    assert!(out.is_empty(), "la fermeture demandée suit son cours");
+    let out = sim.exit(map);
+    assert_eq!(out, vec![launch("map")], "rouvert : l'app liée revient");
+    assert_eq!(sim.phase("f"), FolderPhase::Active);
+    let map = sim.complete_launch("map", MAP);
+
+    sim.exit(c2);
+    let out = sim.advance(5_000);
+    assert_eq!(
+        closed_keys(&out),
+        vec![map],
+        "et se referme avec la principale"
+    );
+}
+
+#[test]
+fn manual_close_with_the_users_main_still_open_does_not_reopen() {
+    let mut sim = Sim::new(dofus_config());
+    sim.start(DOFUS);
+    let map = sim.complete_launch("map", MAP);
+    let out = sim.send(Event::CloseFolder(applinker_core::FolderId("f".into())));
+    assert_eq!(
+        closed_keys(&out),
+        vec![map],
+        "Dofus, ouvert par l'utilisateur, reste"
+    );
+    assert!(
+        sim.exit(map).is_empty(),
+        "fermé à la main : pas de réouverture"
+    );
+    assert_eq!(sim.phase("f"), FolderPhase::Idle);
+}
+
+#[test]
 fn s5_app_opened_by_user_is_left_alone() {
     let mut sim = Sim::new(dofus_config());
     let (_, out) = sim.start(MAP);

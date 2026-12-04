@@ -153,7 +153,7 @@ impl Engine {
         let mut out = Vec::new();
         match event {
             Event::Started(info) => self.on_started(info, now, &mut out),
-            Event::Exited(key) => self.on_exited(key, now),
+            Event::Exited(key) => self.on_exited(key, now, &mut out),
             Event::Launched(app) => {
                 let grace = self
                     .config
@@ -238,17 +238,19 @@ impl Engine {
         }
     }
 
-    fn on_exited(&mut self, key: ProcessKey, now: Millis) {
+    fn on_exited(&mut self, key: ProcessKey, now: Millis, out: &mut Vec<Command>) {
         let Some(instance) = self.instances.remove(key) else {
             return;
         };
         if self.paused {
             return;
         }
-        self.closing_progress(key);
         for app in &instance.apps {
             self.on_app_exited(app, now);
         }
+        // Après : un dossier rouvert pendant sa fermeture ne doit pas réévaluer, comme s'il
+        // était actif, la sortie d'une app qu'il venait de fermer.
+        self.closing_progress(key, now, out);
     }
 
     fn on_tick(&mut self, now: Millis, out: &mut Vec<Command>) {
