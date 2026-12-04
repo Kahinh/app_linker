@@ -13,7 +13,16 @@ mod store;
 mod update;
 mod window;
 
+/// Début du processus, pour décomposer le temps d'ouverture dans le journal (#142).
+static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
+/// Millisecondes écoulées depuis le début du processus.
+fn elapsed_ms() -> u128 {
+    START.get().map_or(0, |start| start.elapsed().as_millis())
+}
+
 fn main() {
+    START.get_or_init(std::time::Instant::now);
     // Journal propre à l'interface (`logs\ui\`) : jamais le même fichier que le résident.
     if let Some(dir) = applinker_log::default_dir() {
         applinker_log::init(dir.join("ui"));
@@ -39,6 +48,7 @@ fn main() {
             about::export_diagnostic,
             appearance::appearance,
             store::load_config,
+            store::config_changed,
             store::save_config,
             resident::resident_state,
             resident::folder_action,
@@ -50,6 +60,7 @@ fn main() {
             picker::describe_path,
             picker::missing_files,
             page_error,
+            page_ready,
         ])
         .setup(|app| Ok(window::create(app.handle())?))
         .run(tauri::generate_context!());
@@ -62,4 +73,10 @@ fn main() {
 #[tauri::command]
 fn page_error(message: String) {
     log::error!("page : {message}");
+}
+
+/// Premier rendu de la page, données chargées.
+#[tauri::command]
+fn page_ready() {
+    log::info!("contenu affiché ({} ms)", elapsed_ms());
 }

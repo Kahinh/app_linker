@@ -163,6 +163,8 @@ const fr = {
     results: (n: number) => plural(n, { one: `${n} app`, other: `${n} apps` }),
   },
   saveFailed: 'Modification non enregistrée.',
+  changedElsewhere:
+    'La configuration venait d’être modifiée depuis la zone de notification : elle a été rechargée. Refaites votre modification.',
   loadFailed: 'Configuration illisible. Corrigez le fichier ou restaurez la sauvegarde.',
   recovered: 'Le fichier de configuration était abîmé : la dernière sauvegarde a été chargée.',
   residentAbsent: 'App Linker n’est pas lancé : vos modifications s’appliqueront à son démarrage.',
@@ -336,6 +338,8 @@ const en: Strings = {
     results: (n) => plural(n, { one: `${n} app`, other: `${n} apps` }),
   },
   saveFailed: "Change wasn't saved.",
+  changedElsewhere:
+    'The configuration had just been changed from the notification area: it has been reloaded. Make your change again.',
   loadFailed: "Couldn't read the configuration. Fix the file or restore the backup.",
   recovered: 'The configuration file was damaged: the last backup was loaded.',
   residentAbsent: "App Linker isn't running: your changes will apply when it starts.",

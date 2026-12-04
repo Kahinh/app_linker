@@ -28,12 +28,15 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .center()
         .visible(false)
         .on_page_load(|window, payload| {
-            log::info!("page : {:?}", payload.event());
+            log::info!("page : {:?} ({} ms)", payload.event(), crate::elapsed_ms());
             if payload.event() != PageLoadEvent::Finished {
                 return;
             }
             match window.show() {
-                Ok(()) => crate::placement::maximize_if_needed(&window),
+                Ok(()) => {
+                    log::info!("fenêtre affichée ({} ms)", crate::elapsed_ms());
+                    crate::placement::maximize_if_needed(&window);
+                }
                 Err(e) => log::error!("fenêtre non affichée : {e}"),
             }
         });

@@ -301,7 +301,7 @@
         onchange={(policy, scope) => save(withClose(folder, policy, scope))}
       />
       <Button
-        disabled={!folder.enabled || store.resident === null || store.resident.paused}
+        disabled={!folder.enabled || !store.resident || store.resident.paused}
         onclick={() => store.act(folder.id, !isOpen)}
       >
         {isOpen ? t.closeFolder : t.openFolder}

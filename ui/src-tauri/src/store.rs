@@ -35,11 +35,19 @@ pub fn load_config(store: State<'_, Store>) -> Result<Loaded, String> {
     })
 }
 
+/// Le fichier a changé depuis sa lecture (menu de l'icône) : l'interface le relit au retour du focus.
+#[tauri::command(async)]
+pub fn config_changed(store: State<'_, Store>) -> bool {
+    with_store(&store, |s| Ok(s.changed_elsewhere())).unwrap_or(false)
+}
+
 /// Erreur d'enregistrement : les incohérences sont listées une par une.
 #[derive(Serialize)]
 pub struct SaveError {
     message: String,
     problems: Vec<String>,
+    /// Fichier modifié ailleurs depuis sa lecture : l'interface le relit (#142).
+    changed: bool,
 }
 
 #[tauri::command(async)]
@@ -48,10 +56,12 @@ pub fn save_config(store: State<'_, Store>, config: Config) -> Result<(), SaveEr
         ConfigError::Invalid(problems) => SaveError {
             message: String::new(),
             problems: problems.iter().map(ToString::to_string).collect(),
+            changed: false,
         },
         other => SaveError {
             message: other.to_string(),
             problems: Vec::new(),
+            changed: matches!(other, ConfigError::Changed),
         },
     })?;
     // Résident absent ou occupé : il lira le fichier à son prochain démarrage.

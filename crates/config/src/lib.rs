@@ -46,6 +46,9 @@ pub enum ConfigError {
     },
     /// Fichier plus grand que [`MAX_CONFIG_BYTES`].
     TooLarge,
+    /// Fichier modifié ailleurs (menu de l'icône, autre fenêtre) depuis sa lecture : rien
+    /// n'est écrit, pour ne pas écraser ce changement (#142).
+    Changed,
 }
 
 impl fmt::Display for ConfigError {
@@ -63,6 +66,7 @@ impl fmt::Display for ConfigError {
                 "fichier de configuration trop volumineux (plus de {} Ko)",
                 MAX_CONFIG_BYTES / 1024
             ),
+            Self::Changed => f.write_str("configuration modifiée ailleurs depuis sa lecture"),
             Self::TooNew { found } => write!(
                 f,
                 "configuration créée par une version plus récente (schéma {found}, pris en charge : {SCHEMA_VERSION})"
@@ -133,6 +137,8 @@ pub struct ConfigStore {
     /// Schéma du fichier principal sur disque quand il diffère du schéma courant : il sera
     /// conservé à part avant d'être remplacé.
     foreign_schema: Option<u64>,
+    /// Empreinte du fichier principal au dernier chargement ou enregistrement.
+    seen: Option<u64>,
 }
 
 impl ConfigStore {
@@ -142,6 +148,7 @@ impl ConfigStore {
             dir: dir.into(),
             raw: None,
             foreign_schema: None,
+            seen: None,
         }
     }
 
@@ -160,6 +167,7 @@ impl ConfigStore {
         let primary = self.dir.join(FILE);
         self.raw = None;
         self.foreign_schema = None;
+        self.seen = Some(fingerprint(&primary));
         if !primary.exists() && !self.dir.join(BACKUP).exists() {
             return Ok(Loaded {
                 config: Config::default(),
@@ -205,12 +213,23 @@ impl ConfigStore {
         }
     }
 
+    /// Le fichier principal a changé depuis le dernier chargement ou enregistrement.
+    #[must_use]
+    pub fn changed_elsewhere(&self) -> bool {
+        self.seen
+            .is_some_and(|seen| seen != fingerprint(&self.dir.join(FILE)))
+    }
+
     /// Valide puis enregistre la configuration de façon atomique.
     ///
     /// # Errors
-    /// Configuration incohérente (rien n'est écrit) ou erreur d'écriture.
+    /// Configuration incohérente ou fichier modifié ailleurs depuis le dernier
+    /// [`Self::load`] (rien n'est écrit), ou erreur d'écriture.
     pub fn save(&mut self, config: &Config) -> Result<(), ConfigError> {
         config.validate().map_err(ConfigError::Invalid)?;
+        if self.changed_elsewhere() {
+            return Err(ConfigError::Changed);
+        }
         let mut value = serde_json::to_value(config)?;
         if let Some(raw) = &self.raw {
             merge::keep_unknown(&mut value, raw);
@@ -238,10 +257,23 @@ impl ConfigStore {
         }
         // Remplacement atomique (MoveFileExW avec MOVEFILE_REPLACE_EXISTING sous Windows).
         fs::rename(&temp, &primary)?;
+        self.seen = Some(hash(&bytes));
         self.raw = Some(value);
         self.foreign_schema = None;
         Ok(())
     }
+}
+
+/// Empreinte du contenu d'un fichier ; celle du vide pour un fichier absent ou illisible.
+fn fingerprint(path: &Path) -> u64 {
+    hash(&fs::read(path).unwrap_or_default())
+}
+
+fn hash(bytes: &[u8]) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    hasher.finish()
 }
 
 /// Fichier où est conservée la dernière configuration au schéma `schema`.
