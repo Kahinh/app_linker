@@ -26,6 +26,8 @@ export type Notice = {
 class FoldersStore {
   config: Config | null = $state(null);
   resident: backend.ResidentState | null = $state(null);
+  /** Le résident tourne mais ne répond pas (pipe indisponible). */
+  unreachable = $state(false);
   #selected: string | null = $state(null);
   /** Page affichée à droite ; choisir un dossier ramène à `folder`. */
   page: 'folder' | 'activity' | 'settings' = $state('folder');
@@ -94,8 +96,12 @@ class FoldersStore {
 
   /** Relit l'état du résident (au retour du focus et après chaque action). */
   async refresh(): Promise<void> {
+    this.unreachable = false;
     [this.resident, this.activity] = await Promise.all([
-      backend.residentState().catch(() => null),
+      backend.residentState().catch(() => {
+        this.unreachable = true;
+        return null;
+      }),
       backend.residentActivity().catch(() => []),
     ]);
   }

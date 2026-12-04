@@ -166,6 +166,8 @@ const fr = {
   loadFailed: 'Configuration illisible. Corrigez le fichier ou restaurez la sauvegarde.',
   recovered: 'Le fichier de configuration était abîmé : la dernière sauvegarde a été chargée.',
   residentAbsent: 'App Linker n’est pas lancé : vos modifications s’appliqueront à son démarrage.',
+  residentUnreachable:
+    'App Linker ne répond pas : vos modifications sont enregistrées. Quittez-le depuis la zone de notification, puis relancez-le.',
   paused: 'App Linker est suspendu : les dossiers ne réagissent plus.',
   actionFailed: 'Action impossible.',
 };
@@ -337,6 +339,8 @@ const en: Strings = {
   loadFailed: "Couldn't read the configuration. Fix the file or restore the backup.",
   recovered: 'The configuration file was damaged: the last backup was loaded.',
   residentAbsent: "App Linker isn't running: your changes will apply when it starts.",
+  residentUnreachable:
+    "App Linker isn't responding: your changes are saved. Quit it from the notification area, then start it again.",
   paused: 'App Linker is paused: folders no longer react.',
   actionFailed: "Couldn't do that.",
 };

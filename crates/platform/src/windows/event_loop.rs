@@ -265,6 +265,20 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
 }
 
+/// Pipe indisponible (nom pris par un autre compte, échec) : nouvelle tentative au réveil
+/// ou au déverrouillage, sans minuteur (#141).
+fn revive_pipe(ctx: &mut Context) {
+    if ctx.pipe.as_ref().is_some_and(|p| !p.is_stopped()) {
+        return;
+    }
+    // L'ancien pipe est fermé d'abord : le nouveau en est la première instance.
+    ctx.pipe = None;
+    ctx.pipe = PipeServer::start()
+        .inspect(|_| log::info!("IPC rétablie"))
+        .inspect_err(|e| log::warn!("IPC toujours indisponible : {e}"))
+        .ok();
+}
+
 /// Traduit un message en événement pour le résident, ou le traite sur place.
 fn route(hwnd: HWND, ctx: &mut Context, msg: u32, wparam: WPARAM, lparam: LPARAM) {
     let event = match msg {
@@ -281,9 +295,11 @@ fn route(hwnd: HWND, ctx: &mut Context, msg: u32, wparam: WPARAM, lparam: LPARAM
             Some(ShellEvent::Deadline)
         }
         WM_POWERBROADCAST if wparam.0 == PBT_APMRESUMEAUTOMATIC as usize => {
+            revive_pipe(ctx);
             Some(ShellEvent::Reconcile { startup: false })
         }
         WM_WTSSESSION_CHANGE if wparam.0 == WTS_SESSION_UNLOCK as usize => {
+            revive_pipe(ctx);
             Some(ShellEvent::Reconcile { startup: false })
         }
         // Thème, échelle ou définition changés : l'icône est redessinée (couleur, taille).

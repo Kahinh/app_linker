@@ -51,3 +51,10 @@ pub fn notify_running_instance() -> Result<(), Error> {
     // SAFETY: message sans pointeur ; une fenêtre disparue fait seulement échouer l'envoi.
     unsafe { PostMessageW(Some(hwnd), MSG_OPEN, Default::default(), Default::default()) }
 }
+
+/// Le résident de cette session tourne (sa fenêtre existe), qu'il réponde ou non au pipe.
+#[must_use]
+pub fn is_resident_running() -> bool {
+    // SAFETY: nom de classe constant ; aucun titre recherché.
+    unsafe { FindWindowW(WINDOW_CLASS, PCWSTR::null()) }.is_ok()
+}
