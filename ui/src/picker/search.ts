@@ -1,6 +1,6 @@
 // Recherche du sélecteur d'apps : sans accents ni casse, sur le nom puis l'éditeur, partie
 // trouvée repérée pour le surlignage. Pur et testé.
-import type { LaunchTarget } from '../lib/model.ts';
+import { type App, type LaunchTarget, iconSource } from '../lib/model.ts';
 
 /** App proposée par Windows (`picker.rs`). */
 export interface PickerApp {
@@ -88,4 +88,16 @@ export function isRunning(app: PickerApp, running: PickerApp[]): boolean {
   const paths = new Set(running.flatMap((r) => ('exe' in r.launch ? [r.launch.exe.toLowerCase()] : [])));
   if ('exe' in app.launch) return paths.has(app.launch.exe.toLowerCase());
   return app.detect.some((image) => images.has(image.toLowerCase()));
+}
+
+/** App déjà configurée, proposée dans l'onglet « Mes apps ». */
+export function fromConfig(app: App): PickerApp {
+  return {
+    name: app.name,
+    publisher: '',
+    store: 'aumid' in app.launch,
+    launch: app.launch,
+    detect: app.detect ?? [],
+    icon: iconSource(app) ?? '',
+  };
 }

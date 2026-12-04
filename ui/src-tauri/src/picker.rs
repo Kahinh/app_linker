@@ -54,6 +54,12 @@ mod system {
         ))
     }
 
+    pub fn describe(path: &str) -> Result<PickerApp, String> {
+        applinker_platform::describe_file(path)
+            .map(convert)
+            .map_err(|e| e.to_string())
+    }
+
     pub fn pick(owner: isize, title: &str, filter: &str) -> Result<Option<PickerApp>, String> {
         let Some(path) =
             applinker_platform::pick_file(owner, title, filter).map_err(|e| e.to_string())?
@@ -79,6 +85,10 @@ mod system {
 
     pub fn icon(_: &str, _: u32) -> Option<String> {
         None
+    }
+
+    pub fn describe(_: &str) -> Result<PickerApp, String> {
+        Err("App Linker ne tourne que sous Windows".into())
     }
 
     pub fn pick(_: isize, _: &str, _: &str) -> Result<Option<PickerApp>, String> {
@@ -125,6 +135,24 @@ pub async fn pick_file(
 ) -> Result<Option<PickerApp>, String> {
     let owner = owner_of(&window);
     blocking(move || system::pick(owner, &title, &filter)).await?
+}
+
+/// Exécutable ou raccourci déposé sur la fenêtre.
+#[tauri::command]
+pub async fn describe_path(path: String) -> Result<PickerApp, String> {
+    blocking(move || system::describe(&path)).await?
+}
+
+/// Exécutables introuvables (app désinstallée ou déplacée), pour le signaler dans le dossier.
+#[tauri::command]
+pub async fn missing_files(paths: Vec<String>) -> Result<Vec<String>, String> {
+    blocking(move || {
+        paths
+            .into_iter()
+            .filter(|p| !std::path::Path::new(p).is_file())
+            .collect()
+    })
+    .await
 }
 
 #[cfg(windows)]

@@ -32,6 +32,8 @@ fn main() {
             picker::running_apps,
             picker::app_icon,
             picker::pick_file,
+            picker::describe_path,
+            picker::missing_files,
             page_error,
         ])
         .setup(|app| Ok(window::create(app.handle())?))

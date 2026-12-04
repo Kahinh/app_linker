@@ -1,12 +1,11 @@
 // Données du sélecteur, demandées à Windows à l'ouverture et gardées le temps de la fenêtre de
 // l'interface (détruite à la fermeture : aucun coût au repos). Les apps ouvertes sont relues à
-// chaque ouverture ; les icônes, une fois par app.
+// chaque ouverture.
 import { invoke } from '@tauri-apps/api/core';
 import { inTauri } from '../lib/platform';
 import type { PickerApp } from './search';
 
 let installed: Promise<PickerApp[]> | undefined;
-const icons = new Map<string, Promise<string | null>>();
 
 export function installedApps(): Promise<PickerApp[]> {
   installed ??= (inTauri ? invoke<PickerApp[]>('installed_apps') : delay(demo)).catch((e: unknown) => {
@@ -20,21 +19,16 @@ export function runningApps(): Promise<PickerApp[]> {
   return inTauri ? invoke('running_apps') : delay(demo.filter((_, i) => i % 3 === 0));
 }
 
-/** Icône en URL `data:` à la taille en pixels physiques de l'écran. */
-export function iconOf(icon: string): Promise<string | null> {
-  const size = Math.round(32 * (globalThis.devicePixelRatio || 1));
-  const key = `${size}|${icon}`;
-  let found = icons.get(key);
-  if (!found) {
-    found = inTauri ? invoke<string | null>('app_icon', { icon, size }).catch(() => null) : Promise.resolve(null);
-    icons.set(key, found);
-  }
-  return found;
-}
-
 /** « Parcourir un fichier… » ; `null` si l'utilisateur annule. */
 export function pickFile(title: string, filter: string): Promise<PickerApp | null> {
   return inTauri ? invoke('pick_file', { title, filter }) : Promise.resolve(null);
+}
+
+/** Exécutable ou raccourci déposé sur la fenêtre. */
+export function describePath(path: string): Promise<PickerApp> {
+  if (inTauri) return invoke('describe_path', { path });
+  const name = (path.split('\\').pop() ?? path).replace(/\.(exe|lnk)$/i, '');
+  return Promise.resolve({ name, publisher: '', store: false, launch: { exe: path }, detect: [], icon: path });
 }
 
 function delay<T>(value: T): Promise<T> {

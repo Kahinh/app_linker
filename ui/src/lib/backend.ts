@@ -1,7 +1,7 @@
 // Accès au processus Tauri (configuration, résident). Dans un navigateur (développement),
 // une configuration d'exemple en mémoire en tient lieu.
 import { invoke } from '@tauri-apps/api/core';
-import type { Config } from './model';
+import { type App, type Config, iconSource } from './model';
 import { inTauri } from './platform';
 
 export type Phase = 'idle' | 'active' | 'pending_close' | 'closing';
@@ -55,6 +55,35 @@ export async function residentState(): Promise<ResidentState | null> {
 
 export async function folderAction(folder: string, open: boolean): Promise<void> {
   if (inTauri) await invoke('folder_action', { folder, open });
+}
+
+const icons = new Map<string, Promise<string | null>>();
+
+/**
+ * Icône d'une app (désignation shell) en URL `data:`, à la taille en pixels physiques de l'écran.
+ * Gardée le temps de la fenêtre de l'interface ; `null` si Windows n'en fournit pas.
+ */
+export function shellIcon(source: string): Promise<string | null> {
+  const size = Math.round(32 * (globalThis.devicePixelRatio || 1));
+  const key = `${size}|${source}`;
+  let found = icons.get(key);
+  if (!found) {
+    found = inTauri ? invoke<string | null>('app_icon', { icon: source, size }).catch(() => null) : Promise.resolve(null);
+    icons.set(key, found);
+  }
+  return found;
+}
+
+/** Chargeur de l'icône d'une app pour `AppIcon` ; aucun pour une URI. */
+export function iconLoader(app: App | undefined): (() => Promise<string | null>) | undefined {
+  const source = app && iconSource(app);
+  return source ? () => shellIcon(source) : undefined;
+}
+
+/** Exécutables introuvables parmi `paths` (app désinstallée ou déplacée). */
+export async function missingFiles(paths: string[]): Promise<string[]> {
+  if (!inTauri || !paths.length) return [];
+  return invoke('missing_files', { paths });
 }
 
 let demo: Config = {

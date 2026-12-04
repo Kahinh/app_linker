@@ -188,3 +188,85 @@ export function withPickedApp(
   if (picked.detect?.length) app.detect = [...picked.detect];
   return { config: { ...config, apps: [...config.apps, app] }, id: app.id };
 }
+
+/** Désignation shell de l'icône d'une app (chemin, ou app du Store) ; aucune pour une URI. */
+export function iconSource(app: App): string | undefined {
+  const launch = app.launch;
+  if ('exe' in launch) return launch.exe;
+  if ('aumid' in launch) return `shell:AppsFolder\\${launch.aumid}`;
+  return undefined;
+}
+
+export function replaceApp(config: Config, app: App): Config {
+  return { ...config, apps: config.apps.map((a) => (a.id === app.id ? app : a)) };
+}
+
+/** Dossiers qui utilisent une app. */
+export function foldersUsing(config: Config, appId: string): Folder[] {
+  return config.folders.filter((f) => f.items.includes(appId));
+}
+
+/** Retire une app d'un dossier (l'app reste définie : elle peut servir ailleurs). */
+export function withoutApp(folder: Folder, appId: string): Folder {
+  return { ...folder, items: folder.items.filter((i) => i !== appId) };
+}
+
+/** Peut-on retirer cette app du dossier ? Il en faut deux, et l'app principale reste. */
+export function canRemove(folder: Folder, appId: string): boolean {
+  return folder.items.length > 2 && folder.mainApp !== appId;
+}
+
+/** Découpe une ligne d'arguments selon les règles de Windows (`CommandLineToArgvW`). */
+export function splitArgs(line: string): string[] {
+  const args: string[] = [];
+  let current = '';
+  let quoted = false;
+  let started = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line.charAt(i);
+    if (c === '\\') {
+      let slashes = 0;
+      while (line.charAt(i) === '\\') {
+        slashes++;
+        i++;
+      }
+      if (line.charAt(i) === '"') {
+        current += '\\'.repeat(Math.floor(slashes / 2));
+        if (slashes % 2) current += '"';
+        else i--;
+      } else {
+        current += '\\'.repeat(slashes);
+        i--;
+      }
+      started = true;
+    } else if (c === '"') {
+      if (quoted && line.charAt(i + 1) === '"') {
+        current += '"';
+        i++;
+      } else {
+        quoted = !quoted;
+      }
+      started = true;
+    } else if ((c === ' ' || c === '\t') && !quoted) {
+      if (started) args.push(current);
+      current = '';
+      started = false;
+    } else {
+      current += c;
+      started = true;
+    }
+  }
+  if (started) args.push(current);
+  return args;
+}
+
+/** Inverse de `splitArgs` : guillemets seulement quand il en faut. */
+export function joinArgs(args: string[]): string {
+  return args
+    .map((arg) => {
+      if (arg && !/[ \t"]/.test(arg)) return arg;
+      const escaped = arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1');
+      return `"${escaped}"`;
+    })
+    .join(' ');
+}
