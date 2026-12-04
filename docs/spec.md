@@ -26,6 +26,7 @@ Une App possède deux facettes (voir skill `app-compat` et l'inventaire [`compat
 - Par défaut la signature = l'exe de lancement ; elle est **obligatoire** pour une cible `uri` ou `aumid`.
 - Correspondance : chemin complet normalisé (casse ignorée, séparateurs unifiés, variables d'environnement développées) ; repli sur le nom d'image seul si `matchByName` (apps à dossier versionné).
 - Fenêtre de grâce au lancement : 30 s (`graceMs`), la sortie de l'exe lancé n'est un échec que si aucune signature n'apparaît.
+- **Détecter le bon processus** (#117) : depuis une app « lancée, mais pas détectée », l'interface lance l'app puis observe 30 s au plus les nouveaux processus (arrêt anticipé quand une nouvelle fenêtre est restée ouverte 5 s) ; elle propose d'abord ceux qui ont une fenêtre, puis le dossier d'installation le plus proche de l'exe lancé (même éditeur), jamais l'exe lancé ni un composant de Windows. Le nom choisi devient la signature. L'observation a lieu dans l'interface, à la demande : rien au repos, rien dans le résident. Si l'app déclenche un dossier, ce lancement le déclenche comme une ouverture par l'utilisateur.
 - Options par App : `startMinimized`, `launchDelayMs`, `canCloseGracefully` (déduit puis surchargeable), `forceKill`.
 
 ## 3. Dossier

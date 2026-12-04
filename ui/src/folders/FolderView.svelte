@@ -29,6 +29,7 @@
   import AppDialog from './AppDialog.svelte';
   import CloseOptions from './CloseOptions.svelte';
   import CopyFolderDialog from './CopyFolderDialog.svelte';
+  import DiscoverDialog from './DiscoverDialog.svelte';
   import LinkList from './LinkList.svelte';
   import TriggerOptions from './TriggerOptions.svelte';
   import WindowsOptions from './WindowsOptions.svelte';
@@ -60,6 +61,7 @@
 
   let editing: App | null = $state(null);
   let copying = $state(false);
+  let discovering: App | null = $state(null);
   const hasProfiles = $derived((config?.profiles?.length ?? 0) > 1);
   let missing: string[] = $state([]);
 
@@ -273,7 +275,9 @@
               statusText={status}
             >
               {#snippet actions()}
-                {#if app && canRetry && lastFailure(store.activity, id)}
+                {#if app && lastFailure(store.activity, id)?.what === 'not_detected'}
+                  <Button variant="subtle" onclick={() => (discovering = app)}>{t.discover.action}</Button>
+                {:else if app && canRetry && lastFailure(store.activity, id)}
                   <Button variant="subtle" onclick={() => store.act(folder.id, true)}>{t.activity.retry}</Button>
                 {/if}
                 {#if folder.mode === 'main'}
@@ -332,6 +336,7 @@
 
 <AppDialog bind:app={editing} />
 <CopyFolderDialog bind:open={copying} {folder} />
+<DiscoverDialog bind:app={discovering} />
 
 <style>
   .folder {

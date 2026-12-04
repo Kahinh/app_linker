@@ -1,7 +1,7 @@
 // Accès au processus Tauri (configuration, résident). Dans un navigateur (développement),
 // une configuration d'exemple en mémoire en tient lieu.
 import { invoke } from '@tauri-apps/api/core';
-import { type App, type Config, type Link, type Placement, iconSource } from './model';
+import { type App, type Config, type LaunchTarget, type Link, type Placement, iconSource } from './model';
 import { inTauri } from './platform';
 
 export type Phase = 'idle' | 'active' | 'pending_close' | 'closing';
@@ -78,7 +78,7 @@ export async function residentActivity(): Promise<Activity[]> {
   return [
     { at: at - 60_000, what: 'folder_opened', name: 'Dofus' },
     { at: at - 59_000, what: 'launched', name: 'Map Traveller', app: 'map' },
-    { at: at - 58_000, what: 'launch_failed', name: 'Discord', app: 'discord', reason: 'Le fichier spécifié est introuvable.' },
+    { at: at - 58_000, what: 'not_detected', name: 'Discord', app: 'discord' },
   ];
 }
 
@@ -151,6 +151,22 @@ export function installedBrowsers(): Promise<Browser[]> {
 /** Ouvre les liens comme le fera le dossier ; renvoie les navigateurs introuvables. */
 export async function testLinks(links: Pick<Link, 'url' | 'browser'>[], dedicated: boolean): Promise<string[]> {
   return inTauri ? invoke('test_links', { links, dedicated }) : [];
+}
+
+/** Exécutable proposé par « Détecter le bon processus » (#117). */
+export interface Candidate {
+  name: string;
+  path: string;
+}
+
+/** Lance l'app et observe (30 s au plus) les processus qui apparaissent ; du plus probable au moins probable. */
+export async function discoverProcess(launch: LaunchTarget): Promise<Candidate[]> {
+  if (inTauri) return invoke('discover_process', { launch });
+  await new Promise((done) => setTimeout(done, 1500));
+  return [
+    { name: 'Discord.exe', path: 'C:\\Users\\Moi\\AppData\\Local\\Discord\\app-1.0.9\\Discord.exe' },
+    { name: 'msedgewebview2.exe', path: 'C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\msedgewebview2.exe' },
+  ];
 }
 
 export interface Area {

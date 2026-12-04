@@ -35,6 +35,21 @@ pub fn expand(text: &str, lookup: &impl Fn(&str) -> Option<String>) -> String {
     out
 }
 
+impl LaunchTarget {
+    /// Développe les variables d'environnement de l'exécutable et du répertoire de travail.
+    pub fn expand(&mut self, lookup: &impl Fn(&str) -> Option<String>) {
+        if let Self::Exe {
+            exe, working_dir, ..
+        } = self
+        {
+            *exe = expand(exe, lookup);
+            if let Some(dir) = working_dir {
+                *dir = expand(dir, lookup);
+            }
+        }
+    }
+}
+
 impl Config {
     /// Copie de la configuration avec les variables d'environnement développées dans les chemins
     /// (exécutable, répertoire de travail, signatures de détection).
@@ -42,15 +57,7 @@ impl Config {
     pub fn expanded(&self, lookup: &impl Fn(&str) -> Option<String>) -> Self {
         let mut config = self.clone();
         for app in &mut config.apps {
-            if let LaunchTarget::Exe {
-                exe, working_dir, ..
-            } = &mut app.launch
-            {
-                *exe = expand(exe, lookup);
-                if let Some(dir) = working_dir {
-                    *dir = expand(dir, lookup);
-                }
-            }
+            app.launch.expand(lookup);
             for entry in &mut app.detect {
                 *entry = expand(entry, lookup);
             }
