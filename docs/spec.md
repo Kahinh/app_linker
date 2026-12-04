@@ -117,7 +117,7 @@ Fichier `%LOCALAPPDATA%\AppLinker\config\config.json` :
 ```json
 {
   "schemaVersion": 1,
-  "settings": { "startWithWindows": true, "notifyErrors": true, "closeDelayMs": 5000, "language": "system" },
+  "settings": { "startWithWindows": true, "notifyErrors": true, "closeDelayMs": 5000, "language": "system", "checkForUpdates": true },
   "apps": [
     { "id": "dofus", "name": "Dofus", "launch": { "exe": "C:\\Users\\me\\AppData\\Local\\Ankama\\Dofus\\Dofus.exe" } },
     { "id": "maptraveller", "name": "Map Traveller", "launch": { "exe": "C:\\Tools\\MapTraveller\\MapTraveller.exe" },

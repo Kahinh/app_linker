@@ -62,8 +62,16 @@ mod windows {
     pub fn handle(hook: Hook) {
         // Mise à jour : l'entrée de démarrage vise `current\applinker.exe`, chemin stable ;
         // le résident la vérifie de toute façon à chaque démarrage.
-        if hook == Hook::Uninstall {
-            uninstall();
+        match hook {
+            Hook::Uninstall => uninstall(),
+            // L'ancienne version va être remplacée (ADR 0002) : arrêt propre plutôt que l'arrêt
+            // forcé d'`Update.exe` ; les apps gérées restent ouvertes et le résident les
+            // retrouvera au redémarrage (`launched.tsv`, #140).
+            Hook::Obsolete => {
+                stop_resident();
+                close_interface();
+            }
+            Hook::Install | Hook::Updated => {}
         }
     }
 
