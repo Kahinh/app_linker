@@ -9,11 +9,12 @@ description: Versionnage, publication et mise à jour automatique d'App Linker -
 - SemVer `vMAJOR.MINOR.PATCH`. Avant 1.0 : `v0.<version de roadmap>.<patch>` (ex. V0.3 → `v0.3.x`).
 - Changelog « Keep a Changelog » généré depuis les PR (titre = entrée).
 
-## Pipeline (V0.5, #33)
-1. Tag `vX.Y.Z` sur `main`.
-2. CI Windows : build release, tests, budgets perf.
-3. Signature des artefacts de mise à jour (clé privée en secret GitHub, clé publique embarquée) ; Authenticode si disponible.
-4. GitHub Release : installateur, paquet de mise à jour, manifeste (`latest.json` ou équivalent), notes.
+## Pipeline (V0.5, #33) — `.github/workflows/release.yml`
+1. Préparer : `python3 tools/changelog.py prepare X.Y.Z` (versions alignées dans les 4 manifestes et les lockfiles, section du `CHANGELOG.md` tirée des PR fusionnées depuis le dernier tag) ; relire, PR « Version X.Y.Z », fusion.
+2. Tag `vX.Y.Z` sur `main` : `changelog.py check` (tag = versions = section du journal), build propre **sans cache**, tests, budgets (taille, repos), empaquetage Velopack (`tools/package.ps1`), installation/désinstallation réelles (`tools/test-install.ps1`).
+3. Signature des artefacts de mise à jour (clé privée en secret GitHub, clé publique embarquée) : **#35, en attente des clés** ; Authenticode : décision #44.
+4. GitHub Release (seul job avec droit d'écriture, ne compile rien) : `Setup.exe`, paquet complet `.nupkg`, manifeste Velopack `releases.win.json` (+ `assets.win.json`, `RELEASES`), notes = section du journal. Préversion si la version porte un suffixe (`-beta.1`).
+5. Une PR qui modifie la chaîne de release la rejoue à blanc (rien n'est publié).
 
 ## Updater — règles
 - Vérification différée après le démarrage, puis au plus 1 / 24 h. Aucune autre requête réseau.

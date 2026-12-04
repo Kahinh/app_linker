@@ -38,6 +38,8 @@ jobs:
       - run: cargo test --workspace --locked
       - name: Graphe des crates (arêtes interdites, docs/codegraph.md à jour)
         run: python3 tools/codegraph.py --check
+      - name: Outils de release (journal, versions)
+        run: python3 -m unittest discover -s tools -p 'test_*.py'
       - name: Duplication de code (seuil 2 %)
         run: npx -y jscpd@5.4.3 --config .jscpd.json
 
