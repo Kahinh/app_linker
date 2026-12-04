@@ -33,6 +33,7 @@ const RESTART_ARGS: [&str; 1] = ["--background"];
 /// prochain démarrage : jamais de redémarrage pendant une transition.
 const BUSY_RETRIES: u32 = 10;
 const BUSY_WAIT: Duration = Duration::from_secs(30);
+const NETWORK_RETRY: Duration = Duration::from_secs(60);
 
 /// Argument de ligne de commande du mode sans fenêtre.
 pub const UPDATE_ARG: &str = "--update";
@@ -134,7 +135,13 @@ impl UpdateSource for SignedSource {
 /// Mode `--update` : cherche, télécharge et fait appliquer une mise à jour, puis rend la main
 /// (le processus doit alors se terminer pour qu'`Update.exe` remplace les fichiers).
 pub fn run_once() {
-    match check_and_apply() {
+    let mut result = check_and_apply();
+    // À l'ouverture de session, le réseau n'est pas toujours prêt : une seule nouvelle tentative.
+    if matches!(result, Err(Error::Network(_))) {
+        std::thread::sleep(NETWORK_RETRY);
+        result = check_and_apply();
+    }
+    match result {
         Ok(Some(version)) => log::info!("mise à jour vers {version} : application à la sortie"),
         Ok(None) => log::info!("mise à jour : rien de nouveau"),
         // Hors installation (développement, copie portable) : rien à faire.

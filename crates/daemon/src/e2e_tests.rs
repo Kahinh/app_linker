@@ -39,6 +39,7 @@ impl Host for NoUi {
         Err("sans objet".into())
     }
     fn save_launched(&mut self, _: &str) {}
+    fn check_update(&mut self) {}
 }
 
 /// Répertoire des copies d'exécutables d'un scénario.

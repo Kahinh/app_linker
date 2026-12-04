@@ -204,6 +204,9 @@ pub struct Settings {
     /// Lancer les éléments manquants d'un dossier déjà actif au démarrage d'App Linker.
     #[serde(default, skip_serializing_if = "is_false")]
     pub launch_on_startup_reconcile: bool,
+    /// Chercher une mise à jour au démarrage d'App Linker et l'installer (ADR 0002).
+    #[serde(default = "default_true")]
+    pub check_for_updates: bool,
 }
 
 impl Default for Settings {
@@ -214,6 +217,7 @@ impl Default for Settings {
             close_delay_ms: default_close_delay_ms(),
             language: default_language(),
             launch_on_startup_reconcile: false,
+            check_for_updates: true,
         }
     }
 }

@@ -1,5 +1,5 @@
 //! Services du poste pour le résident : ouvrir l'interface, enregistrer la configuration
-//! et la mémoire des apps lancées.
+//! et la mémoire des apps lancées, lancer la recherche de mise à jour.
 //!
 //! « Ouvrir » lance `applinker-ui.exe` (à côté du résident), créée à la demande et détruite
 //! à sa fermeture ; à défaut, le dossier de configuration s'ouvre dans l'Explorateur.
@@ -49,6 +49,16 @@ impl Host for DesktopHost {
         Ok(crate::expand(loaded.config))
     }
 
+    fn check_update(&mut self) {
+        // Build de développement : pas d'installation Velopack, rien à mettre à jour.
+        if cfg!(debug_assertions) {
+            return;
+        }
+        if let Err(e) = self.spawn_ui(&["--update"]) {
+            log::error!("recherche de mise à jour : {e}");
+        }
+    }
+
     fn save_launched(&mut self, text: &str) {
         let Some(dir) = &self.config_dir else {
             return;
@@ -89,11 +99,20 @@ impl DesktopHost {
         Ok(ConfigStore::new(dir))
     }
 
-    fn spawn(&self) -> std::io::Result<()> {
+    /// Lance l'interface avec `args` ; `false` si elle est absente.
+    fn spawn_ui(&self, args: &[&str]) -> std::io::Result<bool> {
         let ui = std::env::current_exe()?.with_file_name("applinker-ui.exe");
-        if ui.is_file() {
-            // L'interface se signale elle-même si elle est déjà ouverte (instance unique côté UI).
-            return Command::new(ui).spawn().map(drop);
+        if !ui.is_file() {
+            return Ok(false);
+        }
+        Command::new(ui).args(args).spawn()?;
+        Ok(true)
+    }
+
+    fn spawn(&self) -> std::io::Result<()> {
+        // L'interface se signale elle-même si elle est déjà ouverte (instance unique côté UI).
+        if self.spawn_ui(&[])? {
+            return Ok(());
         }
         let Some(dir) = &self.config_dir else {
             return Ok(());

@@ -44,6 +44,9 @@ pub trait Host {
     fn reload(&mut self) -> Result<Config, String>;
     /// Enregistre la mémoire des processus lancés ([`crate::launched`]) ; un échec est journalisé.
     fn save_launched(&mut self, text: &str);
+    /// Lance la recherche de mise à jour (`applinker-ui.exe --update`, sans fenêtre), qui
+    /// installe une version plus récente et redémarre App Linker (ADR 0002).
+    fn check_update(&mut self);
 }
 
 pub struct Resident<H> {
@@ -262,6 +265,10 @@ impl<H: Host> Resident<H> {
     fn reconcile(&mut self, startup: bool, system: &mut dyn System) {
         if startup {
             system.set_watched_names(watched_names(self.engine.config()));
+            // Une fois par démarrage, jamais sur minuterie : le résident reste sans réseau.
+            if self.engine.config().settings.check_for_updates {
+                self.host.check_update();
+            }
         }
         let processes = system.snapshot();
         self.run(Event::Reconcile { processes, startup }, system);

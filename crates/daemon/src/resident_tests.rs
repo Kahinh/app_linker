@@ -21,6 +21,7 @@ struct Count {
     disk: Option<Config>,
     /// Dernière mémoire des apps lancées enregistrée.
     launched: Option<String>,
+    update_checks: u32,
 }
 impl Host for Count {
     fn open(&mut self) {
@@ -41,6 +42,9 @@ impl Host for Count {
     }
     fn save_launched(&mut self, text: &str) {
         self.launched = Some(text.to_owned());
+    }
+    fn check_update(&mut self) {
+        self.update_checks += 1;
     }
 }
 
@@ -165,6 +169,26 @@ fn startup_watches_only_names_of_enabled_folders() {
         sys.deadline, None,
         "aucune app sans fenêtre : aucun minuteur"
     );
+}
+
+#[test]
+fn updates_are_looked_for_once_per_start_without_a_timer() {
+    let mut r = resident(config());
+    let mut sys = Fake::default();
+    r.on_event(ShellEvent::Reconcile { startup: true }, &mut sys);
+    // Reprise de veille, Explorateur relancé : pas de nouvelle recherche.
+    r.on_event(ShellEvent::Reconcile { startup: false }, &mut sys);
+    assert_eq!(r.host.update_checks, 1);
+    assert_eq!(
+        sys.deadline, None,
+        "aucune échéance armée pour la mise à jour"
+    );
+
+    let mut off = config();
+    off.settings.check_for_updates = false;
+    let mut r = resident(off);
+    r.on_event(ShellEvent::Reconcile { startup: true }, &mut sys);
+    assert_eq!(r.host.update_checks, 0);
 }
 
 #[test]
