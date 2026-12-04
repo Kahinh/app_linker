@@ -1,6 +1,7 @@
 //! Fenêtre principale, créée au lancement et détruite à la fermeture.
 
 use tauri::utils::config::WindowEffectsConfig;
+use tauri::webview::PageLoadEvent;
 use tauri::window::Effect;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
@@ -16,14 +17,23 @@ pub fn uses_mica() -> bool {
     }
 }
 
-/// Créée masquée : la page l'affiche une fois rendue, sans éclair blanc.
+/// Créée masquée, affichée quand la page a fini de charger : pas d'éclair blanc. L'affichage part
+/// d'ici et non de la page : WebView2 suspend le rendu (et `requestAnimationFrame`) d'une fenêtre
+/// masquée.
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("App Linker")
         .inner_size(960.0, 640.0)
         .min_inner_size(640.0, 480.0)
         .center()
-        .visible(false);
+        .visible(false)
+        .on_page_load(|window, payload| {
+            if payload.event() == PageLoadEvent::Finished {
+                if let Err(e) = window.show() {
+                    log::error!("fenêtre non affichée : {e}");
+                }
+            }
+        });
     if uses_mica() {
         builder = builder.transparent(true).effects(WindowEffectsConfig {
             effects: vec![Effect::Mica],
