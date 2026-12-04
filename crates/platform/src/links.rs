@@ -34,6 +34,8 @@ pub struct Outcome {
     pub missing: Vec<String>,
     /// Premier échec de lancement, pour l'utilisateur.
     pub failure: Option<String>,
+    /// Navigateurs lancés (chemins), dont la nouvelle fenêtre peut être placée (#69).
+    pub browsers: Vec<String>,
 }
 
 /// Familles dont la ligne de commande accepte plusieurs adresses dans une même fenêtre.

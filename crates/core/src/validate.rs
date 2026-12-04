@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 use crate::model::{App, AppId, Config, Folder, FolderId, LaunchTarget, LinkId, Mode};
+use crate::placement::{Placement, PlacementTarget};
 use crate::trigger::{Hotkey, cascade_cycles};
 
 /// Une incohérence de configuration.
@@ -62,6 +63,10 @@ pub enum ValidationError {
     DuplicateHotkey(FolderId),
     /// Cascade qui revient au dossier (#66).
     CascadeCycle(FolderId),
+    /// Placement d'une app hors du dossier, de liens absents, en double, ou zone hors écran (#69).
+    InvalidPlacement(FolderId),
+    /// App au premier plan hors du dossier (#160).
+    InvalidForeground(FolderId),
 }
 
 impl fmt::Display for ValidationError {
@@ -98,7 +103,9 @@ impl fmt::Display for ValidationError {
             | Self::InvalidConditions(d)
             | Self::InvalidHotkey(d)
             | Self::DuplicateHotkey(d)
-            | Self::CascadeCycle(d) => {
+            | Self::CascadeCycle(d)
+            | Self::InvalidPlacement(d)
+            | Self::InvalidForeground(d) => {
                 write!(f, "dossier « {} » : {}", d.0, self.folder_problem())
             }
             Self::DuplicateLink(l) => write!(f, "lien « {} » défini deux fois", l.0),
@@ -128,6 +135,8 @@ impl ValidationError {
             Self::InvalidHotkey(_) => "raccourci invalide (il faut Ctrl, Alt ou Win et une touche)",
             Self::DuplicateHotkey(_) => "raccourci déjà utilisé par un autre dossier",
             Self::CascadeCycle(_) => "la cascade revient à ce dossier",
+            Self::InvalidPlacement(_) => "placement de fenêtre invalide",
+            Self::InvalidForeground(_) => "l'app au premier plan doit faire partie du dossier",
             _ => "configuration invalide",
         }
     }
@@ -218,6 +227,7 @@ impl Config {
             }
             check_folder(folder, &app_ids, &mut errors);
             check_folder_links(folder, &link_ids, &mut errors);
+            check_placements(folder, &mut errors);
         }
         self.check_triggers(&mut errors);
         if errors.is_empty() {
@@ -355,6 +365,29 @@ fn check_folder_links(
                 link: link.clone(),
             });
         }
+    }
+}
+
+/// Placements (#69) et premier plan (#160) : seulement des éléments du dossier, une fois chacun.
+fn check_placements(folder: &Folder, errors: &mut Vec<ValidationError>) {
+    let mut seen = HashSet::new();
+    let fits = |p: &Placement| match &p.target {
+        PlacementTarget::App(app) => folder.items.contains(app),
+        PlacementTarget::Links => !folder.links.is_empty(),
+    };
+    if folder
+        .placements
+        .iter()
+        .any(|p| !fits(p) || !p.zone.is_valid() || !seen.insert(&p.target))
+    {
+        errors.push(ValidationError::InvalidPlacement(folder.id.clone()));
+    }
+    if folder
+        .foreground
+        .as_ref()
+        .is_some_and(|app| !folder.items.contains(app))
+    {
+        errors.push(ValidationError::InvalidForeground(folder.id.clone()));
     }
 }
 

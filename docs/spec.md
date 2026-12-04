@@ -45,8 +45,10 @@ Une App possède deux facettes (voir skill `app-compat` et l'inventaire [`compat
 | `cascade` | booléen (#66) | `false` |
 | `conditions` | `hours {from,to}` (minutes, fin exclue, peut passer minuit), `days` (1 = lundi … 7), `onAcPower`, `externalDisplay` (#66) | aucune |
 | `hotkey` | `Ctrl+Alt+D` : Ctrl, Alt ou Win obligatoire, touche A–Z, 0–9 ou F1–F24 (#66) | aucun |
+| `placements` | par fenêtre (`target` : `{app}` ou `links`) : `display` (identifiant stable), `zone` (`full`, moitiés, quarts, tiers ou `{custom:{x,y,w,h}}` en millièmes de la zone de travail), `state` (`normal`, `maximized`, `minimized`) (#69) | aucun |
+| `foreground` | id d'App du dossier, mise au premier plan une fois tout ouvert (#160) | aucune |
 
-Validation : `mode = main` ⇒ `mainApp` défini, est une App et appartient à `items` ; `closePolicy` compatible avec le mode (`withMain` ⇔ `main` ; `anyApp`/`lastTrigger` ⇔ `group`) ; au moins une app et deux éléments (apps et liens), sans répétition ; conditions bien formées ; raccourcis valables et distincts ; aucun cycle de cascade (A ouvre une app qui déclenche B, qui ouvre une app qui déclenche A). Côté apps : identifiants uniques, chemin d'exe et `workingDir` absolus (revérifiés après expansion des variables, au lancement), pas d'arguments pour un script `.bat`/`.cmd`, `aumid` limité à `[A-Za-z0-9._!-]` sans `..`, `detect` obligatoire pour `uri`/`aumid`, pas deux apps identiques (même cible, mêmes arguments, même signature — des arguments différents, ex. un second compte, font deux apps).
+Validation : `mode = main` ⇒ `mainApp` défini, est une App et appartient à `items` ; `closePolicy` compatible avec le mode (`withMain` ⇔ `main` ; `anyApp`/`lastTrigger` ⇔ `group`) ; au moins une app et deux éléments (apps et liens), sans répétition ; conditions bien formées ; raccourcis valables et distincts ; un placement par fenêtre, pour une app du dossier (ou ses liens s'il en a), zone d'au moins 5 % de côté ; `foreground` est une app du dossier ; aucun cycle de cascade (A ouvre une app qui déclenche B, qui ouvre une app qui déclenche A). Côté apps : identifiants uniques, chemin d'exe et `workingDir` absolus (revérifiés après expansion des variables, au lancement), pas d'arguments pour un script `.bat`/`.cmd`, `aumid` limité à `[A-Za-z0-9._!-]` sans `..`, `detect` obligatoire pour `uri`/`aumid`, pas deux apps identiques (même cible, mêmes arguments, même signature — des arguments différents, ex. un second compte, font deux apps).
 
 ## 4. Comportement
 
@@ -61,6 +63,15 @@ Un **Lien** (`config.links` : `id`, `url`, `name?`, `browser?`) est une cible se
 - **Cascade** (`cascade`, par dossier) : les apps qu'App Linker ouvre pour ce dossier peuvent déclencher d'autres dossiers tant qu'il est actif. Sans l'option, ce qu'App Linker lance ne déclenche rien. Les cycles sont refusés à l'enregistrement.
 - **Conditions** : un déclencheur n'active le dossier que si elles sont réunies au moment où il s'ouvre (heure locale, jour, secteur, plus d'un écran). Hors conditions, le dossier reste inactif et ne fermera rien. « Ouvrir le dossier » et le raccourci les ignorent : ce sont des choix explicites. L'environnement est relevé à l'événement, seulement si un dossier a des conditions ; aucune surveillance, aucun minuteur.
 - **Raccourci global** (`RegisterHotKey`, `WM_HOTKEY`) : ouvre le dossier fermé, ferme le dossier ouvert. Un raccourci déjà pris par une autre app est signalé par une notification. Coût au repos nul.
+
+### 4.0 ter Placement des fenêtres et premier plan (#69, #160)
+- Une fois par **activation voulue par l'utilisateur**, après les lancements et les liens (commande `Arrange`) : chaque fenêtre qui a un placement est mise sur son écran, dans sa zone, dans son état. Jamais lors d'une réconciliation.
+- **La fenêtre que l'utilisateur a ouverte lui-même (le déclencheur) ne bouge jamais.** Après « Ouvrir le dossier », toutes les apps sont ouvertes par App Linker et toutes sont placées.
+- Fenêtre attendue sans minuteur au repos : la création de fenêtres est signalée par le hook shell déjà enregistré ; un minuteur borné (le délai de détection de l’app, 15 s pour la fenêtre des liens) n'existe que pendant un placement, suivi d'une seconde passe 1,5 s plus tard (apps qui se repositionnent elles-mêmes).
+- Écran débranché → écran principal (journalisé). La fenêtre des liens n'est placée qu'avec `linksWindow = dedicated`.
+- `foreground` : l'app passe au premier plan à la fin (sinon : placée en haut de la pile sans voler le focus si Windows refuse l'activation).
+- « Capturer la disposition actuelle » relève écran, zone et état des fenêtres ouvertes des apps du dossier.
+- Limites : les jeux en plein écran exclusif et certaines apps imposent leur position ; les apps du Store partagent le processus `ApplicationFrameHost` et ne sont placées que si leur signature désigne leur fenêtre ; agrandir une fenêtre l'active.
 
 ### 4.1 Mode App principale
 1. Première instance d'origine `User` de `mainApp` → lancer les autres éléments non déjà en cours, dans l'ordre, chacun après son `launchDelayMs`.
@@ -157,4 +168,4 @@ Fichiers voisins :
 - Retour à une version plus ancienne : si `config.json` a un schéma plus récent, la version ancienne reprend `config.json.v{son schéma}.bak` ; à défaut, elle refuse la configuration et tourne à vide sans la modifier.
 
 ## 9. Hors périmètre v1 (Future)
-Import/export (#65).
+Import/export (#65). Lancement en arrière-plan par app (le premier plan final, #160, en tient lieu).

@@ -10,6 +10,7 @@ mod instance;
 mod launch;
 mod monitor;
 mod pipe;
+mod placement;
 mod process;
 mod system;
 mod tray;
@@ -26,6 +27,7 @@ pub use event_loop::run;
 pub use instance::{SingleInstance, is_resident_running, notify_running_instance};
 pub use launch::{LaunchError, launch};
 pub use pipe::{connect_resident, pipe_name};
+pub use placement::{displays, window_layout};
 pub use process::{CloseRequest, request_close, snapshot, terminate};
 pub use system::{
     build_number, confirm, prefers_french, trim_working_set, use_efficiency_mode,

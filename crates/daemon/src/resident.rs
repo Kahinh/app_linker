@@ -5,9 +5,11 @@ use std::collections::{HashSet, VecDeque};
 use applinker_core::engine::{
     Command, Engine, Event, FolderPhase, Millis, Notice, ProcessKey, signature,
 };
+use applinker_core::placement::PlacementTarget;
 use applinker_core::trigger::Hotkey;
 use applinker_core::{AppId, Config, FolderId, LaunchTarget, LinksWindow};
 use applinker_platform::links::Request;
+use applinker_platform::placement::Request as PlaceRequest;
 use applinker_platform::shell::{
     CloseOutcome, Flow, FolderOrder, ShellEvent, ShellHandler, System, TrayState, TrayStatus,
     TrayView,
@@ -73,7 +75,12 @@ pub struct Resident<H> {
     last_reconcile: Option<Millis>,
     /// Dossier de chaque raccourci global inscrit, dans l'ordre d'inscription (#66).
     hotkeys: Vec<FolderId>,
+    /// Navigateurs qui viennent d'ouvrir une fenêtre de liens, pour la placer (#69).
+    link_browsers: Vec<String>,
 }
+
+/// Attente de la fenêtre de liens d'un navigateur (lancement à froid compris).
+const LINKS_WAIT_MS: u32 = 15_000;
 
 /// En deçà, une réconciliation n'apprendrait rien de plus que la précédente.
 const RECONCILE_GAP_MS: Millis = 5_000;
@@ -100,6 +107,7 @@ impl<H: Host> Resident<H> {
             saved_launched: HashSet::new(),
             last_reconcile: None,
             hotkeys: Vec::new(),
+            link_browsers: Vec::new(),
         }
     }
 
@@ -246,12 +254,65 @@ impl<H: Host> Resident<H> {
                 }
             }
             Command::OpenLinks(folder) => self.open_links(&folder, system),
+            Command::Arrange { folder, trigger } => self.arrange(&folder, trigger.as_ref(), system),
             Command::Notify(_) => {} // regroupées par `run`
         }
     }
 
+    /// Place les fenêtres du dossier (#69) sauf celle du déclencheur ouvert par l'utilisateur,
+    /// puis met l'app choisie au premier plan (#160).
+    fn arrange(&mut self, id: &FolderId, trigger: Option<&AppId>, system: &mut dyn System) {
+        let config = self.engine.config();
+        let Some(folder) = config.folder(id) else {
+            return;
+        };
+        let link_browsers = std::mem::take(&mut self.link_browsers);
+        let requests: Vec<PlaceRequest> = folder
+            .placements
+            .iter()
+            .filter_map(|placement| {
+                let (names, reuse, wait_ms) = match &placement.target {
+                    PlacementTarget::App(app) if Some(app) != trigger => {
+                        let app = config.app(app)?;
+                        (signature::file_names(app), true, app.grace_ms)
+                    }
+                    PlacementTarget::App(_) => return None,
+                    // Seule une fenêtre réservée au dossier est à lui : on ne déplace jamais
+                    // celle où les liens arrivent en onglets.
+                    PlacementTarget::Links if folder.links_window == LinksWindow::Dedicated => {
+                        (link_browsers.clone(), false, LINKS_WAIT_MS)
+                    }
+                    PlacementTarget::Links => return None,
+                };
+                (!names.is_empty()).then(|| PlaceRequest {
+                    names,
+                    placement: placement.clone(),
+                    reuse,
+                    wait_ms,
+                })
+            })
+            .collect();
+        let front = folder
+            .foreground
+            .as_ref()
+            .and_then(|app| config.app(app))
+            .map(signature::file_names)
+            .filter(|names| !names.is_empty());
+        log::info!(
+            "placement de « {} » : {} fenêtre(s)",
+            folder.name,
+            requests.len()
+        );
+        for display in system.arrange(&requests, front) {
+            log::warn!(
+                "« {} » : écran {display} absent, écran principal utilisé",
+                folder.name
+            );
+        }
+    }
+
     /// Ouvre les liens d'un dossier ; un navigateur introuvable ou un échec est signalé.
-    fn open_links(&self, folder: &FolderId, system: &mut dyn System) {
+    fn open_links(&mut self, folder: &FolderId, system: &mut dyn System) {
         let config = self.engine.config();
         let Some(folder) = config.folder(folder) else {
             return;
@@ -271,6 +332,11 @@ impl<H: Host> Resident<H> {
             requests.len()
         );
         let outcome = system.open_links(&requests, folder.links_window == LinksWindow::Dedicated);
+        self.link_browsers = outcome
+            .browsers
+            .iter()
+            .map(|exe| applinker_platform::placement::file_name(exe))
+            .collect();
         let s = self.strings;
         let notice = if let Some(failure) = &outcome.failure {
             log::warn!("liens de « {} » non ouverts : {failure}", folder.name);

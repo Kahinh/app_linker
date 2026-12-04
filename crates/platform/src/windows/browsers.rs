@@ -70,7 +70,12 @@ pub fn open_links(requests: &[Request<'_>], dedicated: bool) -> Outcome {
         .filter_map(|batch| open_batch(batch, dedicated).err())
         .map(|e| e.to_string())
         .next();
-    Outcome { missing, failure }
+    let browsers = batches.iter().filter_map(|b| b.exe.clone()).collect();
+    Outcome {
+        missing,
+        failure,
+        browsers,
+    }
 }
 
 fn open_batch(batch: &Batch, dedicated: bool) -> Result<(), LaunchError> {

@@ -4,6 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::placement::Placement;
 use crate::trigger::Conditions;
 
 /// Version du schéma de configuration produite par ce code.
@@ -206,6 +207,12 @@ pub struct Folder {
     /// Raccourci clavier global qui ouvre ou ferme le dossier (`Ctrl+Alt+D`, #66).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hotkey: Option<String>,
+    /// Écran, zone et état de ses fenêtres à l'ouverture (#69).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub placements: Vec<Placement>,
+    /// App mise au premier plan une fois tout ouvert et placé (#160).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub foreground: Option<AppId>,
 }
 
 impl Folder {

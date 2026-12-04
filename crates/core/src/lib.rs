@@ -6,6 +6,7 @@
 pub mod engine;
 pub mod expand;
 pub mod model;
+pub mod placement;
 pub mod trigger;
 pub mod validate;
 

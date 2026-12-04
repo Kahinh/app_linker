@@ -60,8 +60,12 @@ Règles de fermeture :
 - Les liens ne sont jamais fermés. *Non implémenté* : fermer la fenêtre `dedicated` avec le dossier (option expérimentale envisagée : elle fermerait aussi les onglets ajoutés par l'utilisateur), délai par lien, favicons.
 - Un lien ne déclenche jamais un dossier.
 
-## Placement des fenêtres (Future, #69 — en attente)
-Par élément : écran (identifiant stable), zone (plein, moitiés, quarts, personnalisée) et état (normal, agrandi, réduit). Écran absent → écran principal. Ne déplace jamais l'app déclencheuse. Ne pas anticiper dans le code avant planification, mais ne pas fermer la porte : le modèle d'élément doit pouvoir recevoir un bloc `placement` optionnel.
+## Placement des fenêtres (#69) et premier plan (#160)
+- `folder.placements` : par fenêtre (`{app}` ou `links`), écran (identifiant stable), zone (plein, moitiés, quarts, tiers, personnalisée en millièmes) et état (normal, agrandi, réduit). Écran absent → écran principal.
+- Appliqué une fois par activation voulue par l'utilisateur, après les lancements et les liens (commande `Arrange`), jamais par la réconciliation.
+- **Ne déplace jamais l'app déclencheuse** ouverte par l'utilisateur ; la fenêtre des liens seulement en `linksWindow = dedicated`.
+- `folder.foreground` : app mise au premier plan à la fin.
+- Placement non garanti (plein écran exclusif, apps qui se repositionnent, Store via `ApplicationFrameHost`).
 
 ## Invariants
 

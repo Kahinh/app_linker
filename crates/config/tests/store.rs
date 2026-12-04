@@ -52,6 +52,8 @@ fn sample() -> Config {
             cascade: false,
             conditions: None,
             hotkey: None,
+            placements: Vec::new(),
+            foreground: None,
         }],
         ..Config::default()
     }

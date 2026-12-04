@@ -3,11 +3,13 @@
 use std::collections::HashSet;
 
 use applinker_core::engine::{Millis, ProcessInfo, ProcessKey};
+use applinker_core::placement::{Placement, PlacementTarget, WindowState, Zone};
 use applinker_core::trigger::{Conditions, Environment, Hotkey, Hours};
 use applinker_core::{
     App, AppId, Config, Folder, FolderId, LaunchTarget, Link, LinkId, LinksWindow, Mode,
 };
 use applinker_platform::links::{Outcome, Request};
+use applinker_platform::placement::Request as PlaceRequest;
 use applinker_platform::shell::{
     CloseOutcome, Flow, FolderOrder, ShellEvent, ShellHandler, System, TrayState,
 };
@@ -52,6 +54,9 @@ impl Host for Count {
     }
 }
 
+/// Un placement demandé : noms et zone de chaque fenêtre, puis l'app au premier plan.
+type Arranged = (Vec<(Vec<String>, Zone)>, Option<Vec<String>>);
+
 /// Système simulé : enregistre les appels ; les lancements réussissent sauf `fail`.
 #[derive(Default)]
 struct Fake {
@@ -74,6 +79,8 @@ struct Fake {
     taken: Vec<Hotkey>,
     environment: Option<Environment>,
     environment_reads: std::cell::Cell<u32>,
+    /// Placements demandés : (noms et zone par fenêtre, premier plan).
+    arranged: Vec<Arranged>,
 }
 
 impl System for Fake {
@@ -144,7 +151,16 @@ impl System for Fake {
         Outcome {
             missing: self.missing.clone(),
             failure: None,
+            browsers: vec![r"C:\Program Files\Mozilla Firefox\firefox.exe".into()],
         }
+    }
+    fn arrange(&mut self, requests: &[PlaceRequest], front: Option<Vec<String>>) -> Vec<String> {
+        let windows = requests
+            .iter()
+            .map(|r| (r.names.clone(), r.placement.zone))
+            .collect();
+        self.arranged.push((windows, front));
+        Vec::new()
     }
 }
 
@@ -174,6 +190,8 @@ fn config() -> Config {
             cascade: false,
             conditions: None,
             hotkey: None,
+            placements: Vec::new(),
+            foreground: None,
         }],
         ..Config::default()
     }
@@ -991,4 +1009,43 @@ fn the_environment_is_read_only_when_a_folder_has_conditions() {
     start(&mut r, &mut sys, DOFUS);
     assert!(sys.environment_reads.get() > 0);
     assert!(sys.launched.is_empty(), "à midi, hors de la plage : rien");
+}
+
+#[test]
+fn windows_are_arranged_except_the_triggers_and_the_links_window_follows_its_browser() {
+    let mut config = config();
+    config.links = vec![Link {
+        id: LinkId("wiki".into()),
+        url: "https://dofus.example/wiki".into(),
+        name: None,
+        browser: None,
+    }];
+    let folder = &mut config.folders[0];
+    folder.links = vec![LinkId("wiki".into())];
+    let place = |target, zone| Placement {
+        target,
+        display: None,
+        zone,
+        state: WindowState::Normal,
+    };
+    folder.placements = vec![
+        place(PlacementTarget::App(AppId("dofus".into())), Zone::Full),
+        place(PlacementTarget::App(AppId("map".into())), Zone::Left),
+        place(PlacementTarget::Links, Zone::Right),
+    ];
+    folder.foreground = Some(AppId("dofus".into()));
+    let mut r = resident(config);
+    let mut sys = Fake::default();
+    start(&mut r, &mut sys, DOFUS);
+    assert_eq!(
+        sys.arranged,
+        vec![(
+            vec![
+                (vec!["map.exe".to_owned()], Zone::Left),
+                (vec!["firefox.exe".to_owned()], Zone::Right),
+            ],
+            Some(vec!["dofus.exe".to_owned()])
+        )],
+        "Dofus, ouvert par l'utilisateur, ne bouge pas mais passe au premier plan"
+    );
 }
