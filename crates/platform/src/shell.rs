@@ -36,6 +36,22 @@ pub struct FolderEntry {
     pub enabled: bool,
     /// Le dossier est ouvert : « Fermer le dossier » est proposé.
     pub open: bool,
+    /// État affiché à droite du nom (« Ouvert », « Désactivé ») ; vide sinon.
+    pub status: String,
+}
+
+impl FolderEntry {
+    /// Texte de l'entrée du menu : `&` doublé (sinon pris pour un raccourci clavier), état
+    /// aligné à droite par la tabulation.
+    #[must_use]
+    pub fn menu_text(&self) -> String {
+        let name = self.label.replace('&', "&&").replace('\t', " ");
+        if self.status.is_empty() {
+            name
+        } else {
+            format!("{name}\t{}", self.status)
+        }
+    }
 }
 
 /// Action du menu d'un dossier.
@@ -141,7 +157,20 @@ pub trait ShellHandler {
 
 #[cfg(test)]
 mod tests {
-    use super::FolderAction;
+    use super::{FolderAction, FolderEntry};
+
+    #[test]
+    fn folder_menu_text_escapes_ampersands_and_shows_status() {
+        let entry = |label: &str, status: &str| FolderEntry {
+            label: label.into(),
+            enabled: true,
+            open: false,
+            status: status.into(),
+        };
+        assert_eq!(entry("Jeux & stream", "").menu_text(), "Jeux && stream");
+        assert_eq!(entry("Dofus", "Ouvert").menu_text(), "Dofus\tOuvert");
+        assert_eq!(entry("a\tb", "").menu_text(), "a b");
+    }
 
     #[test]
     fn folder_commands_round_trip() {

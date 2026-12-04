@@ -240,6 +240,11 @@ fn tooltip_counts_open_folders() {
     assert_eq!(r.view().tooltip, "App Linker");
     start(&mut r, &mut sys, DOFUS);
     assert_eq!(r.view().tooltip, "App Linker — 1 dossier ouvert");
+    assert_eq!(
+        r.view().folders[0].status,
+        "Ouvert",
+        "état du dossier dans le menu"
+    );
 }
 
 #[test]
