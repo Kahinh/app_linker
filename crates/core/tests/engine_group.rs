@@ -198,3 +198,76 @@ fn disabling_a_running_group_closes_nothing() {
     sim.exit(a);
     assert!(sim.advance(60_000).is_empty());
 }
+
+// Banc de cycles (#38) : un dossier Principal et un Groupe partagent une app.
+
+const MAIN: &str = r"C:\Apps\Main.exe";
+const TOOL: &str = r"C:\Apps\Tool.exe";
+const SHARED: &str = r"C:\Apps\Shared.exe";
+const GROUP: &str = r"C:\Apps\Group.exe";
+
+fn shared_config() -> Config {
+    let mut groupe = group_folder("g", &["group", "shared"]);
+    groupe.close_policy = Some(ClosePolicy::LastTrigger);
+    let mut cfg = Config {
+        apps: vec![
+            app("main", MAIN),
+            app("tool", TOOL),
+            app("shared", SHARED),
+            app("group", GROUP),
+        ],
+        folders: vec![
+            main_folder("p", "main", &["main", "tool", "shared"]),
+            groupe,
+        ],
+        ..Config::default()
+    };
+    cfg.settings.close_delay_ms = 0;
+    cfg
+}
+
+/// Un cycle du banc ; `accounts` principales ouvertes (multicompte).
+fn bench_cycle(sim: &mut Sim, accounts: usize) {
+    let (first, out) = sim.start(MAIN);
+    assert_eq!(out, vec![launch("tool"), launch("shared")]);
+    let tool = sim.complete_launch("tool", TOOL);
+    let shared = sim.complete_launch("shared", SHARED);
+    let mut mains = vec![first];
+    for _ in 1..accounts {
+        let (another, out) = sim.start(MAIN);
+        assert!(out.is_empty(), "multicompte : rien de plus à lancer");
+        mains.push(another);
+    }
+    let (group, out) = sim.start(GROUP);
+    assert!(out.is_empty(), "l'app partagée tourne déjà");
+    let mut out = Vec::new();
+    for main in mains {
+        out.extend(sim.exit(main));
+    }
+    out.extend(sim.advance(1));
+    assert_eq!(
+        closed_keys(&out),
+        vec![tool],
+        "l'app partagée reste : le Groupe la requiert"
+    );
+    sim.exit(tool);
+    let mut out = sim.exit(group);
+    out.extend(sim.advance(1));
+    assert_eq!(
+        closed_keys(&out),
+        vec![shared],
+        "le Groupe ferme l'app partagée"
+    );
+    sim.exit(shared);
+    assert_eq!(sim.phase("p"), FolderPhase::Idle);
+    assert_eq!(sim.phase("g"), FolderPhase::Idle);
+}
+
+#[test]
+fn shared_app_follows_the_last_folder_that_needs_it_cycle_after_cycle() {
+    let mut sim = Sim::new(shared_config());
+    for cycle in 0..100 {
+        bench_cycle(&mut sim, 1 + cycle % 2);
+        sim.advance(1_000);
+    }
+}
