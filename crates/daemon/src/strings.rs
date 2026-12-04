@@ -31,6 +31,11 @@ pub struct Strings {
     /// Au lancement qui suit un plantage (rapport local, #64).
     pub crashed: &'static str,
     pub crashed_body: &'static str,
+    /// Liens d'un dossier (`{}` = nom du dossier) : échec, ou navigateur choisi introuvable.
+    pub links_failed: &'static str,
+    pub links_fallback: &'static str,
+    /// `{}` = noms des navigateurs introuvables.
+    pub links_fallback_body: &'static str,
 }
 
 impl Strings {
@@ -68,6 +73,9 @@ pub const FR: Strings = Strings {
     several_failed_body: "Ouvrez App Linker pour voir lesquelles.",
     crashed: "App Linker s'est arrêté de façon inattendue",
     crashed_body: "Un rapport est enregistré sur cet ordinateur. Pour le joindre à un signalement : Paramètres › Exporter le diagnostic.",
+    links_failed: "Les liens de « {} » ne se sont pas ouverts",
+    links_fallback: "Liens de « {} » ouverts dans le navigateur par défaut",
+    links_fallback_body: "Navigateur introuvable : {}. Choisissez-en un autre dans App Linker.",
 };
 
 pub const EN: Strings = Strings {
@@ -93,6 +101,9 @@ pub const EN: Strings = Strings {
     several_failed_body: "Open App Linker to see which ones.",
     crashed: "App Linker stopped unexpectedly",
     crashed_body: "A report was saved on this computer. To attach it to a bug report: Settings › Export diagnostics.",
+    links_failed: "The links of “{}” didn't open",
+    links_fallback: "Links of “{}” opened in the default browser",
+    links_fallback_body: "Browser not found: {}. Choose another one in App Linker.",
 };
 
 /// Choisit la langue : réglage explicite (`fr`, `en`) ou langue du système.

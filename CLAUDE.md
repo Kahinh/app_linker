@@ -2,7 +2,7 @@
 
 Utilitaire Windows 10/11 qui synchronise le cycle de vie d'applications : quand une app démarre, d'autres démarrent (et se ferment ensuite), selon des **dossiers** et des **modes**. Il tourne en permanence dans la zone de notification : **il doit être quasi invisible en ressources**.
 
-> Statut : **V0.6 livrée** (V0.5 livrée, mise à jour automatique comprise : [ADR 0002](docs/adr/0002-mise-a-jour.md)), **V1.0 en cours** (reste : validation manuelle #42, publication #44, endurance #144). Architecture : [ADR 0001](docs/adr/0001-architecture.md) — résident Rust natif `applinker.exe` + interface Tauri 2 / Svelte 5 `applinker-ui.exe` lancée à la demande.
+> Statut : **V0.6 livrée** (V0.5 livrée, mise à jour automatique comprise : [ADR 0002](docs/adr/0002-mise-a-jour.md)), **V1.0 en cours** (reste : validation manuelle #42, publication #44). Architecture : [ADR 0001](docs/adr/0001-architecture.md) — résident Rust natif `applinker.exe` + interface Tauri 2 / Svelte 5 `applinker-ui.exe` lancée à la demande.
 
 ## Les trois piliers (non négociables)
 
@@ -18,7 +18,7 @@ En cas de conflit : sécurité des processus de l'utilisateur > sobriété > UX 
 - **Dossier** : ensemble d'apps + un mode + options (actif, lancement auto, fermeture auto, délai).
 - **Mode 1 — Groupe** : l'ouverture par l'utilisateur de n'importe quelle app du dossier lance les autres.
 - **Mode 2 — Principal** : l'app principale lance les autres ; l'inverse jamais.
-- **Lien web** (Future, #48) : URL ouverte dans le navigateur par défaut ; cible uniquement, jamais déclencheur ni fermé.
+- **Lien web** (#46, #47) : URL ouverte après les apps, une fois par activation, dans le navigateur choisi (une fenêtre par navigateur) ; cible uniquement, jamais déclencheur ni fermé.
 - Règles clés : seules les apps lancées par l'utilisateur déclenchent ; pas de cascade par défaut ; comptage de références entre dossiers ; on ne ferme **que** ce qu'App Linker a lancé, après vérification PID + date de création + chemin.
 
 ## Architecture (cible)

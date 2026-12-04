@@ -35,16 +35,24 @@ Une App possède deux facettes (voir skill `app-compat` et l'inventaire [`compat
 | `name` | texte | — |
 | `mode` | `group` \| `main` | — |
 | `mainApp` | id d'App (mode `main` uniquement) | — |
-| `items` | liste ordonnée d'ids (App ou Lien) | — |
+| `items` | liste ordonnée d'ids d'App | — |
+| `links` | liste ordonnée d'ids de Lien (#46) | vide |
 | `enabled` | booléen | `true` |
 | `closePolicy` | `withMain` \| `anyApp` \| `lastTrigger` \| `never` | `withMain` (main), `anyApp` (group) |
 | `closeScope` | `openedByAppLinker` \| `all` | `all` pour `anyApp`, sinon `openedByAppLinker` |
 | `closeDelayMs` | entier | `5000` |
-| `linksWindow` *(Future)* | `dedicated` \| `existing` | `dedicated` |
+| `linksWindow` | `dedicated` \| `existing` | `dedicated` |
 
-Validation : `mode = main` ⇒ `mainApp` défini, est une App et appartient à `items` ; `closePolicy` compatible avec le mode (`withMain` ⇔ `main` ; `anyApp`/`lastTrigger` ⇔ `group`) ; au moins 2 éléments, sans répétition. Côté apps : identifiants uniques, chemin d'exe et `workingDir` absolus (revérifiés après expansion des variables, au lancement), pas d'arguments pour un script `.bat`/`.cmd`, `aumid` limité à `[A-Za-z0-9._!-]` sans `..`, `detect` obligatoire pour `uri`/`aumid`, pas deux apps identiques (même cible, mêmes arguments, même signature — des arguments différents, ex. un second compte, font deux apps).
+Validation : `mode = main` ⇒ `mainApp` défini, est une App et appartient à `items` ; `closePolicy` compatible avec le mode (`withMain` ⇔ `main` ; `anyApp`/`lastTrigger` ⇔ `group`) ; au moins une app et deux éléments (apps et liens), sans répétition. Côté apps : identifiants uniques, chemin d'exe et `workingDir` absolus (revérifiés après expansion des variables, au lancement), pas d'arguments pour un script `.bat`/`.cmd`, `aumid` limité à `[A-Za-z0-9._!-]` sans `..`, `detect` obligatoire pour `uri`/`aumid`, pas deux apps identiques (même cible, mêmes arguments, même signature — des arguments différents, ex. un second compte, font deux apps).
 
 ## 4. Comportement
+
+### 4.0 Liens web (#46, #47)
+Un **Lien** (`config.links` : `id`, `url`, `name?`, `browser?`) est une cible seulement : il ne déclenche jamais un dossier et n'est jamais fermé.
+- Ouverts **une fois par activation voulue par l'utilisateur** (déclencheur ou « Ouvrir le dossier » d'un dossier fermé), **après** les apps ; jamais par une réconciliation (redémarrage d'App Linker, reprise de veille), ni quand on rouvre un dossier déjà actif.
+- Un onglet par lien, **une fenêtre par navigateur** (`linksWindow = dedicated`) ou des onglets de la fenêtre courante (`existing`). Navigateur : celui de Windows, ou un navigateur installé (clé `StartMenuInternet`, ex. `FIREFOX.EXE`) ; s'il est introuvable, repli sur celui de Windows et notification.
+- Adresses : `http`/`https` ouvertes par le navigateur ; un protocole d'app (`steam://…`) est confié à son gestionnaire, après confirmation à la saisie ; schémas refusés comme pour les apps (R-L1).
+- Non implémenté (pistes) : fermeture de la fenêtre de liens avec le dossier, délai par lien, favicons.
 
 ### 4.1 Mode App principale
 1. Première instance d'origine `User` de `mainApp` → lancer les autres éléments non déjà en cours, dans l'ordre, chacun après son `launchDelayMs`.
@@ -141,4 +149,4 @@ Fichiers voisins :
 - Retour à une version plus ancienne : si `config.json` a un schéma plus récent, la version ancienne reprend `config.json.v{son schéma}.bak` ; à défaut, elle refuse la configuration et tourne à vide sans la modifier.
 
 ## 9. Hors périmètre v1 (Future)
-Liens web (#46, #47), import/export (#65), déclenchement avancé et cascade (#66), placement des fenêtres (#69).
+Import/export (#65), déclenchement avancé et cascade (#66), placement des fenêtres (#69).

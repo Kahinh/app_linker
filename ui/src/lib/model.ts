@@ -5,6 +5,7 @@
 export type Mode = 'group' | 'main';
 export type ClosePolicy = 'withMain' | 'anyApp' | 'lastTrigger' | 'never';
 export type CloseScope = 'openedByAppLinker' | 'all';
+export type LinksWindow = 'dedicated' | 'existing';
 
 export type LaunchTarget =
   | { exe: string; args?: string[]; workingDir?: string }
@@ -31,6 +32,19 @@ export interface Folder {
   closePolicy?: ClosePolicy;
   closeScope?: CloseScope;
   closeDelayMs?: number;
+  /** Liens ouverts à chaque activation, après les apps (#46). */
+  links?: string[];
+  /** Absent : une nouvelle fenêtre par navigateur. */
+  linksWindow?: LinksWindow;
+}
+
+/** Site ouvert dans un navigateur : jamais déclencheur, jamais fermé. */
+export interface Link {
+  id: string;
+  url: string;
+  name?: string;
+  /** Clé `StartMenuInternet` du navigateur ; absente : celui de Windows. */
+  browser?: string;
 }
 
 export interface Settings {
@@ -48,6 +62,7 @@ export interface Config {
   settings: Settings;
   apps: App[];
   folders: Folder[];
+  links?: Link[];
   [field: string]: unknown;
 }
 
@@ -229,9 +244,72 @@ export function moveLinked(folder: Folder, appId: string, to: number): Folder {
   return { ...folder, items: [...main, ...linked] };
 }
 
-/** Peut-on retirer cette app du dossier ? Il en faut deux, et l'app principale reste. */
+/** Peut-on retirer cette app du dossier ? Il reste une app et deux éléments, et l'app principale. */
 export function canRemove(folder: Folder, appId: string): boolean {
-  return folder.items.length > 2 && folder.mainApp !== appId;
+  const left = folder.items.length - 1;
+  return left >= 1 && left + (folder.links?.length ?? 0) >= 2 && folder.mainApp !== appId;
+}
+
+// Miroir de `validate::is_allowed_uri` (R-L1) : schémas qui ouvrent un fichier, un script ou un outil.
+const DENIED_SCHEMES = ['file', 'javascript', 'data', 'vbscript', 'search', 'search-ms', 'shell', 'hcp', 'mk', 'its', 'ms-its'];
+const ALLOWED_MS_SCHEMES = ['ms-settings', 'ms-windows-store'];
+
+export type UrlCheck = { url: string; problem?: 'empty' | 'invalid' | 'refused'; web: boolean };
+
+/**
+ * Adresse saisie, complétée (`exemple.com` → `https://exemple.com`) et vérifiée comme le fera
+ * l'enregistrement. `web` : page ouverte par un navigateur ; sinon, protocole d'app à confirmer.
+ */
+export function checkUrl(input: string): UrlCheck {
+  const text = input.trim();
+  if (!text) return { url: '', problem: 'empty', web: false };
+  const scheme = /^([a-z][a-z0-9+.-]+):/i.exec(text)?.[1]?.toLowerCase();
+  if (!scheme) {
+    const url = `https://${text}`;
+    const host = /^[^\s/?#]+\.[^\s/?#.]+([/?#]|$)/.test(text);
+    return host ? { url, web: true } : { url: text, problem: 'invalid', web: false };
+  }
+  const web = scheme === 'http' || scheme === 'https';
+  if (web && !/^https?:\/\/[^\s/?#]+/i.test(text)) return { url: text, problem: 'invalid', web };
+  const refused = DENIED_SCHEMES.includes(scheme) || (scheme.startsWith('ms-') && !ALLOWED_MS_SCHEMES.includes(scheme));
+  return refused ? { url: text, problem: 'refused', web } : { url: text, web };
+}
+
+/** Libellé d'un lien : son nom, sinon le site (sans `www.`), sinon l'adresse. */
+export function linkLabel(link: Pick<Link, 'url' | 'name'>): string {
+  if (link.name?.trim()) return link.name.trim();
+  const host = /^https?:\/\/([^/?#:]+)/i.exec(link.url)?.[1];
+  return host ? host.replace(/^www\./i, '') : link.url;
+}
+
+export function linksOf(config: Config, folder: Folder): Link[] {
+  return (folder.links ?? []).flatMap((id) => config.links?.find((l) => l.id === id) ?? []);
+}
+
+/** Ajoute un lien à la fin du dossier. */
+export function withLink(config: Config, folder: Folder, link: Omit<Link, 'id'>): Config {
+  const links = config.links ?? [];
+  const id = newId(linkLabel(link), links.map((l) => l.id), 'lien');
+  const next: Folder = { ...folder, links: [...(folder.links ?? []), id] };
+  return replaceFolder({ ...config, links: [...links, { ...link, id }] }, next);
+}
+
+export function replaceLink(config: Config, link: Link): Config {
+  return { ...config, links: (config.links ?? []).map((l) => (l.id === link.id ? link : l)) };
+}
+
+/** Retire un lien du dossier ; il disparaît de la configuration si plus aucun dossier ne l'utilise. */
+export function withoutLink(config: Config, folder: Folder, linkId: string): Config {
+  const next = replaceFolder(config, { ...folder, links: (folder.links ?? []).filter((l) => l !== linkId) });
+  return dropOrphanLinks(next);
+}
+
+/** Liens que plus aucun dossier n'utilise (après une suppression de dossier, par exemple). */
+export function dropOrphanLinks(config: Config): Config {
+  if (!config.links?.length) return config;
+  const used = new Set(config.folders.flatMap((f) => f.links ?? []));
+  const links = config.links.filter((l) => used.has(l.id));
+  return links.length === config.links.length ? config : { ...config, links };
 }
 
 /** Découpe une ligne d'arguments selon les règles de Windows (`CommandLineToArgvW`). */

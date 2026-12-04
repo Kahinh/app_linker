@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Version du schéma de configuration produite par ce code.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// Identifiant d'une app, unique dans la configuration.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -16,6 +16,37 @@ pub struct AppId(pub String);
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct FolderId(pub String);
+
+/// Identifiant d'un lien web, unique dans la configuration.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct LinkId(pub String);
+
+/// Un site ouvert dans un navigateur (#46). Cible uniquement : il ne déclenche jamais un
+/// dossier et n'est jamais fermé.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Link {
+    pub id: LinkId,
+    pub url: String,
+    /// Libellé affiché ; l'adresse sinon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Navigateur installé (clé `StartMenuInternet`, ex. `FIREFOX.EXE`) ; absent : celui de Windows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser: Option<String>,
+}
+
+/// Où s'ouvrent les liens d'un dossier.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LinksWindow {
+    /// Une nouvelle fenêtre par navigateur, réservée au dossier.
+    #[default]
+    Dedicated,
+    /// Des onglets dans la fenêtre courante du navigateur.
+    Existing,
+}
 
 /// Comment lancer une app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -159,6 +190,11 @@ pub struct Folder {
     pub close_scope: Option<CloseScope>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub close_delay_ms: Option<u32>,
+    /// Liens ouverts à chaque activation, après les apps (#46).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<LinkId>,
+    #[serde(default, skip_serializing_if = "is_dedicated")]
+    pub links_window: LinksWindow,
 }
 
 impl Folder {
@@ -233,6 +269,8 @@ pub struct Config {
     pub apps: Vec<App>,
     #[serde(default)]
     pub folders: Vec<Folder>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<Link>,
 }
 
 impl Default for Config {
@@ -242,6 +280,7 @@ impl Default for Config {
             settings: Settings::default(),
             apps: Vec::new(),
             folders: Vec::new(),
+            links: Vec::new(),
         }
     }
 }
@@ -251,6 +290,12 @@ impl Config {
     #[must_use]
     pub fn app(&self, id: &AppId) -> Option<&App> {
         self.apps.iter().find(|a| &a.id == id)
+    }
+
+    /// Recherche un lien par identifiant.
+    #[must_use]
+    pub fn link(&self, id: &LinkId) -> Option<&Link> {
+        self.links.iter().find(|l| &l.id == id)
     }
 
     /// Recherche un dossier par identifiant.
@@ -275,6 +320,10 @@ fn default_language() -> String {
 #[allow(clippy::trivially_copy_pass_by_ref)] // signature imposée par serde
 fn is_false(b: &bool) -> bool {
     !*b
+}
+#[allow(clippy::trivially_copy_pass_by_ref)] // signature imposée par serde
+fn is_dedicated(w: &LinksWindow) -> bool {
+    *w == LinksWindow::Dedicated
 }
 #[allow(clippy::trivially_copy_pass_by_ref)] // signature imposée par serde
 fn is_zero(n: &u32) -> bool {

@@ -50,12 +50,14 @@ Règles de fermeture :
 - **Partage entre dossiers** : une app requise par un autre dossier encore actif n'est pas fermée (comptage de références), quel que soit `closeScope`.
 - **Anti-rebond** : `closeDelay` (défaut quelques secondes) avant d'agir ; une réouverture pendant ce délai annule la fermeture.
 
-## Liens web (Future)
+## Liens web (#46, #47 — livrés)
+- Modèle : `config.links` (`id`, `url`, `name?`, `browser?`), référencés par `folder.links` ; un dossier garde au moins une app (un lien ne déclenche rien).
+- Ouverts par la commande `OpenLinks(folder)`, émise après les lancements d'une activation voulue par l'utilisateur (déclencheur, « Ouvrir le dossier » d'un dossier fermé, réouverture après fermeture) — jamais par la réconciliation.
 - Chaque lien a son **navigateur** : par défaut celui de Windows, ou un navigateur installé choisi (google.com dans Firefox, facebook.com dans Chrome).
 - Les liens d'un dossier s'ouvrent **ensemble, une fenêtre par navigateur, un onglet par lien** — jamais une fenêtre par lien.
-- Navigateur choisi désinstallé → repli sur le navigateur par défaut + avertissement dans « Activité ».
+- Navigateur choisi désinstallé → repli sur le navigateur par défaut + notification (si les notifications d'erreur sont actives) et journal.
 - `linksWindow` : `dedicated` (nouvelle fenêtre réservée au dossier, défaut) ou `existing` (onglets ajoutés à la fenêtre courante du navigateur).
-- Avec `dedicated`, chaque fenêtre de liens (une par navigateur) peut être fermée avec le dossier (option, expérimentale : on ferme la fenêtre entière, onglets ajoutés par l'utilisateur compris — l'UI le dit). Avec `existing`, les liens ne sont jamais fermés.
+- Les liens ne sont jamais fermés. *Non implémenté* : fermer la fenêtre `dedicated` avec le dossier (option expérimentale envisagée : elle fermerait aussi les onglets ajoutés par l'utilisateur), délai par lien, favicons.
 - Un lien ne déclenche jamais un dossier.
 
 ## Placement des fenêtres (Future, #69 — en attente)
@@ -71,7 +73,7 @@ Par élément : écran (identifiant stable), zone (plein, moitiés, quarts, pers
 6. **Anti-rebond** : un redémarrage rapide d'un déclencheur (fenêtre configurable) n'entraîne ni fermeture ni relance.
 7. **Plafond de relances** : échec de lancement → au plus N tentatives, puis notification, jamais de boucle.
 8. **Réconciliation** : au démarrage, à la reprise de veille et à la reprise après suspension, reconstruire l'état depuis un snapshot sans lancements en rafale.
-9. **Liens** : ouverts une seule fois par activation, tous dans une seule fenêtre ; jamais déclencheurs ; fermés seulement via une fenêtre dédiée et sur option.
+9. **Liens** : ouverts une seule fois par activation, une fenêtre par navigateur ; jamais déclencheurs ; jamais fermés.
 10. Quitter App Linker ne ferme pas les apps gérées (par défaut).
 11. **Fenêtre de grâce au lancement** : une sortie rapide de l'exe lancé (launcher, hand-off d'instance unique) n'est pas un crash tant que la signature de détection apparaît dans le délai.
 12. **Ordre et délai** : les éléments d'un dossier sont lancés dans l'ordre de la liste, avec un délai optionnel par élément.

@@ -9,7 +9,7 @@ pub mod model;
 pub mod validate;
 
 pub use model::{
-    App, AppId, ClosePolicy, CloseScope, Config, Folder, FolderId, LaunchTarget, Mode,
-    SCHEMA_VERSION, Settings,
+    App, AppId, ClosePolicy, CloseScope, Config, Folder, FolderId, LaunchTarget, Link, LinkId,
+    LinksWindow, Mode, SCHEMA_VERSION, Settings,
 };
 pub use validate::ValidationError;

@@ -3,7 +3,10 @@
 use std::collections::HashSet;
 
 use applinker_core::engine::{Millis, ProcessInfo, ProcessKey};
-use applinker_core::{App, AppId, Config, Folder, FolderId, LaunchTarget, Mode};
+use applinker_core::{
+    App, AppId, Config, Folder, FolderId, LaunchTarget, Link, LinkId, LinksWindow, Mode,
+};
+use applinker_platform::links::{Outcome, Request};
 use applinker_platform::shell::{
     CloseOutcome, Flow, FolderOrder, ShellEvent, ShellHandler, System, TrayState,
 };
@@ -62,6 +65,9 @@ struct Fake {
     notified: Vec<(String, String)>,
     forced_closes_cancelled: u32,
     snapshots: u32,
+    /// Liens ouverts : (adresses, fenêtre réservée) ; `missing` simule un navigateur désinstallé.
+    links: Vec<(Vec<String>, bool)>,
+    missing: Vec<String>,
 }
 
 impl System for Fake {
@@ -111,6 +117,14 @@ impl System for Fake {
     fn cancel_forced_closes(&mut self) {
         self.forced_closes_cancelled += 1;
     }
+    fn open_links(&mut self, links: &[Request<'_>], dedicated: bool) -> Outcome {
+        let urls = links.iter().map(|l| l.url.to_owned()).collect();
+        self.links.push((urls, dedicated));
+        Outcome {
+            missing: self.missing.clone(),
+            failure: None,
+        }
+    }
 }
 
 fn app(id: &str, exe: &str) -> App {
@@ -134,6 +148,8 @@ fn config() -> Config {
             close_policy: None,
             close_scope: None,
             close_delay_ms: None,
+            links: Vec::new(),
+            links_window: applinker_core::model::LinksWindow::Dedicated,
         }],
         ..Config::default()
     }
@@ -862,4 +878,50 @@ fn waking_then_unlocking_reconciles_once() {
     sys.now += 60_000;
     r.on_event(ShellEvent::Reconcile { startup: false }, &mut sys);
     assert_eq!(sys.snapshots, 3);
+}
+
+#[test]
+fn links_open_after_the_apps_and_a_missing_browser_is_announced() {
+    let mut config = config();
+    config.links = vec![
+        Link {
+            id: LinkId("wiki".into()),
+            url: "https://dofus.example/wiki".into(),
+            name: None,
+            browser: Some("Opera".into()),
+        },
+        Link {
+            id: LinkId("map".into()),
+            url: "https://dofus.example/map".into(),
+            name: None,
+            browser: None,
+        },
+    ];
+    config.folders[0].links = vec![LinkId("map".into()), LinkId("wiki".into())];
+    config.folders[0].links_window = LinksWindow::Existing;
+    let mut r = resident(config);
+    let mut sys = Fake {
+        missing: vec!["Opera".into()],
+        ..Fake::default()
+    };
+    start(&mut r, &mut sys, DOFUS);
+    assert_eq!(sys.launched, [MAP]);
+    assert_eq!(
+        sys.links,
+        vec![(
+            vec![
+                "https://dofus.example/map".to_owned(),
+                "https://dofus.example/wiki".to_owned()
+            ],
+            false
+        )],
+        "dans l'ordre du dossier, onglets de la fenêtre courante"
+    );
+    assert_eq!(
+        sys.notified,
+        vec![(
+            FR.links_fallback.replace("{}", "Dofus"),
+            FR.links_fallback_body.replace("{}", "Opera")
+        )]
+    );
 }

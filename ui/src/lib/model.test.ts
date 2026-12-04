@@ -5,6 +5,7 @@ import {
   type Folder,
   type FolderDraft,
   canRemove,
+  checkUrl,
   closePolicy,
   closeScope,
   draftProblems,
@@ -12,7 +13,9 @@ import {
   foldersUsing,
   iconSource,
   joinArgs,
+  linkLabel,
   linkedOf,
+  linksOf,
   moveFolder,
   moveLinked,
   newId,
@@ -22,7 +25,9 @@ import {
   splitArgs,
   withClose,
   withMode,
+  withLink,
   withoutApp,
+  withoutLink,
   withPickedApp,
 } from './model.ts';
 
@@ -176,4 +181,32 @@ test('réordonner les apps liées garde la principale en tête', () => {
   assert.deepEqual(linkedOf(main), ['a', 'c']);
   assert.deepEqual(moveLinked(main, 'c', 0).items, ['b', 'c', 'a']);
   assert.equal(moveLinked(main, 'b', 1), main, 'la principale ne se déplace pas parmi les liées');
+});
+
+test('adresses de liens : complétées, vérifiées comme à l’enregistrement', () => {
+  assert.deepEqual(checkUrl('  exemple.com/tableau?x=1 '), { url: 'https://exemple.com/tableau?x=1', web: true });
+  assert.deepEqual(checkUrl('HTTPS://exemple.org'), { url: 'HTTPS://exemple.org', web: true });
+  assert.equal(checkUrl('').problem, 'empty');
+  assert.equal(checkUrl('bonjour').problem, 'invalid');
+  assert.equal(checkUrl('https://').problem, 'invalid');
+  assert.equal(checkUrl('javascript:alert(1)').problem, 'refused');
+  assert.equal(checkUrl('ms-msdt:/id').problem, 'refused');
+  assert.deepEqual(checkUrl('steam://rungameid/440'), { url: 'steam://rungameid/440', web: false }, 'à confirmer');
+  assert.equal(linkLabel({ url: 'https://www.exemple.com/a' }), 'exemple.com');
+  assert.equal(linkLabel({ url: 'steam://run', name: ' Jeu ' }), 'Jeu');
+});
+
+test('liens d’un dossier : ajout, ordre, retrait sans orphelin', () => {
+  let c = config(folder('f', { items: ['a'] }));
+  const f = () => c.folders[0] as Folder;
+  assert.ok(!canRemove(folder('g', { items: ['a', 'b'] }), 'a'), 'il reste deux éléments');
+  c = withLink(c, f(), { url: 'https://exemple.com' });
+  c = withLink(c, f(), { url: 'https://exemple.com/b' });
+  assert.deepEqual(f().links, ['exemple-com', 'exemple-com-2']);
+  assert.deepEqual(linksOf(c, f()).map((l) => l.url), ['https://exemple.com', 'https://exemple.com/b']);
+  assert.ok(canRemove({ ...f(), items: ['a', 'b'] }, 'b'), 'une app et un lien suffisent');
+  assert.ok(!canRemove(f(), 'a'), 'il faut une app');
+  c = withoutLink(c, f(), 'exemple-com');
+  assert.deepEqual(f().links, ['exemple-com-2']);
+  assert.deepEqual(c.links?.map((l) => l.id), ['exemple-com-2'], 'plus utilisé : retiré');
 });

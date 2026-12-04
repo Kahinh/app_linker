@@ -43,7 +43,7 @@ App Linker s'exécute **dans la session de l'utilisateur, sans élévation**. Il
 
 ### Liens web (Future)
 - **R-L1** Schémas `http`/`https` par défaut ; protocoles personnalisés sur confirmation ; `file:`, `javascript:`, `data:`, `vbscript:`, `search(-ms):`, `shell:`, `hcp:`, `mk:`, `its:`, `ms-its:` et `ms-*` refusés, sauf `ms-settings:` et `ms-windows-store:` (`validate::is_allowed_uri`, audit #128).
-- **R-L2** URL passées comme argument unique échappé au navigateur, jamais interprétées par un shell.
+- **R-L2** URL passées au navigateur comme arguments échappés (`CreateProcessW`, après `--` pour Chromium), jamais interprétées par un shell ; un protocole d'app passe par `ShellExecuteExW` après la vérification R-L1 (`platform::links`, `windows::browsers`, #46).
 
 ### Mise à jour (#35, [ADR 0002](adr/0002-mise-a-jour.md))
 - **R-U1** HTTPS uniquement, hôte fixé (GitHub Releases).
