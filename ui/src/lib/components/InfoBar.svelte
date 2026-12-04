@@ -14,8 +14,9 @@
     severity?: 'info' | 'success' | 'warning' | 'critical';
     /** Ex. « Annuler » après une suppression. */
     action?: { label: string; run: () => void };
-    dismissLabel: string;
-    ondismiss: () => void;
+    /** Sans `ondismiss`, la barre reste tant que la situation dure. */
+    dismissLabel?: string;
+    ondismiss?: () => void;
   } = $props();
 
   const icon: Record<string, IconName> = {
@@ -30,7 +31,7 @@
   <span class="glyph"><Icon name={icon[severity] ?? 'info'} size={16} /></span>
   <p class="message">{message}</p>
   {#if action}<Button onclick={action.run}>{action.label}</Button>{/if}
-  <Button variant="subtle" icon="dismiss" label={dismissLabel} onclick={ondismiss} />
+  {#if ondismiss}<Button variant="subtle" icon="dismiss" label={dismissLabel} onclick={ondismiss} />{/if}
 </div>
 
 <style>

@@ -5,6 +5,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod appearance;
+mod picker;
 mod resident;
 mod store;
 mod window;
@@ -27,6 +28,10 @@ fn main() {
             store::save_config,
             resident::resident_state,
             resident::folder_action,
+            picker::installed_apps,
+            picker::running_apps,
+            picker::app_icon,
+            picker::pick_file,
             page_error,
         ])
         .setup(|app| Ok(window::create(app.handle())?))
