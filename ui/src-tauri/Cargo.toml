@@ -29,6 +29,14 @@ serde = { version = "1.0.229", default-features = false, features = ["std", "der
 serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
 tauri = { version = "2.12.7", default-features = false, features = ["wry", "common-controls-v6", "compression"] }
 tauri-plugin-single-instance = { version = "2.5.5", default-features = false }
+# Mise à jour (ADR 0002). Même version que `vpk` (tools/package.ps1) : même format de paquet.
+# `public-utils` expose le type du manifeste, pour une source dont la signature est vérifiée.
+velopack = { version = "=1.3.39-g8d2844f", default-features = false, features = ["public-utils"] }
+# Vérification minisign : MIT, sans dépendance.
+minisign-verify = { version = "0.3.0", default-features = false }
+# Déjà dans l'arbre de Tauri : décodage de la signature et comparaison de versions.
+base64 = { version = "0.23.1", default-features = false, features = ["std"] }
+semver = { version = "1.0.28", default-features = false, features = ["std"] }
 
 [lints.rust]
 unsafe_code = "forbid"

@@ -10,6 +10,7 @@ mod picker;
 mod placement;
 mod resident;
 mod store;
+mod update;
 mod window;
 
 fn main() {
@@ -18,6 +19,12 @@ fn main() {
         applinker_log::init(dir.join("ui"));
         let version = env!("CARGO_PKG_VERSION").to_owned();
         applinker_log::crash::install(dir.join("ui"), "applinker-ui", version);
+    }
+    // Mode sans fenêtre lancé par le résident à son démarrage : ni WebView ni instance unique.
+    if std::env::args().nth(1).as_deref() == Some(update::UPDATE_ARG) {
+        log::info!("recherche de mise à jour");
+        update::run_once();
+        return;
     }
     log::info!("ouverture de l'interface");
     let result = tauri::Builder::default()

@@ -10,7 +10,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 # Outil épinglé (NuGet `vpk`) : même version que le format attendu par l'Updater (#35).
-$VpkVersion = '1.2.161'
+$VpkVersion = '1.3.39-g8d2844f'
 # Binaires dans %LOCALAPPDATA%\AppLinker.App, séparés des données (%LOCALAPPDATA%\AppLinker\) :
 # la désinstallation efface tout le dossier de l'app, la configuration doit pouvoir rester.
 $PackId = 'AppLinker.App'
