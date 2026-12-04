@@ -39,6 +39,11 @@ base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 semver = { version = "1.0.28", default-features = false, features = ["std"] }
 
 [features]
+# Page embarquée dans l'exécutable. Sans elle, Tauri se croit en développement et charge
+# `devUrl` (http://localhost:1420) : un `cargo build` direct livrait une page d'erreur (#142).
+# `npm run tauri dev -- --no-default-features` pour le rechargement à chaud de Vite.
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
 # Essai de mise à jour de la CI : flux local et clé jetable (`APPLINKER_UPDATE_TEST_KEY`).
 update-test-feed = []
 
