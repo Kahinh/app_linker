@@ -56,8 +56,9 @@ jobs:
           key: cargo-deny-${{ env.CARGO_DENY_VERSION }}
       - run: command -v cargo-deny || cargo install cargo-deny --version "$CARGO_DENY_VERSION" --locked
       - run: cargo deny --locked check
-      - name: Interface (arbre de Tauri, règles propres)
-        run: cargo deny --manifest-path ui/src-tauri/Cargo.toml --locked check --config ui/src-tauri/deny.toml
+      - name: Interface (arbre de Tauri, règles de ui/src-tauri/deny.toml)
+        run: cargo deny --locked check
+        working-directory: ui/src-tauri
       - name: Nouvelles dépendances de la PR
         if: github.event_name == 'pull_request'
         run: |
