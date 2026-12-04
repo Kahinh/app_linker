@@ -14,7 +14,10 @@
     targetOf,
     withClose,
     withMode,
+    withPickedApp,
   } from '../lib/model';
+  import AppPicker from '../picker/AppPicker.svelte';
+  import type { PickerApp } from '../picker/search';
   import CloseOptions from './CloseOptions.svelte';
   import { store } from './store.svelte';
 
@@ -37,6 +40,17 @@
 
   function save(next: Folder) {
     if (config) void store.commit(replaceFolder(config, next));
+  }
+
+  /** Rôle de l'app attendue du sélecteur ; `null` quand il est fermé. */
+  let picking: 'main' | 'linked' | null = $state(null);
+
+  function pick(picked: PickerApp) {
+    if (!config || !picking) return;
+    const { config: next, id } = withPickedApp(config, picked);
+    const items = folder.items.includes(id) ? folder.items : [...folder.items, id];
+    const updated = picking === 'main' ? { ...folder, items, mainApp: id } : { ...folder, items };
+    void store.commit(replaceFolder(next, updated));
   }
 
   function rename() {
@@ -96,7 +110,11 @@
           detail={main ? targetOf(main) : ''}
           running={live?.running.includes(folder.mainApp)}
           statusText={status}
-        />
+        >
+          {#snippet actions()}
+            <Button variant="subtle" onclick={() => (picking = 'main')}>{t.changeMain}</Button>
+          {/snippet}
+        </AppCard>
         <h3 class="section type-caption">{t.linkedApps} · {linked.length}</h3>
       {:else}
         <h3 class="section type-caption">{t.groupApps} · {linked.length}</h3>
@@ -115,6 +133,9 @@
           </li>
         {/each}
       </ul>
+      <div>
+        <Button icon="add" onclick={() => (picking = 'linked')}>{t.chooseApp}</Button>
+      </div>
     </div>
 
     <aside class="side">
@@ -136,6 +157,13 @@
     </aside>
   </div>
 </section>
+
+<AppPicker
+  bind:open={() => picking !== null, (open) => !open && (picking = null)}
+  title={picking === 'main' ? t.changeMain : t.chooseApp}
+  taken={folder.items.flatMap((id) => appOf(id)?.launch ?? [])}
+  onpick={pick}
+/>
 
 <style>
   .folder {

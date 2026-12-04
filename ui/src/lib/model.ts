@@ -72,7 +72,7 @@ export function withMode(folder: Folder, mode: Mode): Folder {
 }
 
 /** Identifiant stable dérivé du nom, unique parmi `taken`. */
-export function newId(name: string, taken: Iterable<string>): string {
+export function newId(name: string, taken: Iterable<string>, fallback = 'dossier'): string {
   const used = new Set(taken);
   const base =
     name
@@ -80,7 +80,7 @@ export function newId(name: string, taken: Iterable<string>): string {
       .replace(/[̀-ͯ]/g, '')
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'dossier';
+      .replace(/^-|-$/g, '') || fallback;
   let id = base;
   for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
   return id;
@@ -165,4 +165,26 @@ export function targetOf(app: App): string {
   if ('exe' in launch) return launch.exe;
   if ('uri' in launch) return launch.uri;
   return launch.aumid;
+}
+
+/** Même cible de lancement (chemins et AUMID sans casse, comme Windows). */
+export function sameTarget(a: LaunchTarget, b: LaunchTarget): boolean {
+  if ('exe' in a && 'exe' in b) {
+    return a.exe.toLowerCase() === b.exe.toLowerCase() && (a.args ?? []).join('\0') === (b.args ?? []).join('\0');
+  }
+  if ('aumid' in a && 'aumid' in b) return a.aumid.toLowerCase() === b.aumid.toLowerCase();
+  if ('uri' in a && 'uri' in b) return a.uri === b.uri;
+  return false;
+}
+
+/** App choisie dans le sélecteur : celle déjà définie pour la même cible, sinon une nouvelle. */
+export function withPickedApp(
+  config: Config,
+  picked: Pick<App, 'name' | 'launch'> & { detect?: string[] },
+): { config: Config; id: string } {
+  const existing = config.apps.find((a) => sameTarget(a.launch, picked.launch));
+  if (existing) return { config, id: existing.id };
+  const app: App = { id: newId(picked.name, config.apps.map((a) => a.id), 'app'), name: picked.name, launch: picked.launch };
+  if (picked.detect?.length) app.detect = [...picked.detect];
+  return { config: { ...config, apps: [...config.apps, app] }, id: app.id };
 }

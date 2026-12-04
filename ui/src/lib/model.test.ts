@@ -12,8 +12,10 @@ import {
   newId,
   removeFolder,
   restoreFolder,
+  sameTarget,
   withClose,
   withMode,
+  withPickedApp,
 } from './model.ts';
 
 const folder = (id: string, extra: Partial<Folder> = {}): Folder => ({
@@ -101,4 +103,33 @@ test('a deleted folder can be restored in place', () => {
   assert.ok(removed.folder);
   const back = restoreFolder(removed.config, removed.folder, removed.index);
   assert.deepEqual(back.folders.map((f) => f.id), ['a', 'b', 'c']);
+});
+
+test('une app déjà définie pour la même cible est réutilisée, sans casse sur le chemin', () => {
+  const base = config();
+  base.apps = [{ id: 'dofus', name: 'Dofus', launch: { exe: 'C:\\Games\\Dofus.exe' } }];
+  const same = withPickedApp(base, { name: 'DOFUS', launch: { exe: 'c:\\games\\dofus.exe' } });
+  assert.equal(same.id, 'dofus');
+  assert.equal(same.config, base);
+  const other = withPickedApp(base, { name: 'Dofus', launch: { exe: 'C:\\Games\\Dofus.exe', args: ['--beta'] } });
+  assert.equal(other.id, 'dofus-2');
+  assert.equal(other.config.apps.length, 2);
+});
+
+test('une app du Store ajoutée garde son processus à surveiller', () => {
+  const { config: next, id } = withPickedApp(config(), {
+    name: 'Spotify',
+    launch: { aumid: 'SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify' },
+    detect: ['Spotify.exe'],
+  });
+  assert.equal(id, 'spotify');
+  assert.deepEqual(next.apps.at(-1), {
+    id: 'spotify',
+    name: 'Spotify',
+    launch: { aumid: 'SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify' },
+    detect: ['Spotify.exe'],
+  });
+  assert.equal(newId('記事', [], 'app'), 'app');
+  assert.ok(sameTarget({ aumid: 'A!b' }, { aumid: 'a!B' }));
+  assert.ok(!sameTarget({ aumid: 'A!b' }, { exe: 'A!b' }));
 });

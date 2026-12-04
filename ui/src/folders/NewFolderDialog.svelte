@@ -6,6 +6,7 @@
   import TextField from '../lib/components/TextField.svelte';
   import { t } from '../lib/i18n';
   import {
+    type App,
     type ClosePolicy,
     type CloseScope,
     type FolderDraft,
@@ -14,7 +15,10 @@
     closeScope,
     draftProblems,
     folderFromDraft,
+    withPickedApp,
   } from '../lib/model';
+  import AppPicker from '../picker/AppPicker.svelte';
+  import type { PickerApp } from '../picker/search';
   import CloseOptions from './CloseOptions.svelte';
   import { store } from './store.svelte';
 
@@ -27,6 +31,9 @@
   let policy: ClosePolicy | undefined = $state();
   let scope: CloseScope | undefined = $state();
   let tried = $state(false);
+  /** Apps choisies dans le sélecteur, ajoutées à la configuration avec le dossier. */
+  let added: App[] = $state([]);
+  let picking = $state(false);
   /** Échec de l'enregistrement, montré dans le dialogue (la page derrière est masquée). */
   let failure: string | undefined = $state();
 
@@ -40,7 +47,7 @@
     closeScope: scope ?? closeScope({ mode, closePolicy: policy }),
   });
   const problems = $derived(draftProblems(draft));
-  const apps = $derived(store.config?.apps ?? []);
+  const apps = $derived([...(store.config?.apps ?? []), ...added]);
   const mainName = $derived(apps.find((a) => a.id === draft.mainApp)?.name);
 
   $effect(() => {
@@ -48,6 +55,7 @@
       name = '';
       mode = 'main';
       items = [];
+      added = [];
       mainApp = policy = scope = failure = undefined;
       tried = false;
     }
@@ -63,11 +71,18 @@
     if (!checked && mainApp === id) mainApp = undefined;
   }
 
+  function pick(picked: PickerApp) {
+    if (!store.config) return;
+    const { config, id } = withPickedApp({ ...store.config, apps }, picked);
+    added = config.apps.slice(store.config.apps.length);
+    if (!items.includes(id)) items = [...items, id];
+  }
+
   async function create() {
     tried = true;
     if (problems.length || !store.config) return;
     const folder = folderFromDraft(draft, store.config.folders.map((f) => f.id));
-    if (await store.commit({ ...store.config, folders: [...store.config.folders, folder] })) {
+    if (await store.commit({ ...store.config, apps, folders: [...store.config.folders, folder] })) {
       store.selected = folder.id;
       open = false;
     } else {
@@ -120,6 +135,9 @@
             </li>
           {/each}
         </ul>
+        <div class="add">
+          <Button icon="add" onclick={() => (picking = true)}>{t.chooseApp}</Button>
+        </div>
         {#if tried && problems.includes('items')}<p class="error type-caption" role="alert">{t.problem.items}</p>{/if}
         {#if tried && !problems.includes('items') && problems.includes('mainApp')}
           <p class="error type-caption" role="alert">{t.problem.mainApp}</p>
@@ -146,6 +164,12 @@
     <Button onclick={() => (open = false)}>{t.cancel}</Button>
   {/snippet}
 </Dialog>
+
+<AppPicker
+  bind:open={picking}
+  taken={apps.filter((a) => items.includes(a.id)).map((a) => a.launch)}
+  onpick={pick}
+/>
 
 <style>
   .form {
@@ -174,6 +198,12 @@
   legend {
     padding: 0;
     margin-block-end: var(--space-2);
+  }
+  .add {
+    margin-block-start: var(--space-2);
+  }
+  ul:empty {
+    display: none;
   }
   ul {
     margin: 0;

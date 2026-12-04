@@ -8,6 +8,7 @@ import chevronRight from '@fluentui/svg-icons/icons/chevron_right_20_regular.svg
 import chevronUp from '@fluentui/svg-icons/icons/chevron_up_20_regular.svg?raw';
 import deleteIcon from '@fluentui/svg-icons/icons/delete_20_regular.svg?raw';
 import dismiss from '@fluentui/svg-icons/icons/dismiss_20_regular.svg?raw';
+import folderOpen from '@fluentui/svg-icons/icons/folder_open_20_regular.svg?raw';
 import errorCircle from '@fluentui/svg-icons/icons/error_circle_20_regular.svg?raw';
 import history from '@fluentui/svg-icons/icons/history_20_regular.svg?raw';
 import info from '@fluentui/svg-icons/icons/info_20_regular.svg?raw';
@@ -27,6 +28,7 @@ export const icons = {
   delete: deleteIcon,
   dismiss,
   errorCircle,
+  folderOpen,
   history,
   info,
   more,
