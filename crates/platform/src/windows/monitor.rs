@@ -39,6 +39,10 @@ impl Monitor {
 
     /// Une fenêtre de premier niveau vient d'être créée.
     pub fn on_window_created(&mut self, hwnd: HWND) -> Option<ProcessInfo> {
+        // Rien de surveillé (aucun dossier actif) : aucune fenêtre ne coûte un appel système.
+        if self.names.is_empty() {
+            return None;
+        }
         let mut pid = 0u32;
         // SAFETY: fenêtre transmise par le shell ; `pid` est un tampon valide.
         unsafe { GetWindowThreadProcessId(hwnd, Some(&raw mut pid)) };
@@ -46,10 +50,12 @@ impl Monitor {
             return None;
         }
         let process = Process::open(pid, PROCESS_SYNCHRONIZE).ok()?;
-        let info = process.info(pid).ok()?;
-        if !self.is_watched_name(&info.image) {
+        // Nom d'abord : la date de création n'est lue que pour un processus surveillé.
+        let image = process.image().ok()?;
+        if !self.is_watched_name(&image) {
             return None;
         }
+        let info = process.info_with(pid, image).ok()?;
         // Fenêtre d'un processus enfant (Electron, Chromium…) : l'app est sa racine, déjà vue ou
         // à venir ; sinon il déclencherait un dossier puis disparaîtrait à la réconciliation (#139).
         if is_child_process(pid, file_name(&info.image)) {

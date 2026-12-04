@@ -47,12 +47,20 @@ impl Process {
     /// # Errors
     /// Informations illisibles (processus en cours d'arrêt).
     pub fn info(&self, pid: u32) -> Result<ProcessInfo, Error> {
+        self.info_with(pid, self.image()?)
+    }
+
+    /// Identité complète, l'image étant déjà lue.
+    ///
+    /// # Errors
+    /// Date de création illisible (processus en cours d'arrêt).
+    pub fn info_with(&self, pid: u32, image: String) -> Result<ProcessInfo, Error> {
         Ok(ProcessInfo {
             key: ProcessKey {
                 pid,
                 created: self.created()?,
             },
-            image: self.image()?,
+            image,
         })
     }
 

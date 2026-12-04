@@ -61,6 +61,7 @@ struct Fake {
     deadline: Option<Millis>,
     notified: Vec<(String, String)>,
     forced_closes_cancelled: u32,
+    snapshots: u32,
 }
 
 impl System for Fake {
@@ -95,6 +96,7 @@ impl System for Fake {
         CloseOutcome::Requested
     }
     fn snapshot(&mut self) -> Vec<ProcessInfo> {
+        self.snapshots += 1;
         self.running.clone()
     }
     fn set_watched_names(&mut self, names: HashSet<String>) {
@@ -842,4 +844,22 @@ mod activity {
         );
         assert!(kinds.contains(&ActivityKind::Closed), "{kinds:?}");
     }
+}
+
+#[test]
+fn waking_then_unlocking_reconciles_once() {
+    let mut r = resident(config());
+    let mut sys = Fake::default();
+    r.on_event(ShellEvent::Reconcile { startup: true }, &mut sys);
+    sys.now = 600_000;
+    r.on_event(ShellEvent::Reconcile { startup: false }, &mut sys);
+    sys.now += 2_000;
+    r.on_event(ShellEvent::Reconcile { startup: false }, &mut sys);
+    assert_eq!(
+        sys.snapshots, 2,
+        "le déverrouillage suit de près la sortie de veille"
+    );
+    sys.now += 60_000;
+    r.on_event(ShellEvent::Reconcile { startup: false }, &mut sys);
+    assert_eq!(sys.snapshots, 3);
 }

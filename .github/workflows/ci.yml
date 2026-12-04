@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: rustup toolchain install stable --profile minimal -c clippy,rustfmt && rustup default stable
+      - run: rustup toolchain install   # version de rust-toolchain.toml
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -79,7 +79,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: rustup toolchain install stable --profile minimal -c clippy && rustup default stable
+      - run: rustup toolchain install   # version de rust-toolchain.toml
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -121,6 +121,9 @@ jobs:
       - name: Tokens CSS à jour avec docs/design/tokens.json
         run: node ../tools/tokens.js --check
       - run: npm ci --no-audit --no-fund
+      # Dépendances livrées dans l'interface seulement : l'outillage de build n'est pas distribué.
+      - name: Vulnérabilités connues (npm audit)
+        run: npm audit --omit=dev --audit-level=high
       - run: npm run check
       - run: npm test
       - run: npm run build
@@ -130,7 +133,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: rustup toolchain install stable --profile minimal -c clippy && rustup default stable
+      - run: rustup toolchain install   # version de rust-toolchain.toml
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22

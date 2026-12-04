@@ -7,7 +7,8 @@ use applinker_core::engine::{
 };
 use applinker_core::{AppId, Config, FolderId, LaunchTarget};
 use applinker_platform::shell::{
-    CloseOutcome, Flow, FolderOrder, ShellEvent, ShellHandler, System, TrayState, TrayView,
+    CloseOutcome, Flow, FolderOrder, ShellEvent, ShellHandler, System, TrayState, TrayStatus,
+    TrayView,
 };
 
 use applinker_ipc::ActivityKind;
@@ -65,7 +66,13 @@ pub struct Resident<H> {
     crashed: bool,
     /// Processus lancés tels qu'enregistrés en dernier : on n'écrit que s'ils changent.
     saved_launched: HashSet<ProcessKey>,
+    /// Dernière réconciliation : la sortie de veille et le déverrouillage qui la suit n'en
+    /// font qu'une (#143).
+    last_reconcile: Option<Millis>,
 }
+
+/// En deçà, une réconciliation n'apprendrait rien de plus que la précédente.
+const RECONCILE_GAP_MS: Millis = 5_000;
 
 impl<H: Host> Resident<H> {
     /// `config` doit avoir ses variables d'environnement développées.
@@ -87,6 +94,7 @@ impl<H: Host> Resident<H> {
             journal: Journal::default(),
             crashed: false,
             saved_launched: HashSet::new(),
+            last_reconcile: None,
         }
     }
 
@@ -123,11 +131,12 @@ impl<H: Host> Resident<H> {
         }
         let mut events = VecDeque::from([first]);
         let mut notices = Vec::new();
+        // Seul le moteur change l'ensemble des dossiers ouverts : un calcul par événement.
+        let mut open = self.open_set();
         while let Some(event) = events.pop_front() {
             // Ouvertures et fermetures de dossiers notées avant les actions qu'elles entraînent.
-            let before = self.open_set();
             let commands = self.engine.handle(event, system.now());
-            self.record_folders(&before);
+            open = self.record_folders(&open);
             for command in commands {
                 match command {
                     Command::Notify(notice) => notices.push(notice),
@@ -150,17 +159,25 @@ impl<H: Host> Resident<H> {
 
     /// Dossiers ouverts (phase autre que repos).
     fn open_set(&self) -> HashSet<FolderId> {
+        self.open_folders().map(|f| f.id.clone()).collect()
+    }
+
+    /// Nombre de dossiers ouverts, sans rien allouer : calculé après chaque événement.
+    fn open_count(&self) -> usize {
+        self.open_folders().count()
+    }
+
+    fn open_folders(&self) -> impl Iterator<Item = &applinker_core::Folder> {
         self.engine
             .config()
             .folders
             .iter()
             .filter(|f| self.engine.phase(&f.id) != FolderPhase::Idle)
-            .map(|f| f.id.clone())
-            .collect()
     }
 
-    /// Ouvertures et fermetures de dossiers survenues pendant le traitement d'un événement.
-    fn record_folders(&mut self, before: &HashSet<FolderId>) {
+    /// Ouvertures et fermetures de dossiers survenues pendant le traitement d'un événement ;
+    /// renvoie les dossiers ouverts après lui.
+    fn record_folders(&mut self, before: &HashSet<FolderId>) -> HashSet<FolderId> {
         let after = self.open_set();
         let config = self.engine.config();
         let changes: Vec<(ActivityKind, String)> = config
@@ -175,6 +192,7 @@ impl<H: Host> Resident<H> {
         for (what, name) in changes {
             self.journal.record(what, &name, None, None);
         }
+        after
     }
 
     fn execute(&mut self, command: Command, system: &mut dyn System, events: &mut VecDeque<Event>) {
@@ -267,6 +285,15 @@ impl<H: Host> Resident<H> {
     }
 
     fn reconcile(&mut self, startup: bool, system: &mut dyn System) {
+        let now = system.now();
+        let recent = self
+            .last_reconcile
+            .is_some_and(|last| now.saturating_sub(last) < RECONCILE_GAP_MS);
+        if recent && !startup {
+            log::debug!("réconciliation ignorée : la précédente est toute récente");
+            return;
+        }
+        self.last_reconcile = Some(now);
         if startup {
             system.set_watched_names(watched_names(self.engine.config()));
             // Une fois par démarrage, jamais sur minuterie : le résident reste sans réseau.
@@ -344,14 +371,20 @@ impl<H: Host> Resident<H> {
 }
 
 impl<H: Host> ShellHandler for Resident<H> {
-    fn view(&self) -> TrayView {
+    fn status(&self) -> TrayStatus {
         let s = self.strings;
         let state = self.state();
         let tooltip = match state {
-            TrayState::Active => s.tooltip(s.tooltip_active, self.open_set().len()),
+            TrayState::Active => s.tooltip(s.tooltip_active, self.open_count()),
             TrayState::Paused => s.tooltip_paused.to_owned(),
             TrayState::Error => s.tooltip_error.to_owned(),
         };
+        TrayStatus { state, tooltip }
+    }
+
+    fn view(&self) -> TrayView {
+        let s = self.strings;
+        let TrayStatus { state, tooltip } = self.status();
         TrayView {
             state,
             tooltip,
