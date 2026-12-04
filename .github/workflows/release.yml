@@ -1,7 +1,7 @@
 name: Release
 
 # Tag `vX.Y.Z` sur main → build propre, tests, budgets, empaquetage Velopack, installation réelle,
-# puis GitHub Release (installateur, paquet, manifeste de mise à jour, notes) (#33).
+# puis GitHub Release (installateur, paquet, manifeste de mise à jour signé, notes) (#33, #35).
 # Préparer la version : `python3 tools/changelog.py prepare X.Y.Z`, PR, fusion, puis tag.
 # Sur une PR qui touche la chaîne de release : même parcours à blanc, rien n'est publié.
 on:
@@ -78,7 +78,29 @@ jobs:
       - name: Empaqueter (Velopack)
         shell: pwsh
         run: ./tools/package.ps1 -Version ${{ steps.version.outputs.version }} -Out releases
-      # Signature ed25519 des paquets : #35 (clés en attente). Authenticode : décision #44.
+      # Manifeste de mise à jour signé (minisign, ADR 0002) : l'interface refuse tout manifeste
+      # dont la signature ne correspond pas à la clé publique qu'elle embarque. Les paquets sont
+      # couverts par leur SHA-256, inscrit dans ce manifeste. Authenticode : décision #44.
+      # La vraie clé ne sert que sur un tag (R-U4) ; à blanc, une clé jetable éprouve la commande.
+      - name: Signer le manifeste de mise à jour
+        shell: pwsh
+        working-directory: ui
+        env:
+          IS_TAG: ${{ github.ref_type == 'tag' }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.ref_type == 'tag' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.ref_type == 'tag' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+        run: |
+          if ($env:IS_TAG -ne 'true') {
+            $key = Join-Path $env:RUNNER_TEMP 'dryrun.key'
+            npx tauri signer generate --ci -p dryrun -w $key
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $env:TAURI_SIGNING_PRIVATE_KEY = (Get-Content -Raw $key).Trim()
+            $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = 'dryrun'
+          }
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { "::error::secret TAURI_SIGNING_PRIVATE_KEY absent"; exit 1 }
+          npx tauri signer sign ../releases/releases.win.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (-not (Test-Path ../releases/releases.win.json.sig)) { "::error::signature absente"; exit 1 }
       - name: Installer puis désinstaller pour de vrai
         shell: pwsh
         run: ./tools/test-install.ps1 -Releases releases
@@ -113,5 +135,5 @@ jobs:
           prerelease=()
           case "$VERSION" in *-*) prerelease=(--prerelease) ;; esac
           gh release create "v$VERSION" releases/*Setup.exe releases/*.nupkg \
-            releases/releases.win.json releases/assets.win.json releases/RELEASES \
+            releases/releases.win.json releases/releases.win.json.sig releases/assets.win.json releases/RELEASES \
             --verify-tag --title "App Linker $VERSION" --notes-file releases/notes.md "${prerelease[@]}"
