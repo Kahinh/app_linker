@@ -4,6 +4,9 @@
 2. Une branche, une PR qui remplit le template et référence l'issue (`Closes #n`).
 3. CI verte obligatoire : format, lint strict, tests, budgets de performance.
 
+## Branche `main` protégée
+Aucun push direct, administrateurs compris : tout passe par une PR, fusionnée seulement quand les six jobs de `ci.yml` sont verts et la branche à jour avec `main`. Historique linéaire : fusion par **squash** (le titre de la PR devient le message du commit, au format ci-dessous). Les branches de travail se resynchronisent en fusionnant `main`, sans réécriture.
+
 ## Commits
 Format [Conventional Commits](https://www.conventionalcommits.org/fr/) en français, utilisé pour générer le changelog :
 `feat(core): …`, `fix(ui): …`, `docs: …`, `perf: …`, `refactor: …`, `test: …`, `ci: …`, `chore: …`.

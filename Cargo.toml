@@ -8,6 +8,7 @@ edition = "2024"
 rust-version = "1.88"
 publish = false
 repository = "https://github.com/Kahinh/app_linker"
+license = "MIT"
 
 [workspace.dependencies]
 applinker-core = { path = "crates/core" }
