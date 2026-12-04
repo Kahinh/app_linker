@@ -71,6 +71,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "applinker-log"
+version = "0.1.0"
+dependencies = [
+ "log",
+]
+
+[[package]]
 name = "applinker-platform"
 version = "0.1.0"
 dependencies = [
@@ -86,6 +93,7 @@ dependencies = [
  "applinker-config",
  "applinker-core",
  "applinker-ipc",
+ "applinker-log",
  "applinker-platform",
  "log",
  "serde",

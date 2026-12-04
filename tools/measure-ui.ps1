@@ -86,9 +86,10 @@ function Cycle {
 $cold = Cycle
 $warm = if ($cold) { Cycle }
 if (-not $warm) {
-    "Interface : fenêtre non affichée en 15 s (WebView2 absent du runner ?), mesure impossible." |
-        Tee-Object -Append $env:GITHUB_STEP_SUMMARY
-    exit 0
+    "Interface : fenêtre non affichée en 15 s." | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+    Get-Content (Join-Path $env:LOCALAPPDATA 'AppLinker\logs\ui\applinker.log') -ErrorAction SilentlyContinue
+    "::error::la fenêtre de l'interface ne s'est pas affichée"
+    exit 1
 }
 $yes = { param($ok) if ($ok) { 'oui' } else { 'NON' } }
 @(

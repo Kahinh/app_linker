@@ -12,3 +12,11 @@ export async function followAppearance(doc: Document): Promise<void> {
   globalThis.addEventListener('focus', () => void refresh());
 }
 
+
+/** Erreurs de la page vers le journal de l'interface (diagnostic sans télémétrie). */
+export function reportErrors(): void {
+  if (!inTauri) return;
+  const send = (message: string) => void invoke('page_error', { message }).catch(() => {});
+  addEventListener('error', (e) => send(`${e.message} (${e.filename}:${e.lineno})`));
+  addEventListener('unhandledrejection', (e) => send(String(e.reason)));
+}
