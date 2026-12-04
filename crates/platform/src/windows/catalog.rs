@@ -7,7 +7,9 @@ use std::collections::BTreeSet;
 use std::ffi::c_void;
 
 use applinker_core::LaunchTarget;
-use windows::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, HWND, LPARAM, PROPERTYKEY, SIZE};
+use windows::Win32::Foundation::{
+    E_INVALIDARG, ERROR_INSUFFICIENT_BUFFER, HWND, LPARAM, PROPERTYKEY, SIZE,
+};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteObject, GetDC, GetDIBits,
     GetObjectW, HBITMAP, HGDIOBJ, ReleaseDC,
@@ -25,10 +27,10 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{
-    BHID_EnumItems, FOS_FILEMUSTEXIST, FileOpenDialog, IEnumShellItems, IFileOpenDialog,
-    IShellItem, IShellItem2, IShellItemImageFactory, KF_FLAG_DEFAULT, SHCreateItemFromParsingName,
-    SHGetKnownFolderPath, SIGDN, SIGDN_FILESYSPATH, SIGDN_NORMALDISPLAY,
-    SIGDN_PARENTRELATIVEPARSING, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
+    BHID_EnumItems, FOS_FILEMUSTEXIST, FOS_NODEREFERENCELINKS, FileOpenDialog, IEnumShellItems,
+    IFileOpenDialog, IShellItem, IShellItem2, IShellItemImageFactory, KF_FLAG_DEFAULT,
+    SHCreateItemFromParsingName, SHGetKnownFolderPath, SIGDN, SIGDN_FILESYSPATH,
+    SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GW_OWNER, GWL_EXSTYLE, GetWindow, GetWindowLongW, GetWindowTextLengthW,
@@ -286,6 +288,9 @@ pub fn describe_file(path: &str) -> Result<Entry, Error> {
     let _com = Com::init();
     // SAFETY: chemin valide pendant l'appel.
     let item: IShellItem = unsafe { SHCreateItemFromParsingName(&HSTRING::from(path), None) }?;
+    if path.to_lowercase().ends_with(".url") {
+        return describe_internet_shortcut(path, &item);
+    }
     let target = link_target(&item).unwrap_or(LaunchTarget::Exe {
         exe: path.to_owned(),
         args: Vec::new(),
@@ -300,6 +305,20 @@ pub fn describe_file(path: &str) -> Result<Entry, Error> {
     .or_else(|| display_name(&item, SIGDN_NORMALDISPLAY))
     .unwrap_or_else(|| path.to_owned());
     Ok(desktop_entry(name, target, path.to_owned()))
+}
+
+/// Raccourci Internet d'app (`steam://…`) : cible URI, nom du raccourci ; la détection reste
+/// à renseigner (le processus du jeu n'est pas connu d'avance).
+fn describe_internet_shortcut(path: &str, item: &IShellItem) -> Result<Entry, Error> {
+    let text = std::fs::read(path).map_err(|e| Error::new(E_INVALIDARG, e.to_string()))?;
+    let uri = catalog::internet_shortcut(&String::from_utf8_lossy(&text))
+        .ok_or_else(|| Error::new(E_INVALIDARG, "raccourci sans adresse d'app"))?;
+    let name = display_name(item, SIGDN_NORMALDISPLAY).unwrap_or_else(|| path.to_owned());
+    Ok(desktop_entry(
+        name,
+        LaunchTarget::Uri { uri },
+        path.to_owned(),
+    ))
 }
 
 /// Apps qui ont une fenêtre ouverte en ce moment (chemins d'exécutables, sans doublon).
@@ -438,14 +457,15 @@ pub fn pick_file(owner: isize, title: &str, filter_name: &str) -> Result<Option<
     let name = HSTRING::from(filter_name);
     let filter = [COMDLG_FILTERSPEC {
         pszName: PCWSTR(name.as_ptr()),
-        pszSpec: w!("*.exe;*.lnk"),
+        pszSpec: w!("*.exe;*.lnk;*.url"),
     }];
     let title = HSTRING::from(title);
     // SAFETY: chaînes vivantes pendant les appels ; fenêtre propriétaire fournie par l'interface.
     unsafe {
         dialog.SetFileTypes(&filter)?;
         dialog.SetTitle(&title)?;
-        dialog.SetOptions(dialog.GetOptions()? | FOS_FILEMUSTEXIST)?;
+        // Raccourcis rendus tels quels : un `.lnk` garde ses arguments, un `.url` son adresse.
+        dialog.SetOptions(dialog.GetOptions()? | FOS_FILEMUSTEXIST | FOS_NODEREFERENCELINKS)?;
         if dialog.Show(Some(HWND(owner as *mut c_void))).is_err() {
             return Ok(None); // annulée
         }

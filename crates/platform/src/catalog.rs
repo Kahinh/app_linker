@@ -103,6 +103,27 @@ pub fn manifest_executable(manifest: &str, app_id: &str) -> Option<String> {
     None
 }
 
+/// Adresse d'un raccourci Internet (`.url`, ex. un jeu Steam : `steam://rungameid/440`).
+/// Les adresses web sont refusées : les liens web sont une autre notion (#48), jamais une app.
+#[must_use]
+pub fn internet_shortcut(text: &str) -> Option<String> {
+    let mut in_section = false;
+    for line in text.lines().map(str::trim) {
+        if line.starts_with('[') {
+            in_section = line.eq_ignore_ascii_case("[InternetShortcut]");
+        } else if in_section
+            && let Some((key, value)) = line.split_once('=')
+            && key.trim().eq_ignore_ascii_case("URL")
+        {
+            let url = value.trim();
+            let scheme = url.split_once(':').map(|(s, _)| s.to_ascii_lowercase());
+            let web = matches!(scheme.as_deref(), Some("http" | "https"));
+            return (!web && applinker_core::validate::is_allowed_uri(url)).then(|| url.to_owned());
+        }
+    }
+    None
+}
+
 fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
     let marker = format!(" {name}=\"");
     let start = tag.find(&marker)? + marker.len();

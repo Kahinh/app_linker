@@ -4,8 +4,9 @@
   import SegmentedControl from '../lib/components/SegmentedControl.svelte';
   import Switch from '../lib/components/Switch.svelte';
   import { lastFailure } from '../lib/activity';
+  import { tick } from 'svelte';
   import { iconLoader, missingFiles } from '../lib/backend';
-  import { inTauri } from '../lib/platform';
+  import Icon from '../lib/Icon.svelte';
   import { t } from '../lib/i18n';
   import {
     type App,
@@ -15,17 +16,16 @@
     canRemove,
     closePolicy,
     closeScope,
+    linkedOf,
     moveFolder,
+    moveLinked,
     replaceFolder,
     targetOf,
     withClose,
     withMode,
-    withPickedApp,
-    withoutApp,
   } from '../lib/model';
   import AppPicker from '../picker/AppPicker.svelte';
   import { type PickerApp, fromConfig } from '../picker/search';
-  import { describePath } from '../picker/source';
   import AppDialog from './AppDialog.svelte';
   import CloseOptions from './CloseOptions.svelte';
   import { store } from './store.svelte';
@@ -38,7 +38,7 @@
   const appOf = (id: string) => config?.apps.find((a) => a.id === id);
   const nameOf = (id: string) => appOf(id)?.name ?? id;
   const mainName = $derived(folder.mainApp ? nameOf(folder.mainApp) : undefined);
-  const linked = $derived(folder.mode === 'main' ? folder.items.filter((i) => i !== folder.mainApp) : folder.items);
+  const linked = $derived(linkedOf(folder));
   const index = $derived(config?.folders.findIndex((f) => f.id === folder.id) ?? -1);
   const status = { running: t.running, launchedByUs: '' };
 
@@ -55,27 +55,12 @@
   let picking: 'main' | 'linked' | null = $state(null);
 
   let editing: App | null = $state(null);
-  let dropping = $state(false);
   let missing: string[] = $state([]);
 
   const mine = $derived(config?.apps.filter((a) => !folder.items.includes(a.id)).map(fromConfig) ?? []);
 
-  /** Ajoute des apps au dossier (rôle « principale » : la dernière devient l'app principale). */
-  function add(picked: PickerApp[], role: 'main' | 'linked') {
-    if (!config) return;
-    let next: Config = config;
-    let updated = folder;
-    for (const app of picked) {
-      const result = withPickedApp(next, app);
-      next = result.config;
-      if (!updated.items.includes(result.id)) updated = { ...updated, items: [...updated.items, result.id] };
-      if (role === 'main') updated = { ...updated, mainApp: result.id };
-    }
-    void store.commit(replaceFolder(next, updated));
-  }
-
   function pick(picked: PickerApp) {
-    if (picking) add([picked], picking);
+    if (picking) void store.addApps(folder.id, [picked], picking);
   }
 
   // Apps désinstallées ou déplacées : vérifié à l'affichage du dossier et à chaque modification.
@@ -102,30 +87,81 @@
     const failure = lastFailure(store.activity, app.id);
     if (!failure) return undefined;
     const title = failure.what === 'launch_failed' ? t.activity.card.launch_failed : t.activity.card.not_detected;
-    return failure.reason ? `${title} : ${failure.reason}` : `${title}. ${t.activity.notDetectedHint}`;
+    return failure.reason ? t.activity.because(title, failure.reason) : `${title}. ${t.activity.notDetectedHint}`;
   }
   const canRetry = $derived(folder.enabled && !!store.resident && !store.resident.paused);
 
-  // Glisser-déposer d'exécutables ou de raccourcis depuis l'Explorateur.
-  $effect(() => {
-    if (!inTauri) return;
-    let stop: (() => void) | undefined;
-    let alive = true;
-    void import('@tauri-apps/api/webview').then(({ getCurrentWebview }) =>
-      getCurrentWebview().onDragDropEvent(async ({ payload }) => {
-        if (payload.type === 'over') return;
-        dropping = payload.type === 'enter' && payload.paths.some(isAppFile);
-        if (payload.type !== 'drop') return;
-        const described = await Promise.allSettled(payload.paths.filter(isAppFile).map(describePath));
-        add(described.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])), 'linked');
-      }).then((unlisten) => (alive ? (stop = unlisten) : unlisten())),
-    );
-    return () => {
-      alive = false;
-      stop?.();
-    };
-  });
-  const isAppFile = (path: string) => /\.(exe|lnk)$/i.test(path);
+  // Réordonner les apps liées : poignée à la souris (événements pointeur : le glisser-déposer
+  // HTML est réservé aux fichiers par WebView2) ou au clavier (flèches haut et bas).
+  type Drag = { id: string; from: number; startY: number; dy: number; mids: number[]; slot: number; to: number };
+  let drag = $state<Drag | null>(null);
+  let announce = $state('');
+  let list: HTMLElement | undefined = $state();
+
+  async function place(id: string, to: number) {
+    const next = moveLinked(folder, id, to);
+    if (next !== folder) save(next);
+    const order = linkedOf(next);
+    announce = t.moved(nameOf(id), order.indexOf(id) + 1, order.length);
+    await tick();
+    list?.querySelector<HTMLElement>(`[data-app-id="${CSS.escape(id)}"] .grip`)?.focus();
+  }
+
+  function gripKey(event: KeyboardEvent, id: string, index: number) {
+    if (event.key === 'Escape' && drag) {
+      event.preventDefault(); // annule le glisser, ne ferme pas la fenêtre
+      endDrag(true);
+      return;
+    }
+    const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+    if (step === undefined || drag) return;
+    event.preventDefault();
+    void place(id, index + step);
+  }
+
+  function startDrag(event: PointerEvent, id: string, index: number) {
+    if (event.button !== 0 || !list) return;
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    const rects = [...list.children].map((li) => li.getBoundingClientRect());
+    const mids = rects.map((r) => r.top + r.height / 2);
+    const gap = (rects[1]?.top ?? 0) - (rects[0]?.bottom ?? 0);
+    const slot = (rects[index]?.height ?? 0) + Math.max(0, gap);
+    drag = { id, from: index, startY: event.clientY, dy: 0, mids, slot, to: index };
+  }
+
+  function moveDrag(event: PointerEvent) {
+    if (!drag) return;
+    // Bornée à la liste : la carte ne recouvre ni les titres ni les boutons voisins.
+    const first = (drag.mids[0] ?? 0) - (drag.mids[drag.from] ?? 0);
+    const last = (drag.mids.at(-1) ?? 0) - (drag.mids[drag.from] ?? 0);
+    const dy = Math.max(first, Math.min(last, event.clientY - drag.startY));
+    const centre = (drag.mids[drag.from] ?? 0) + dy;
+    // Nouvelle place : le nombre d'autres cartes dont le milieu est au-dessus du milieu déplacé.
+    // (au-dessous, l'égalité compte : la borne amène pile sur le milieu de la dernière carte).
+    const from = drag.from;
+    const to = drag.mids.filter((mid, i) => (i < from ? mid < centre : i > from && mid <= centre)).length;
+    drag = { ...drag, dy, to };
+  }
+
+  function endDrag(cancelled = false) {
+    if (!drag) return;
+    const { id, from, to } = drag;
+    drag = null;
+    if (!cancelled && to !== from) void place(id, to);
+  }
+
+  /**
+   * Décalage visuel pendant le glisser : la carte suit le pointeur, celles qu'elle dépasse lui
+   * cèdent la place. L'ordre du DOM ne change qu'au lâcher (déplacer le nœud perdrait le pointeur).
+   */
+  function offset(index: number): number {
+    if (!drag) return 0;
+    const { from, to, dy, slot } = drag;
+    if (index === from) return dy;
+    if (from < to && index > from && index <= to) return -slot;
+    if (to < from && index >= to && index < from) return slot;
+    return 0;
+  }
 
   function rename() {
     const name = draftName.trim();
@@ -135,12 +171,13 @@
 </script>
 
 <section class="folder" aria-labelledby="folder-title">
-  {#if dropping}<p class="drop type-body-strong" role="status">{t.app.drop}</p>{/if}
+  {#if store.dropTarget === folder.id}<p class="drop type-body-strong" role="status">{t.app.drop}</p>{/if}
   <header class="header">
     <div class="identity">
       <label class="visually-hidden" for="folder-title">{t.name}</label>
       <input
         id="folder-title"
+        data-shortcut="rename"
         class="title type-title"
         bind:value={draftName}
         onblur={rename}
@@ -197,10 +234,27 @@
       {:else}
         <h3 class="section type-caption">{t.groupApps} · {linked.length}</h3>
       {/if}
-      <ul class="cards">
-        {#each linked as id (id)}
+      <ul class="cards" bind:this={list}>
+        {#each linked as id, i (id)}
           {@const app = appOf(id)}
-          <li>
+          <li data-app-id={id} class:dragging={drag?.id === id} class:shifting={!!drag && drag.id !== id}
+            style:translate={drag ? `0 ${offset(i)}px` : undefined}>
+            {#if linked.length > 1}
+              <button
+                class="grip"
+                aria-label={t.moveApp(nameOf(id))}
+                aria-describedby="move-hint"
+                title={t.moveHint}
+                onkeydown={(e) => gripKey(e, id, i)}
+                onpointerdown={(e) => startDrag(e, id, i)}
+                onpointermove={moveDrag}
+                onpointerup={() => endDrag()}
+                onpointercancel={() => endDrag(true)}
+                onlostpointercapture={() => endDrag(true)}
+              >
+                <Icon name="reorder" size={16} />
+              </button>
+            {/if}
             <AppCard
               name={nameOf(id)}
               detail={app ? targetOf(app) : ''}
@@ -222,15 +276,17 @@
                   icon="dismiss"
                   label={t.removeFromFolder}
                   disabled={!canRemove(folder, id)}
-                  onclick={() => save(withoutApp(folder, id))}
+                  onclick={() => store.removeApp(folder, id)}
                 />
               {/snippet}
             </AppCard>
           </li>
         {/each}
       </ul>
+      <p id="move-hint" class="visually-hidden">{t.moveHint}</p>
+      <p class="visually-hidden" role="status">{announce}</p>
       <div>
-        <Button icon="add" onclick={() => (picking = 'linked')}>{t.chooseApp}</Button>
+        <Button icon="add" data-shortcut="find" onclick={() => (picking = 'linked')}>{t.chooseApp}</Button>
       </div>
     </div>
 
@@ -354,6 +410,45 @@
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+  .cards > li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .cards > li > :global(.card) {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .cards > li.shifting {
+    transition: translate var(--motion-normal) var(--motion-decelerate);
+  }
+  .cards > li.dragging {
+    position: relative;
+    z-index: 1;
+  }
+  .cards > li.dragging > :global(.card) {
+    background: var(--color-bg-layer-alt); /* opaque : rien ne transparaît sous la carte soulevée */
+    box-shadow: var(--shadow-flyout);
+  }
+  .grip {
+    display: grid;
+    place-items: center;
+    inline-size: 20px;
+    block-size: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-fg-secondary);
+    cursor: grab;
+    touch-action: none;
+  }
+  .grip:hover {
+    background: var(--color-bg-subtle-hover);
+  }
+  .dragging .grip {
+    cursor: grabbing;
   }
   .side {
     flex: 0 1 300px;

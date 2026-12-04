@@ -15,6 +15,7 @@ import errorCircle from '@fluentui/svg-icons/icons/error_circle_20_regular.svg?r
 import history from '@fluentui/svg-icons/icons/history_20_regular.svg?raw';
 import info from '@fluentui/svg-icons/icons/info_20_regular.svg?raw';
 import more from '@fluentui/svg-icons/icons/more_horizontal_20_regular.svg?raw';
+import reorder from '@fluentui/svg-icons/icons/re_order_dots_vertical_20_regular.svg?raw';
 import search from '@fluentui/svg-icons/icons/search_20_regular.svg?raw';
 import settings from '@fluentui/svg-icons/icons/settings_20_regular.svg?raw';
 import warning from '@fluentui/svg-icons/icons/warning_20_regular.svg?raw';
@@ -36,6 +37,7 @@ export const icons = {
   history,
   info,
   more,
+  reorder,
   search,
   settings,
   warning,

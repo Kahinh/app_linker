@@ -96,7 +96,7 @@
       <p class="secondary type-caption">{t.firstRun.noneRunning}</p>
     {/if}
     <div>
-      <Button variant="subtle" icon="search" onclick={() => (picking = true)}>{t.firstRun.allApps}</Button>
+      <Button variant="subtle" icon="search" data-shortcut="find" onclick={() => (picking = true)}>{t.firstRun.allApps}</Button>
     </div>
 
     {#if chosen.length >= 2}

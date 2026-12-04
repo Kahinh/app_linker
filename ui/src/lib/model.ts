@@ -214,6 +214,20 @@ export function withoutApp(folder: Folder, appId: string): Folder {
   return { ...folder, items: folder.items.filter((i) => i !== appId) };
 }
 
+/** Apps liées, dans l'ordre : toutes en mode Groupe, toutes sauf la principale sinon. */
+export function linkedOf(folder: Folder): string[] {
+  return folder.mode === 'main' ? folder.items.filter((i) => i !== folder.mainApp) : folder.items;
+}
+
+/** Place une app liée à la position `to` (bornée) parmi les apps liées ; l'ordre est celui du lancement. */
+export function moveLinked(folder: Folder, appId: string, to: number): Folder {
+  const linked = linkedOf(folder).filter((i) => i !== appId);
+  if (linked.length === linkedOf(folder).length) return folder;
+  linked.splice(Math.max(0, Math.min(linked.length, to)), 0, appId);
+  const main = folder.mode === 'main' && folder.mainApp ? [folder.mainApp] : [];
+  return { ...folder, items: [...main, ...linked] };
+}
+
 /** Peut-on retirer cette app du dossier ? Il en faut deux, et l'app principale reste. */
 export function canRemove(folder: Folder, appId: string): boolean {
   return folder.items.length > 2 && folder.mainApp !== appId;

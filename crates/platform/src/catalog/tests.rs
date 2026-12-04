@@ -81,3 +81,33 @@ fn store_executable_is_read_from_the_manifest() {
     assert_eq!(manifest_executable(hosted, "App"), None);
     assert_eq!(manifest_executable(manifest, "Missing"), None);
 }
+
+#[test]
+fn internet_shortcuts_give_their_app_address() {
+    let steam = "[{000214A0-0000-0000-C000-000000000046}]\r\nProp3=19,0\r\n[InternetShortcut]\r\nIDList=\r\nIconIndex=0\r\nURL=steam://rungameid/440\r\nIconFile=C:\\Steam\\tf.ico\r\n";
+    assert_eq!(
+        internet_shortcut(steam).as_deref(),
+        Some("steam://rungameid/440")
+    );
+    assert_eq!(
+        internet_shortcut("[internetshortcut]\nurl = discord://"),
+        Some("discord://".into())
+    );
+}
+
+#[test]
+fn web_pages_and_unsafe_addresses_are_not_apps() {
+    assert_eq!(
+        internet_shortcut("[InternetShortcut]\nURL=https://example.com"),
+        None
+    );
+    assert_eq!(
+        internet_shortcut("[InternetShortcut]\nURL=file:///C:/evil.exe"),
+        None
+    );
+    assert_eq!(
+        internet_shortcut("[Other]\nURL=steam://rungameid/440"),
+        None
+    );
+    assert_eq!(internet_shortcut(""), None);
+}
