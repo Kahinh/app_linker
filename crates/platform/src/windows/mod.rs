@@ -24,7 +24,10 @@ pub use instance::{SingleInstance, notify_running_instance};
 pub use launch::{LaunchError, launch};
 pub use pipe::{connect_resident, pipe_name};
 pub use process::{CloseRequest, request_close, snapshot, terminate};
-pub use system::{build_number, confirm, prefers_french, use_per_monitor_dpi};
+pub use system::{
+    build_number, confirm, prefers_french, trim_working_set, use_efficiency_mode,
+    use_per_monitor_dpi,
+};
 
 /// Erreur d'un appel système.
 pub type Error = windows::core::Error;

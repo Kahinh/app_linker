@@ -138,6 +138,8 @@ pub fn run(handler: &mut dyn ShellHandler) -> Result<(), Error> {
         }
         dispatch(hwnd, ctx, ShellEvent::Reconcile { startup: true });
     });
+    // Démarrage fini : le processus va dormir dans `GetMessageW`.
+    super::system::trim_working_set();
     let result = pump();
     unsubscribe(hwnd);
     with_context(ptr, |ctx| ctx.tray.remove(hwnd));

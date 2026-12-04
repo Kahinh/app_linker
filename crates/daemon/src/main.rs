@@ -57,6 +57,7 @@ fn run() -> Result<(), applinker_platform::Error> {
         log::warn!("le lancement précédent a planté : {}", report.display());
     }
     platform::use_per_monitor_dpi();
+    platform::use_efficiency_mode();
 
     let config_dir = applinker_config::default_dir();
     let (config, unreadable) = load_config(config_dir.as_deref());
