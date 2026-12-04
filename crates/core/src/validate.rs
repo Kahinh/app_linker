@@ -108,7 +108,26 @@ pub fn is_absolute_windows_path(p: &str) -> bool {
     drive || p.starts_with(r"\\") || (p.starts_with('%') && p[1..].contains('%'))
 }
 
-/// Une URI d'app a un schéma, et ce schéma n'ouvre ni fichier ni script (R-L1).
+/// Schémas qui ouvrent un fichier, un script, une recherche ou un outil de Windows : refusés,
+/// car une URI se lance sans confirmation à chaque déclenchement (R-L1, audit #128).
+const DENIED_SCHEMES: [&str; 11] = [
+    "file",
+    "javascript",
+    "data",
+    "vbscript",
+    "search",
+    "search-ms",
+    "shell",
+    "hcp",
+    "mk",
+    "its",
+    "ms-its",
+];
+/// Seuls schémas `ms-*` admis : la famille compte des gestionnaires détournables
+/// (`ms-msdt`, `ms-appinstaller`, `ms-officecmd`…).
+const ALLOWED_MS_SCHEMES: [&str; 2] = ["ms-settings", "ms-windows-store"];
+
+/// Une URI d'app a un schéma, et ce schéma n'ouvre ni fichier, ni script, ni outil système (R-L1).
 #[must_use]
 pub fn is_allowed_uri(uri: &str) -> bool {
     let Some((scheme, _)) = uri.trim().split_once(':') else {
@@ -120,7 +139,8 @@ pub fn is_allowed_uri(uri: &str) -> bool {
         && scheme
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
-    well_formed && !matches!(scheme.as_str(), "file" | "javascript" | "data" | "vbscript")
+    let ms_denied = scheme.starts_with("ms-") && !ALLOWED_MS_SCHEMES.contains(&scheme.as_str());
+    well_formed && !ms_denied && !DENIED_SCHEMES.contains(&scheme.as_str())
 }
 
 impl Config {

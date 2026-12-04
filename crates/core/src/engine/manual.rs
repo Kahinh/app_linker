@@ -10,7 +10,15 @@ impl Engine {
     /// dossier, qui lance le reste. Un dossier déjà ouvert relance seulement ce qui manque.
     pub(super) fn open_folder(&mut self, id: &FolderId, now: Millis, out: &mut Vec<Command>) {
         match self.phases.get(id) {
-            Some(Phase::Closing { .. }) => {}
+            // Rouvert pendant la fermeture : réactivé à la fin de celle-ci, déclencheur relancé
+            // s'il a déjà été fermé.
+            Some(Phase::Closing { .. }) => {
+                self.mark_reopened(id);
+                if let Some(Some(trigger)) = self.trigger_to_launch(id) {
+                    self.launches.request(&trigger, now, now, out);
+                    self.launches.mark_requested(&trigger);
+                }
+            }
             Some(Phase::Active | Phase::PendingClose { .. }) => self.activate(id, true, now, out),
             None => match self.trigger_to_launch(id) {
                 Some(Some(trigger)) => {

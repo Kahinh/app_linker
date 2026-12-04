@@ -10,10 +10,15 @@
 # Groupe la requiert encore), puis bench-group (bench-shared doit se fermer).
 # Relevés : délai de lancement des apps liées, anomalies, RAM privée et handles du résident
 # après échauffement puis à la fin (fuites).
+#
+# Endurance (#128) : -Rounds N -PauseSeconds S enchaîne N rondes de -Cycles cycles séparées
+# chacune de S secondes de repos ; RAM privée, handles et threads sont relevés après chaque ronde.
 param(
     [Parameter(Mandatory)] [string] $Exe,
     [Parameter(Mandatory)] [string] $FakeApp,
-    [int] $Cycles = 100
+    [int] $Cycles = 100,
+    [int] $Rounds = 1,
+    [int] $PauseSeconds = 0
 )
 $ErrorActionPreference = 'Stop'
 $Exe = (Resolve-Path $Exe).Path
@@ -97,7 +102,9 @@ $latencies = [Collections.Generic.List[double]]::new()
 $before = $null
 $watch = [Diagnostics.Stopwatch]::StartNew()
 
-for ($i = 1; $i -le $Cycles; $i++) {
+$total = $Cycles * $Rounds
+$samples = [Collections.Generic.List[object]]::new()
+for ($i = 1; $i -le $total; $i++) {
     Mark "cycle $i"
     if ($i -eq $warmup + 1) {
         $resident.Refresh()
@@ -129,6 +136,18 @@ for ($i = 1; $i -le $Cycles; $i++) {
 
     # Un état incohérent ne doit pas fausser les cycles suivants.
     foreach ($name in $names) { Running $name | Stop-Process -Force -ErrorAction SilentlyContinue }
+
+    if ($Rounds -gt 1 -and $i % $Cycles -eq 0) {
+        Start-Sleep -Seconds 2
+        $resident.Refresh()
+        if ($resident.HasExited) { Anomaly("cycle $i : résident arrêté"); break }
+        $samples.Add([pscustomobject]@{
+            round = $i / $Cycles; minutes = [math]::Round($watch.Elapsed.TotalMinutes)
+            private = $resident.PrivateMemorySize64; handles = $resident.HandleCount
+            threads = $resident.Threads.Count })
+        Mark ("ronde {0} : {1:N2} Mo, {2} handles" -f ($i / $Cycles), ($resident.PrivateMemorySize64 / 1MB), $resident.HandleCount)
+        if ($i -lt $total) { Start-Sleep -Seconds $PauseSeconds }
+    }
 }
 $seconds = $watch.Elapsed.TotalSeconds
 Start-Sleep -Seconds 2
@@ -143,7 +162,7 @@ $p95 = if ($sorted.Count) { $sorted[[int][math]::Floor(($sorted.Count - 1) * 0.9
 $deltaKb = ($after.private - $before.private) / 1KB
 $deltaHandles = $after.handles - $before.handles
 $report = @(
-    "### Cycles d'ouverture et de fermeture ($Cycles cycles, $([math]::Round($seconds)) s)",
+    "### Cycles d'ouverture et de fermeture ($total cycles, $([math]::Round($seconds)) s)",
     '',
     '| Mesure | Valeur |',
     '|---|---|',
@@ -153,6 +172,11 @@ $report = @(
     ('| RAM privée après {0} cycles d''échauffement → fin | {1:N2} Mo → {2:N2} Mo ({3:+0;-0} Ko) |' -f $warmup, ($before.private / 1MB), ($after.private / 1MB), $deltaKb),
     ('| Handles après échauffement → fin | {0} → {1} ({2:+0;-0}) |' -f $before.handles, $after.handles, $deltaHandles)
 )
+if ($samples.Count) {
+    $report += @('', "#### Endurance : $Rounds rondes de $Cycles cycles, $PauseSeconds s de repos entre deux", '',
+        '| Ronde | Minutes | RAM privée | Handles | Threads |', '|---|---|---|---|---|')
+    $report += $samples | ForEach-Object { '| {0} | {1} | {2:N2} Mo | {3} | {4} |' -f $_.round, $_.minutes, ($_.private / 1MB), $_.handles, $_.threads }
+}
 $report | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
 $anomalies | Select-Object -First 20 | ForEach-Object { "- $_" } | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
 Copy-Item (Join-Path $root 'AppLinker\logs\applinker*.log') $evidence -ErrorAction SilentlyContinue

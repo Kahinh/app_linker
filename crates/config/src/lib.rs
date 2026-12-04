@@ -41,6 +41,8 @@ pub enum ConfigError {
     TooNew {
         found: u64,
     },
+    /// Fichier plus grand que [`MAX_CONFIG_BYTES`].
+    TooLarge,
 }
 
 impl fmt::Display for ConfigError {
@@ -53,6 +55,11 @@ impl fmt::Display for ConfigError {
                 let list: Vec<String> = errors.iter().map(ToString::to_string).collect();
                 f.write_str(&list.join(" ; "))
             }
+            Self::TooLarge => write!(
+                f,
+                "fichier de configuration trop volumineux (plus de {} Ko)",
+                MAX_CONFIG_BYTES / 1024
+            ),
             Self::TooNew { found } => write!(
                 f,
                 "configuration créée par une version plus récente (schéma {found}, pris en charge : {SCHEMA_VERSION})"
@@ -220,7 +227,11 @@ impl ConfigStore {
             if let Some(schema) = self.foreign_schema {
                 fs::copy(&primary, snapshot_path(&self.dir, schema))?;
             }
-            fs::copy(&primary, self.dir.join(BACKUP))?;
+            // Un principal illisible ne remplace jamais la sauvegarde : c'est peut-être la
+            // seule bonne copie (audit #128).
+            if read(&primary).is_ok() {
+                fs::copy(&primary, self.dir.join(BACKUP))?;
+            }
         }
         // Remplacement atomique (MoveFileExW avec MOVEFILE_REPLACE_EXISTING sous Windows).
         fs::rename(&temp, &primary)?;
@@ -243,7 +254,14 @@ struct Read {
     schema: u64,
 }
 
+/// Au-delà, le fichier n'est pas une configuration d'App Linker : refusé sans être chargé
+/// en mémoire (R-C2). Une configuration réelle pèse quelques Ko.
+pub const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
+
 fn read(path: &Path) -> Result<Read, ConfigError> {
+    if fs::metadata(path)?.len() > MAX_CONFIG_BYTES {
+        return Err(ConfigError::TooLarge);
+    }
     let text = fs::read_to_string(path)?;
     let doc: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))?;
     let schema = migrate::version_of(&doc);

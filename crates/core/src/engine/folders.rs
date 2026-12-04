@@ -20,6 +20,9 @@ pub(super) enum Phase {
     Closing {
         remaining: HashSet<ProcessKey>,
         until: Millis,
+        /// L'utilisateur a rouvert le dossier pendant la fermeture : il redevient actif à la fin
+        /// de celle-ci si son déclencheur tourne encore (audit #128).
+        reopened: bool,
     },
 }
 
@@ -77,8 +80,30 @@ impl Engine {
                     // Réouverture pendant le délai : on annule la fermeture, sans rien relancer.
                     self.phases.insert(id, Phase::Active);
                 }
-                Some(Phase::Active | Phase::Closing { .. }) => {}
+                Some(Phase::Closing { .. }) => self.mark_reopened(&id),
+                Some(Phase::Active) => {}
             }
+        }
+    }
+
+    pub(super) fn mark_reopened(&mut self, id: &FolderId) {
+        if let Some(Phase::Closing { reopened, .. }) = self.phases.get_mut(id) {
+            *reopened = true;
+        }
+    }
+
+    /// Fin de la fermeture : inactif, sauf s'il a été rouvert entre-temps et que son
+    /// déclencheur tourne : il est alors réactivé et complète ce qui manque.
+    fn end_closing(&mut self, id: &FolderId, now: Millis, out: &mut Vec<Command>) {
+        let Some(Phase::Closing { reopened, .. }) = self.phases.remove(id) else {
+            return;
+        };
+        if reopened
+            && self
+                .folder(id)
+                .is_some_and(|f| handled(f) && self.has_trigger(f))
+        {
+            self.activate(id, true, now, out);
         }
     }
 
@@ -117,14 +142,34 @@ impl Engine {
         self.cancel_unwanted_launches();
     }
 
-    pub(super) fn closing_progress(&mut self, key: ProcessKey) {
-        self.phases.retain(|_, phase| match phase {
-            Phase::Closing { remaining, .. } => {
-                remaining.remove(&key);
-                !remaining.is_empty()
+    pub(super) fn closing_progress(
+        &mut self,
+        key: ProcessKey,
+        now: Millis,
+        out: &mut Vec<Command>,
+    ) {
+        let mut any_ended = false;
+        for phase in self.phases.values_mut() {
+            if let Phase::Closing { remaining, .. } = phase {
+                any_ended |= remaining.remove(&key) && remaining.is_empty();
             }
-            _ => true,
-        });
+        }
+        if !any_ended {
+            return;
+        }
+        // Ordre de la configuration : le résultat ne dépend pas de l'ordre d'une table de hachage.
+        let ended: Vec<FolderId> = self
+            .config
+            .folders
+            .iter()
+            .filter(|f| {
+                matches!(self.phases.get(&f.id), Some(Phase::Closing { remaining, .. }) if remaining.is_empty())
+            })
+            .map(|f| f.id.clone())
+            .collect();
+        for id in ended {
+            self.end_closing(&id, now, out);
+        }
     }
 
     pub(super) fn on_folder_deadline(
@@ -136,9 +181,7 @@ impl Engine {
         match self.phases.get(id) {
             Some(Phase::PendingClose { .. }) => self.begin_close(id, false, now, out),
             // Une app refuse de se fermer : on n'insiste pas, le dossier redevient inactif.
-            Some(Phase::Closing { .. }) => {
-                self.phases.remove(id);
-            }
+            Some(Phase::Closing { .. }) => self.end_closing(id, now, out),
             _ => {}
         }
     }
@@ -165,7 +208,7 @@ impl Engine {
                 (Some(Phase::Active | Phase::PendingClose { .. }), false) => {
                     self.phases.remove(&id);
                 }
-                (Some(Phase::Closing { .. }), _) => self.prune_closing(&id),
+                (Some(Phase::Closing { .. }), _) => self.prune_closing(&id, now, out),
                 (Some(Phase::Active), true) | (None, false) => {}
             }
         }
@@ -215,8 +258,14 @@ impl Engine {
         if !targets.is_empty() {
             let remaining = targets.iter().map(|c| c.0.key).collect();
             let until = now + CLOSING_TIMEOUT_MS;
-            self.phases
-                .insert(id.clone(), Phase::Closing { remaining, until });
+            self.phases.insert(
+                id.clone(),
+                Phase::Closing {
+                    remaining,
+                    until,
+                    reopened: false,
+                },
+            );
             out.extend(
                 targets
                     .into_iter()
@@ -273,12 +322,12 @@ impl Engine {
         })
     }
 
-    fn prune_closing(&mut self, id: &FolderId) {
+    fn prune_closing(&mut self, id: &FolderId, now: Millis, out: &mut Vec<Command>) {
         let alive: HashSet<ProcessKey> = self.instances.keys().collect();
         if let Some(Phase::Closing { remaining, .. }) = self.phases.get_mut(id) {
             remaining.retain(|k| alive.contains(k));
             if remaining.is_empty() {
-                self.phases.remove(id);
+                self.end_closing(id, now, out);
             }
         }
     }

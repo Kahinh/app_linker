@@ -2,8 +2,8 @@
 
 use std::collections::HashSet;
 
-use applinker_core::LaunchTarget;
 use applinker_core::engine::{Millis, ProcessInfo, ProcessKey};
+use applinker_core::{FolderId, LaunchTarget};
 
 /// État affiché par l'icône de la zone de notification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +66,9 @@ impl FolderItem {
 /// Case « Activé » d'un dossier, au rang de la configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FolderToggle {
+    /// Dossier désigné par l'événement, même si la configuration change pendant que le menu
+    /// est affiché (audit #128).
+    pub folder: FolderId,
     pub label: String,
     pub enabled: bool,
 }
@@ -95,6 +98,15 @@ impl FolderAction {
     }
 }
 
+/// Ordre donné à un dossier depuis le menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderOrder {
+    Open,
+    Close,
+    /// Valeur voulue pour « Activé » (celle que montrait le menu, inversée), pas une bascule.
+    SetEnabled(bool),
+}
+
 /// Événement remonté par la boucle de messages.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ShellEvent {
@@ -104,8 +116,11 @@ pub enum ShellEvent {
     TogglePause,
     /// « Quitter ».
     Quit,
-    /// Action sur le dossier de rang donné dans [`TrayView::folders`].
-    Folder { rank: usize, action: FolderAction },
+    /// Action du menu sur un dossier.
+    Folder {
+        folder: FolderId,
+        order: FolderOrder,
+    },
     /// Un processus surveillé (nom d'image retenu par [`System::set_watched_names`]) est apparu.
     ProcessStarted(ProcessInfo),
     /// Un processus surveillé s'est terminé.

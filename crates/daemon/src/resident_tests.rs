@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use applinker_core::engine::{Millis, ProcessInfo, ProcessKey};
 use applinker_core::{App, AppId, Config, Folder, FolderId, LaunchTarget, Mode};
 use applinker_platform::shell::{
-    CloseOutcome, Flow, FolderAction, ShellEvent, ShellHandler, System, TrayState,
+    CloseOutcome, Flow, FolderOrder, ShellEvent, ShellHandler, System, TrayState,
 };
 
 use super::{FORCE_AFTER_MS, Host, Resident, SAFETY_NET_MS, SHELL_CHECK_BEFORE_GRACE_END_MS};
@@ -296,6 +296,34 @@ fn safety_net_only_when_an_app_starts_without_window() {
 }
 
 #[test]
+fn safety_net_sleeps_while_the_windowless_app_is_followed_or_paused() {
+    let mut cfg = config();
+    cfg.apps[1].starts_without_window = true;
+    let mut r = resident(cfg);
+    let mut sys = Fake::default();
+    let map = start(&mut r, &mut sys, MAP);
+    r.on_event(ShellEvent::Reconcile { startup: true }, &mut sys);
+    assert_eq!(
+        sys.deadline, None,
+        "app sans fenêtre déjà suivie : aucun instantané"
+    );
+
+    sys.now = 1_000;
+    sys.running.clear();
+    r.on_event(ShellEvent::ProcessExited(map), &mut sys);
+    assert_eq!(
+        sys.deadline,
+        Some(1_000 + SAFETY_NET_MS),
+        "elle peut redémarrer sans fenêtre"
+    );
+
+    r.on_event(ShellEvent::TogglePause, &mut sys);
+    assert_eq!(sys.deadline, None, "suspendu : aucun réveil");
+    r.on_event(ShellEvent::TogglePause, &mut sys);
+    assert_eq!(sys.deadline, Some(1_000 + SAFETY_NET_MS));
+}
+
+#[test]
 fn open_and_quit() {
     let mut r = resident(config());
     let mut sys = Fake::default();
@@ -372,7 +400,7 @@ fn folders_are_listed_and_toggled_from_the_menu() {
     assert_eq!(r.view().toggles_label, "Dossiers activés");
     assert!(r.view().toggles[0].enabled);
 
-    r.on_event(toggle(0), &mut sys);
+    r.on_event(folder("f", FolderOrder::SetEnabled(false)), &mut sys);
     assert!(!r.view().toggles[0].enabled, "enregistré puis appliqué");
     assert!(
         r.view().actions.is_empty(),
@@ -385,7 +413,7 @@ fn folders_are_listed_and_toggled_from_the_menu() {
         "dossier désactivé : rien ne se passe"
     );
 
-    r.on_event(toggle(0), &mut sys);
+    r.on_event(folder("f", FolderOrder::SetEnabled(true)), &mut sys);
     assert_eq!(sys.names.len(), 2);
     assert!(
         sys.launched.is_empty(),
@@ -397,15 +425,15 @@ fn folders_are_listed_and_toggled_from_the_menu() {
 fn a_folder_that_cannot_be_saved_stays_as_it_was() {
     let mut r = resident(config());
     let mut sys = Fake::default();
-    r.on_event(toggle(0), &mut sys);
+    r.on_event(folder("f", FolderOrder::SetEnabled(false)), &mut sys);
     assert!(r.view().toggles[0].enabled);
-    r.on_event(toggle(7), &mut sys);
+    r.on_event(folder("absent", FolderOrder::SetEnabled(false)), &mut sys);
 }
 
-fn toggle(rank: usize) -> ShellEvent {
+fn folder(id: &str, order: FolderOrder) -> ShellEvent {
     ShellEvent::Folder {
-        rank,
-        action: FolderAction::ToggleEnabled,
+        folder: FolderId(id.into()),
+        order,
     }
 }
 
@@ -413,16 +441,15 @@ fn toggle(rank: usize) -> ShellEvent {
 fn a_folder_is_opened_and_closed_from_the_menu() {
     let mut r = resident(config());
     let mut sys = Fake::default();
-    let folder = |action| ShellEvent::Folder { rank: 0, action };
     assert_eq!(labels(&r), ["Ouvrir Dofus"]);
-    r.on_event(folder(FolderAction::Open), &mut sys);
+    r.on_event(folder("f", FolderOrder::Open), &mut sys);
     assert_eq!(
         sys.launched,
         [DOFUS, MAP],
         "la principale, puis ce qu'elle déclenche comme si l'utilisateur l'ouvrait"
     );
     assert_eq!(labels(&r), ["Fermer Dofus"]);
-    r.on_event(folder(FolderAction::Close), &mut sys);
+    r.on_event(folder("f", FolderOrder::Close), &mut sys);
     assert_eq!(
         sys.closed.len(),
         2,
@@ -456,7 +483,6 @@ fn exit_all(r: &mut Resident<Count>, sys: &mut Fake) {
 fn menu_follows_the_observed_state_of_the_folder() {
     let mut r = resident(config());
     let mut sys = Fake::default();
-    let folder = |action| ShellEvent::Folder { rank: 0, action };
     r.on_event(ShellEvent::Reconcile { startup: true }, &mut sys);
     assert_eq!(labels(&r), ["Ouvrir Dofus"], "fermé");
 
@@ -468,13 +494,13 @@ fn menu_follows_the_observed_state_of_the_folder() {
     );
     assert!(sys.launched.is_empty());
 
-    r.on_event(folder(FolderAction::Open), &mut sys);
+    r.on_event(folder("f", FolderOrder::Open), &mut sys);
     assert_eq!(sys.launched, [DOFUS], "seule l'app manquante est lancée");
     assert_eq!(labels(&r), ["Fermer Dofus"], "ouvert");
 
-    r.on_event(folder(FolderAction::Close), &mut sys);
+    r.on_event(folder("f", FolderOrder::Close), &mut sys);
     assert_eq!(labels(&r), ["[Fermeture de Dofus…]"], "fermeture en cours");
-    r.on_event(folder(FolderAction::Close), &mut sys);
+    r.on_event(folder("f", FolderOrder::Close), &mut sys);
     assert_eq!(
         sys.closed.len(),
         1,
@@ -496,10 +522,7 @@ fn menu_shows_a_pending_launch_and_ignores_repeated_clicks() {
         fail: true,
         ..Fake::default()
     };
-    let open = ShellEvent::Folder {
-        rank: 0,
-        action: FolderAction::Open,
-    };
+    let open = folder("f", FolderOrder::Open);
     r.on_event(open.clone(), &mut sys);
     assert_eq!(
         labels(&r),

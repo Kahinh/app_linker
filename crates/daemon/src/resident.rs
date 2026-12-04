@@ -5,7 +5,7 @@ use std::collections::{HashSet, VecDeque};
 use applinker_core::engine::{Command, Engine, Event, FolderPhase, Millis, Notice, signature};
 use applinker_core::{AppId, Config, FolderId, LaunchTarget};
 use applinker_platform::shell::{
-    CloseOutcome, Flow, FolderAction, ShellEvent, ShellHandler, System, TrayState, TrayView,
+    CloseOutcome, Flow, FolderOrder, ShellEvent, ShellHandler, System, TrayState, TrayView,
 };
 
 use applinker_ipc::ActivityKind;
@@ -242,23 +242,13 @@ impl<H: Host> Resident<H> {
         if std::mem::take(&mut self.crashed) && self.engine.config().settings.notify_errors {
             system.notify(self.strings.crashed, self.strings.crashed_body);
         }
-        if self.needs_safety_net {
-            self.safety_net = Some(system.now() + SAFETY_NET_MS);
-        }
     }
 
-    fn on_folder(&mut self, rank: usize, action: FolderAction, system: &mut dyn System) {
-        let Some(folder) = self.engine.config().folders.get(rank) else {
-            return;
-        };
-        let id = folder.id.clone();
-        match action {
-            FolderAction::Open => self.run(Event::OpenFolder(id), system),
-            FolderAction::Close => self.run(Event::CloseFolder(id), system),
-            FolderAction::ToggleEnabled => {
-                let enabled = !folder.enabled;
-                self.set_enabled(id, enabled, system);
-            }
+    fn on_folder(&mut self, id: FolderId, order: FolderOrder, system: &mut dyn System) {
+        match order {
+            FolderOrder::Open => self.run(Event::OpenFolder(id), system),
+            FolderOrder::Close => self.run(Event::CloseFolder(id), system),
+            FolderOrder::SetEnabled(enabled) => self.set_enabled(id, enabled, system),
         }
     }
 
@@ -276,9 +266,6 @@ impl<H: Host> Resident<H> {
     /// Nouvelle configuration : surveillance ajustée, puis réconciliation (aucun lancement).
     fn apply_config(&mut self, config: Config, system: &mut dyn System) {
         self.needs_safety_net = needs_safety_net(&config);
-        if !self.needs_safety_net {
-            self.safety_net = None;
-        }
         system.set_watched_names(watched_names(&config));
         self.run(Event::ConfigChanged(config), system);
         self.reconcile(false, system);
@@ -296,7 +283,20 @@ impl<H: Host> Resident<H> {
         self.run(Event::Tick, system);
     }
 
-    fn arm(&self, system: &mut dyn System) {
+    /// Le filet ne sert que tant qu'une app sans fenêtre à elle n'est pas déjà suivie, et
+    /// jamais en suspension (#128) : sinon, aucun instantané périodique.
+    fn wants_safety_net(&self) -> bool {
+        self.needs_safety_net
+            && !self.engine.is_paused()
+            && unseen_by_shell(self.engine.config()).any(|a| !self.engine.is_running(&a.id))
+    }
+
+    fn arm(&mut self, system: &mut dyn System) {
+        if !self.wants_safety_net() {
+            self.safety_net = None;
+        } else if self.safety_net.is_none() {
+            self.safety_net = Some(system.now() + SAFETY_NET_MS);
+        }
         let next = [self.engine.next_deadline(), self.safety_net]
             .into_iter()
             .flatten()
@@ -341,7 +341,7 @@ impl<H: Host> ShellHandler for Resident<H> {
     fn on_event(&mut self, event: ShellEvent, system: &mut dyn System) -> Flow {
         match event {
             ShellEvent::Open => self.host.open(),
-            ShellEvent::Folder { rank, action } => self.on_folder(rank, action, system),
+            ShellEvent::Folder { folder, order } => self.on_folder(folder, order, system),
             ShellEvent::TogglePause => {
                 let toggle = if self.engine.is_paused() {
                     Event::Resume
@@ -375,8 +375,13 @@ fn enabled_apps(config: &Config) -> impl Iterator<Item = &applinker_core::App> {
 /// Filet de sécurité utile si une app peut démarrer sans fenêtre à elle : app sans fenêtre,
 /// ou app Store (sa fenêtre appartient au cadre partagé `ApplicationFrameHost`).
 fn needs_safety_net(config: &Config) -> bool {
+    unseen_by_shell(config).next().is_some()
+}
+
+/// Apps de dossiers activés dont le démarrage peut échapper au shell hook.
+fn unseen_by_shell(config: &Config) -> impl Iterator<Item = &applinker_core::App> {
     enabled_apps(config)
-        .any(|a| a.starts_without_window || matches!(a.launch, LaunchTarget::Aumid { .. }))
+        .filter(|a| a.starts_without_window || matches!(a.launch, LaunchTarget::Aumid { .. }))
 }
 
 /// Filtre au plus tôt : seuls ces noms d'image sont examinés par la surveillance.

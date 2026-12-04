@@ -67,6 +67,9 @@ impl DesktopHost {
             return Ok(());
         };
         std::fs::create_dir_all(dir)?;
-        Command::new("explorer.exe").arg(dir).spawn().map(drop)
+        Command::new(applinker_platform::explorer())
+            .arg(dir)
+            .spawn()
+            .map(drop)
     }
 }

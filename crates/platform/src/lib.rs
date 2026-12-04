@@ -16,6 +16,14 @@ pub mod tree;
 #[cfg(windows)]
 mod windows;
 
+/// Explorateur de Windows par son chemin complet : jamais cherché dans le dossier de
+/// l'application (audit #128).
+#[must_use]
+pub fn explorer() -> std::path::PathBuf {
+    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+    std::path::Path::new(&root).join("explorer.exe")
+}
+
 #[cfg(windows)]
 pub use windows::{
     CloseRequest, Error, LaunchError, SingleInstance, build_number, confirm, connect_resident,

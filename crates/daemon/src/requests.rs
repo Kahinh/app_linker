@@ -18,12 +18,15 @@ impl<H: Host> Resident<H> {
                 };
                 (self.handle_request(request, system), flow)
             }
-            Err(e) => (
-                Response::Error {
-                    message: e.to_string(),
-                },
-                Flow::Continue,
-            ),
+            Err(e) => {
+                log::warn!("demande de l'interface rejetée : {e}");
+                (
+                    Response::Error {
+                        message: e.to_string(),
+                    },
+                    Flow::Continue,
+                )
+            }
         }
     }
 

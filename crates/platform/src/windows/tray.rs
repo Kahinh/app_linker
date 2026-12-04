@@ -19,7 +19,7 @@ use windows::core::PCWSTR;
 use super::Error;
 use super::system::{small_icon_px, taskbar};
 use crate::icons;
-use crate::shell::{FolderAction, ShellEvent, TrayView};
+use crate::shell::{FolderAction, FolderOrder, ShellEvent, TrayView};
 
 /// Message de rappel de l'icône.
 pub(super) const MSG_TRAY: u32 = WM_APP + 1;
@@ -154,8 +154,19 @@ pub(super) fn show_menu(hwnd: HWND, view: &TrayView) -> Option<ShellEvent> {
         CMD_OPEN => Some(ShellEvent::Open),
         CMD_TOGGLE => Some(ShellEvent::TogglePause),
         CMD_QUIT => Some(ShellEvent::Quit),
-        id => FolderAction::from_command(CMD_FOLDER, view.toggles.len(), id)
-            .map(|(rank, action)| ShellEvent::Folder { rank, action }),
+        id => {
+            let (rank, action) = FolderAction::from_command(CMD_FOLDER, view.toggles.len(), id)?;
+            let shown = view.toggles.get(rank)?;
+            let order = match action {
+                FolderAction::Open => FolderOrder::Open,
+                FolderAction::Close => FolderOrder::Close,
+                FolderAction::ToggleEnabled => FolderOrder::SetEnabled(!shown.enabled),
+            };
+            Some(ShellEvent::Folder {
+                folder: shown.folder.clone(),
+                order,
+            })
+        }
     }
 }
 
