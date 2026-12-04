@@ -32,6 +32,12 @@ import {
   withLink,
   withoutApp,
   withoutLink,
+  imagesOf,
+  placementOf,
+  withCaptured,
+  withForeground,
+  withPlacement,
+  zoneFractions,
   withPickedApp,
 } from './model.ts';
 
@@ -227,4 +233,35 @@ test('déclenchement : raccourci saisi, heures, conditions vides omises', () => 
   assert.equal(fromClock('24:00'), undefined);
   assert.equal(cleanConditions({ days: [1, 2, 3, 4, 5, 6, 7], onAcPower: false }), undefined);
   assert.deepEqual(cleanConditions({ days: [5, 1], externalDisplay: true }), { days: [1, 5], externalDisplay: true });
+});
+
+test('placement des fenêtres (#69) et premier plan (#160)', () => {
+  let f = withPlacement(folder('f', { links: ['l1'] }), { app: 'a' }, { target: { app: 'a' }, zone: 'left' });
+  f = withPlacement(f, 'links', { target: 'links', zone: 'right' });
+  f = withForeground(f, 'a');
+  assert.equal(placementOf(f, { app: 'a' })?.zone, 'left');
+  assert.equal(placementOf(f, 'links')?.zone, 'right');
+  assert.equal(placementOf(f, { app: 'b' }), undefined);
+  const g = withoutApp({ ...f, items: ['a', 'b', 'c'] }, 'a');
+  assert.equal(placementOf(g, { app: 'a' }), undefined, 'retirer une app retire son placement');
+  assert.equal(g.foreground, undefined, 'et son rôle au premier plan');
+  const h = withoutLink(config(f), f, 'l1').folders[0];
+  assert.equal(h?.placements?.length, 1, 'plus de liens : plus de fenêtre des liens');
+  assert.ok(!('foreground' in withForeground(f, undefined)));
+  assert.ok(!('placements' in withPlacement(withPlacement(folder('e'), { app: 'a' }, { target: { app: 'a' }, zone: 'full' }), { app: 'a' }, undefined)));
+  assert.deepEqual(zoneFractions('rightThird'), [667, 0, 333, 1000]);
+  assert.deepEqual(zoneFractions({ custom: { x: 1, y: 2, w: 300, h: 400 } }), [1, 2, 300, 400]);
+});
+
+test('capture de la disposition : seules les apps qui ont une fenêtre', () => {
+  assert.deepEqual(imagesOf({ id: 'a', name: 'A', launch: { exe: 'C:\\Apps\\Steam.EXE' } }), ['steam.exe']);
+  assert.deepEqual(imagesOf({ id: 'b', name: 'B', launch: { uri: 'steam://run/1' }, detect: ['Game.exe'] }), ['game.exe']);
+  assert.deepEqual(imagesOf({ id: 'c', name: 'C', launch: { aumid: 'X!y' } }), []);
+  const before = withPlacement(folder('f'), { app: 'b' }, { target: { app: 'b' }, zone: 'left' });
+  const after = withCaptured(before, [
+    { app: 'a', layout: { display: 'D2', zone: 'topLeft', state: 'maximized' } },
+    { app: 'b', layout: null },
+  ]);
+  assert.deepEqual(placementOf(after, { app: 'a' }), { target: { app: 'a' }, zone: 'topLeft', display: 'D2', state: 'maximized' });
+  assert.equal(placementOf(after, { app: 'b' })?.zone, 'left', 'sans fenêtre : placement gardé');
 });

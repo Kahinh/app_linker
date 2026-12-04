@@ -201,6 +201,13 @@ pub trait System {
     fn environment(&self) -> applinker_core::trigger::Environment;
     /// Remplace les raccourcis globaux. Renvoie la place de ceux que Windows refuse (déjà pris).
     fn set_hotkeys(&mut self, hotkeys: &[applinker_core::trigger::Hotkey]) -> Vec<usize>;
+    /// Place les fenêtres demandées à leur apparition (ou tout de suite si elles sont ouvertes),
+    /// puis met `front` au premier plan (#69, #160). Renvoie les écrans demandés mais absents.
+    fn arrange(
+        &mut self,
+        requests: &[crate::placement::Request],
+        front: Option<Vec<String>>,
+    ) -> Vec<String>;
 }
 
 /// Le résident, vu par la boucle de messages.

@@ -245,9 +245,32 @@ impl Engine {
     /// redémarrage d'App Linker ne rouvre pas les pages (une fois par activation).
     pub(super) fn activate_for_user(&mut self, id: &FolderId, now: Millis, out: &mut Vec<Command>) {
         self.activate(id, true, now, out);
-        if self.folder(id).is_some_and(|f| !f.links.is_empty()) {
+        let Some(folder) = self.folder(id) else {
+            return;
+        };
+        if !folder.links.is_empty() {
             out.push(Command::OpenLinks(id.clone()));
         }
+        // Après les lancements et les liens : les fenêtres attendues sont connues (#69, #160).
+        if !folder.placements.is_empty() || folder.foreground.is_some() {
+            let trigger = self.user_trigger(folder);
+            out.push(Command::Arrange {
+                folder: id.clone(),
+                trigger,
+            });
+        }
+    }
+
+    /// App déclencheuse ouverte par l'utilisateur lui-même : sa fenêtre n'est jamais déplacée.
+    fn user_trigger(&self, folder: &Folder) -> Option<AppId> {
+        crate::trigger::trigger_apps(folder)
+            .into_iter()
+            .find(|app| {
+                self.instances
+                    .of(app)
+                    .any(|(_, i)| i.origin == Origin::User)
+            })
+            .cloned()
     }
 
     /// `manual` : « Fermer le dossier », qui ferme ce qu'App Linker a ouvert, principale comprise,

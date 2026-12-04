@@ -26,6 +26,8 @@ pub fn main_folder(id: &str, main: &str, items: &[&str]) -> Folder {
         cascade: false,
         conditions: None,
         hotkey: None,
+        placements: Vec::new(),
+        foreground: None,
     }
 }
 

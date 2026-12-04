@@ -105,6 +105,12 @@ pub enum Command {
     Notify(Notice),
     /// Ouvrir les liens du dossier (#46) : une fois par activation, après ses apps.
     OpenLinks(FolderId),
+    /// Placer les fenêtres du dossier et mettre son app choisie au premier plan (#69, #160),
+    /// une fois par activation, sans toucher à la fenêtre de l'app déclencheuse `trigger`.
+    Arrange {
+        folder: FolderId,
+        trigger: Option<AppId>,
+    },
 }
 
 /// Information à présenter à l'utilisateur.

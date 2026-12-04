@@ -27,6 +27,7 @@ use windows::core::{PCWSTR, w};
 
 use super::monitor::Monitor;
 use super::pipe::{MSG_PIPE, PipeServer};
+use super::placement::Placer;
 use super::tray::{self, Click, MSG_TRAY, TrayIcon};
 use super::waits::{self, MSG_WAIT_DONE};
 use super::{Error, MSG_OPEN, WINDOW_CLASS};
@@ -45,6 +46,8 @@ struct Context<'a> {
     shell_hook: u32,
     /// Nombre de raccourcis globaux inscrits (#66).
     hotkeys: usize,
+    /// Fenêtres attendues pour être placées (#69) ; vide au repos.
+    placer: Placer,
 }
 
 /// Services système offerts au résident (voir [`System`]).
@@ -52,6 +55,7 @@ struct Services<'a> {
     hwnd: HWND,
     monitor: &'a mut Monitor,
     hotkeys: &'a mut usize,
+    placer: &'a mut Placer,
 }
 
 impl System for Services<'_> {
@@ -124,6 +128,14 @@ impl System for Services<'_> {
         *self.hotkeys = hotkeys.len();
         refused
     }
+
+    fn arrange(
+        &mut self,
+        requests: &[crate::placement::Request],
+        front: Option<Vec<String>>,
+    ) -> Vec<String> {
+        self.placer.arrange(self.hwnd, requests, front)
+    }
 }
 
 /// Crée la fenêtre, l'icône et la surveillance, puis traite les messages jusqu'à « Quitter ».
@@ -153,6 +165,7 @@ pub fn run(handler: &mut dyn ShellHandler) -> Result<(), Error> {
         taskbar_created,
         shell_hook,
         hotkeys: 0,
+        placer: Placer::default(),
     };
     let ptr: *mut Context = &raw mut ctx;
     // SAFETY: `ctx` vit jusqu'à la fin de cette fonction et n'est plus accédé que par `ptr` ;
@@ -311,6 +324,7 @@ fn route(hwnd: HWND, ctx: &mut Context, msg: u32, wparam: WPARAM, lparam: LPARAM
             answer(hwnd, ctx);
             None
         }
+        WM_TIMER if ctx.placer.on_timer(hwnd, wparam.0) => None,
         WM_TIMER if wparam.0 == TIMER_ID => {
             // SAFETY: minuteur ponctuel : arrêté avant de traiter l'échéance (le résident le réarme).
             let _ = unsafe { KillTimer(Some(hwnd), TIMER_ID) };
@@ -337,10 +351,13 @@ fn route(hwnd: HWND, ctx: &mut Context, msg: u32, wparam: WPARAM, lparam: LPARAM
             None
         }
         WM_HOTKEY => super::environment::place_of(wparam.0, ctx.hotkeys).map(ShellEvent::Hotkey),
-        m if m == ctx.shell_hook && wparam.0 & 0x7FFF == HSHELL_WINDOWCREATED as usize => ctx
-            .monitor
-            .on_window_created(HWND(lparam.0 as *mut _))
-            .map(ShellEvent::ProcessStarted),
+        m if m == ctx.shell_hook && wparam.0 & 0x7FFF == HSHELL_WINDOWCREATED as usize => {
+            let window = HWND(lparam.0 as *mut _);
+            ctx.placer.on_window_created(hwnd, window);
+            ctx.monitor
+                .on_window_created(window)
+                .map(ShellEvent::ProcessStarted)
+        }
         // Explorateur redémarré : icône et abonnements à refaire, et ce qui a démarré sans shell
         // hook entre-temps à retrouver (audit #128).
         m if m == ctx.taskbar_created => {
@@ -361,6 +378,7 @@ fn dispatch(hwnd: HWND, ctx: &mut Context, event: ShellEvent) {
         hwnd,
         monitor: &mut ctx.monitor,
         hotkeys: &mut ctx.hotkeys,
+        placer: &mut ctx.placer,
     };
     match ctx.handler.on_event(event, &mut services) {
         // SAFETY: fin de la boucle de messages de ce thread.
@@ -381,6 +399,7 @@ fn answer(hwnd: HWND, ctx: &mut Context) {
         hwnd,
         monitor: &mut ctx.monitor,
         hotkeys: &mut ctx.hotkeys,
+        placer: &mut ctx.placer,
     };
     let (response, flow) = ctx.handler.on_request(&request, &mut services);
     pipe.reply(&response);

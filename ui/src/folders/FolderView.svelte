@@ -30,6 +30,7 @@
   import CloseOptions from './CloseOptions.svelte';
   import LinkList from './LinkList.svelte';
   import TriggerOptions from './TriggerOptions.svelte';
+  import WindowsOptions from './WindowsOptions.svelte';
   import { store } from './store.svelte';
 
   let { folder }: { folder: Folder } = $props();
@@ -304,6 +305,7 @@
         onchange={(policy, scope) => save(withClose(folder, policy, scope))}
       />
       <TriggerOptions {folder} onchange={save} />
+      <WindowsOptions {folder} apps={folder.items.flatMap((id) => appOf(id) ?? [])} onchange={save} />
       <Button
         disabled={!folder.enabled || !store.resident || store.resident.paused}
         onclick={() => store.act(folder.id, !isOpen)}

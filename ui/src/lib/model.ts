@@ -41,6 +41,118 @@ export interface Folder {
   conditions?: Conditions;
   /** Raccourci global, ex. `Ctrl+Alt+D`. */
   hotkey?: string;
+  /** Écran, zone et état des fenêtres à l'ouverture (#69). */
+  placements?: Placement[];
+  /** App mise au premier plan une fois tout ouvert (#160). */
+  foreground?: string;
+}
+
+export type ZoneName =
+  | 'full'
+  | 'left'
+  | 'right'
+  | 'top'
+  | 'bottom'
+  | 'topLeft'
+  | 'topRight'
+  | 'bottomLeft'
+  | 'bottomRight'
+  | 'leftThird'
+  | 'centerThird'
+  | 'rightThird';
+/** Zone nommée, ou personnalisée en millièmes de l'écran (capture). */
+export type Zone = ZoneName | { custom: { x: number; y: number; w: number; h: number } };
+export type WindowState = 'normal' | 'maximized' | 'minimized';
+/** Fenêtre d'une app du dossier, ou fenêtre de liens. */
+export type PlacementTarget = { app: string } | 'links';
+
+export interface Placement {
+  target: PlacementTarget;
+  /** Identifiant stable de l'écran ; absent : l'écran principal. */
+  display?: string;
+  zone: Zone;
+  state?: WindowState;
+}
+
+export const ZONES: ZoneName[] = [
+  'full',
+  'left',
+  'right',
+  'top',
+  'bottom',
+  'topLeft',
+  'topRight',
+  'bottomLeft',
+  'bottomRight',
+  'leftThird',
+  'centerThird',
+  'rightThird',
+];
+
+/** Part de l'écran en millièmes : [x, y, largeur, hauteur] (miroir de `Zone::fractions`). */
+export function zoneFractions(zone: Zone): [number, number, number, number] {
+  if (typeof zone === 'object') {
+    const { x, y, w, h } = zone.custom;
+    return [x, y, w, h];
+  }
+  const table: Record<ZoneName, [number, number, number, number]> = {
+    full: [0, 0, 1000, 1000],
+    left: [0, 0, 500, 1000],
+    right: [500, 0, 500, 1000],
+    top: [0, 0, 1000, 500],
+    bottom: [0, 500, 1000, 500],
+    topLeft: [0, 0, 500, 500],
+    topRight: [500, 0, 500, 500],
+    bottomLeft: [0, 500, 500, 500],
+    bottomRight: [500, 500, 500, 500],
+    leftThird: [0, 0, 333, 1000],
+    centerThird: [333, 0, 334, 1000],
+    rightThird: [667, 0, 333, 1000],
+  };
+  return table[zone];
+}
+
+const isSameWindow = (a: PlacementTarget, b: PlacementTarget) =>
+  a === 'links' || b === 'links' ? a === b : a.app === b.app;
+
+export function placementOf(folder: Folder, target: PlacementTarget): Placement | undefined {
+  return folder.placements?.find((p) => isSameWindow(p.target, target));
+}
+
+/** Remplace (ou retire, `undefined`) le placement d'une fenêtre ; vide : rien n'est écrit. */
+export function withPlacement(folder: Folder, target: PlacementTarget, placement: Placement | undefined): Folder {
+  const others = (folder.placements ?? []).filter((p) => !isSameWindow(p.target, target));
+  const placements = placement ? [...others, placement] : others;
+  const next: Folder = { ...folder, placements };
+  if (!placements.length) delete next.placements;
+  return next;
+}
+
+/** Premier plan à la fin (#160) ; `undefined` : aucune en particulier. */
+export function withForeground(folder: Folder, app: string | undefined): Folder {
+  const next: Folder = { ...folder, foreground: app };
+  if (!app) delete next.foreground;
+  return next;
+}
+
+/** Noms d'image qui identifient les fenêtres d'une app (miroir de `signature::file_names`). */
+export function imagesOf(app: App): string[] {
+  const paths = app.detect?.length ? app.detect : 'exe' in app.launch ? [app.launch.exe] : [];
+  return paths.map((p) => (p.split(/[\\/]/).pop() ?? p).toLowerCase());
+}
+
+/** Enregistre la disposition capturée de chaque app qui a une fenêtre ; les autres gardent la leur. */
+export function withCaptured(
+  folder: Folder,
+  captured: { app: string; layout: Pick<Placement, 'display' | 'zone' | 'state'> | null }[],
+): Folder {
+  return captured.reduce((next, { app, layout }) => {
+    if (!layout) return next;
+    const placement: Placement = { target: { app }, zone: layout.zone };
+    if (layout.display) placement.display = layout.display;
+    if (layout.state && layout.state !== 'normal') placement.state = layout.state;
+    return withPlacement(next, { app }, placement);
+  }, folder);
 }
 
 /** Conditions pour qu'un déclencheur ouvre le dossier (#66). */
@@ -276,9 +388,12 @@ export function foldersUsing(config: Config, appId: string): Folder[] {
   return config.folders.filter((f) => f.items.includes(appId));
 }
 
-/** Retire une app d'un dossier (l'app reste définie : elle peut servir ailleurs). */
+/** Retire une app d'un dossier (l'app reste définie : elle peut servir ailleurs), avec son
+ * placement et son rôle au premier plan. */
 export function withoutApp(folder: Folder, appId: string): Folder {
-  return { ...folder, items: folder.items.filter((i) => i !== appId) };
+  const next = withPlacement({ ...folder, items: folder.items.filter((i) => i !== appId) }, { app: appId }, undefined);
+  if (next.foreground === appId) delete next.foreground;
+  return next;
 }
 
 /** Apps liées, dans l'ordre : toutes en mode Groupe, toutes sauf la principale sinon. */
@@ -351,7 +466,9 @@ export function replaceLink(config: Config, link: Link): Config {
 
 /** Retire un lien du dossier ; il disparaît de la configuration si plus aucun dossier ne l'utilise. */
 export function withoutLink(config: Config, folder: Folder, linkId: string): Config {
-  const next = replaceFolder(config, { ...folder, links: (folder.links ?? []).filter((l) => l !== linkId) });
+  let changed: Folder = { ...folder, links: (folder.links ?? []).filter((l) => l !== linkId) };
+  if (!changed.links?.length) changed = withPlacement(changed, 'links', undefined);
+  const next = replaceFolder(config, changed);
   return dropOrphanLinks(next);
 }
 

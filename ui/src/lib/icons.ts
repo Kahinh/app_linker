@@ -4,6 +4,7 @@ import arrowUp from '@fluentui/svg-icons/icons/arrow_up_20_regular.svg?raw';
 import arrowRight from '@fluentui/svg-icons/icons/arrow_right_20_regular.svg?raw';
 import arrowDownload from '@fluentui/svg-icons/icons/arrow_download_20_regular.svg?raw';
 import arrowRepeat from '@fluentui/svg-icons/icons/arrow_repeat_all_20_regular.svg?raw';
+import camera from '@fluentui/svg-icons/icons/camera_20_regular.svg?raw';
 import checkmark from '@fluentui/svg-icons/icons/checkmark_20_regular.svg?raw';
 import chevronDown from '@fluentui/svg-icons/icons/chevron_down_20_regular.svg?raw';
 import chevronRight from '@fluentui/svg-icons/icons/chevron_right_20_regular.svg?raw';
@@ -11,6 +12,7 @@ import chevronUp from '@fluentui/svg-icons/icons/chevron_up_20_regular.svg?raw';
 import deleteIcon from '@fluentui/svg-icons/icons/delete_20_regular.svg?raw';
 import dismiss from '@fluentui/svg-icons/icons/dismiss_20_regular.svg?raw';
 import folderOpen from '@fluentui/svg-icons/icons/folder_open_20_regular.svg?raw';
+import desktop from '@fluentui/svg-icons/icons/desktop_20_regular.svg?raw';
 import edit from '@fluentui/svg-icons/icons/edit_20_regular.svg?raw';
 import errorCircle from '@fluentui/svg-icons/icons/error_circle_20_regular.svg?raw';
 import globe from '@fluentui/svg-icons/icons/globe_20_regular.svg?raw';
@@ -29,11 +31,13 @@ export const icons = {
   arrowDownload,
   arrowRepeat,
   arrowUp,
+  camera,
   checkmark,
   chevronDown,
   chevronRight,
   chevronUp,
   delete: deleteIcon,
+  desktop,
   dismiss,
   edit,
   errorCircle,

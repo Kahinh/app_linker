@@ -1,7 +1,7 @@
 // Accès au processus Tauri (configuration, résident). Dans un navigateur (développement),
 // une configuration d'exemple en mémoire en tient lieu.
 import { invoke } from '@tauri-apps/api/core';
-import { type App, type Config, type Link, iconSource } from './model';
+import { type App, type Config, type Link, type Placement, iconSource } from './model';
 import { inTauri } from './platform';
 
 export type Phase = 'idle' | 'active' | 'pending_close' | 'closing';
@@ -151,6 +151,38 @@ export function installedBrowsers(): Promise<Browser[]> {
 /** Ouvre les liens comme le fera le dossier ; renvoie les navigateurs introuvables. */
 export async function testLinks(links: Pick<Link, 'url' | 'browser'>[], dedicated: boolean): Promise<string[]> {
   return inTauri ? invoke('test_links', { links, dedicated }) : [];
+}
+
+export interface Area {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface Display {
+  /** Identifiant stable, retenu par la configuration. */
+  id: string;
+  name: string;
+  primary: boolean;
+  bounds: Area;
+  work: Area;
+}
+
+/** Écrans branchés (pixels physiques). */
+export async function displays(): Promise<Display[]> {
+  if (inTauri) return invoke<Display[]>('displays').catch(() => []);
+  return [
+    { id: 'PRINCIPAL', name: 'Écran intégré', primary: true, bounds: { x: 0, y: 0, w: 1920, h: 1080 }, work: { x: 0, y: 0, w: 1920, h: 1032 } },
+    { id: 'HAUT', name: 'Écran externe', primary: false, bounds: { x: -320, y: -1440, w: 2560, h: 1440 }, work: { x: -320, y: -1440, w: 2560, h: 1440 } },
+  ];
+}
+
+export type Captured = Pick<Placement, 'display' | 'zone' | 'state'>;
+
+/** Disposition actuelle de chaque app (ses noms d'image) ; `null` si elle n'a pas de fenêtre. */
+export async function captureLayout(apps: string[][]): Promise<(Captured | null)[]> {
+  return inTauri ? invoke('capture_layout', { apps }) : apps.map(() => null);
 }
 
 let demo: Config = {
