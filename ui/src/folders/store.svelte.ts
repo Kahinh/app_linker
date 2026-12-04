@@ -14,10 +14,21 @@ export type Notice = {
 class FoldersStore {
   config: Config | null = $state(null);
   resident: backend.ResidentState | null = $state(null);
-  selected: string | null = $state(null);
+  #selected: string | null = $state(null);
+  /** Page Paramètres affichée à la place du dossier ; choisir un dossier la quitte. */
+  settings = $state(false);
   notice: Notice | null = $state(null);
   /** Configuration à charger impossible : l'écran reste vide et le dit. */
   unreadable = $state(false);
+
+  get selected(): string | null {
+    return this.#selected;
+  }
+
+  set selected(id: string | null) {
+    this.#selected = id;
+    this.settings = false;
+  }
 
   get folder(): Folder | undefined {
     return this.config?.folders.find((f) => f.id === this.selected);

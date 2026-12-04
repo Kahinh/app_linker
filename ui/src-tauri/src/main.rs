@@ -4,6 +4,7 @@
 //! mémoire (WebView2 compris) ; rien n'est masqué ni gardé en arrière-plan.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod about;
 mod appearance;
 mod picker;
 mod resident;
@@ -23,6 +24,8 @@ fn main() {
         }))
         .manage(store::Store::new())
         .invoke_handler(tauri::generate_handler![
+            about::about,
+            about::open_logs,
             appearance::appearance,
             store::load_config,
             store::save_config,

@@ -17,6 +17,7 @@ export interface App {
   launch: LaunchTarget;
   detect?: string[];
   startMinimized?: boolean;
+  forceKill?: boolean;
   [field: string]: unknown;
 }
 
@@ -36,6 +37,7 @@ export interface Settings {
   startWithWindows: boolean;
   closeDelayMs: number;
   language: string;
+  launchOnStartupReconcile?: boolean;
   [field: string]: unknown;
 }
 
