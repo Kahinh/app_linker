@@ -4,8 +4,8 @@
 //! la fin d'un processus suivi (attente noyau), l'unique minuteur ponctuel du moteur, la reprise
 //! de veille ou le déverrouillage de session.
 
-use std::cell::Cell;
-use std::collections::HashSet;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashSet, VecDeque};
 
 use applinker_core::LaunchTarget;
 use applinker_core::engine::{Millis, ProcessInfo};
@@ -19,7 +19,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DeregisterShellHookWindow, DestroyWindow, DispatchMessageW,
     GWLP_USERDATA, GetMessageW, GetWindowLongPtrW, HSHELL_WINDOWCREATED, KillTimer, MSG,
     PBT_APMRESUMEAUTOMATIC, PostQuitMessage, RegisterClassExW, RegisterShellHookWindow,
-    RegisterWindowMessageW, SPI_SETLOGICALDPIOVERRIDE, SetTimer, SetWindowLongPtrW,
+    RegisterWindowMessageW, SPI_SETLOGICALDPIOVERRIDE, SetTimer, SetWindowLongPtrW, WM_APP,
     WM_DISPLAYCHANGE, WM_DPICHANGED, WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_TIMER,
     WM_WTSSESSION_CHANGE, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_POPUP, WTS_SESSION_UNLOCK,
 };
@@ -106,6 +106,9 @@ impl System for Services<'_> {
 /// # Errors
 /// Création de la fenêtre impossible ou boucle de messages en échec.
 pub fn run(handler: &mut dyn ShellHandler) -> Result<(), Error> {
+    // `ShellExecuteExW` (URI, apps Store) attend un thread COM en STA ; sinon il peut pomper les
+    // messages de façon inattendue (#138).
+    let _com = super::Com::init();
     let hwnd = create_window()?;
     waits::set_target(hwnd);
     // SAFETY: noms constants terminés par NUL.
@@ -138,6 +141,7 @@ pub fn run(handler: &mut dyn ShellHandler) -> Result<(), Error> {
         }
         dispatch(hwnd, ctx, ShellEvent::Reconcile { startup: true });
     });
+    replay_deferred(hwnd, ptr);
     // Démarrage fini : le processus va dormir dans `GetMessageW`.
     super::system::trim_working_set();
     let result = pump();
@@ -230,7 +234,17 @@ fn pump() -> Result<(), Error> {
 extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     // SAFETY: lecture du pointeur posé par `run` sur ce thread (nul hors de sa durée de vie).
     let ptr = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *mut Context;
-    if !ptr.is_null() && !BUSY.get() {
+    if ptr.is_null() {
+        // SAFETY: transmission inchangée.
+        return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
+    }
+    if BUSY.get() {
+        // Reçu pendant un traitement (boucle imbriquée de `ShellExecuteExW`, envoi synchrone
+        // de `Shell_NotifyIconW`) : mis de côté pour être traité juste après (#138).
+        if must_not_be_lost(msg) {
+            DEFERRED.with_borrow_mut(|queue| queue.push_back((msg, wparam, lparam)));
+        }
+    } else {
         if msg == MSG_TRAY && matches!(tray::click(lparam), Some(Click::Menu)) {
             // Le menu a sa propre boucle modale, qui rappelle cette procédure :
             // aucune référence à `Context` n'est tenue pendant son affichage.
@@ -241,6 +255,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         } else {
             with_context(ptr, |ctx| route(hwnd, ctx, msg, wparam, lparam));
         }
+        replay_deferred(hwnd, ptr);
     }
     // SAFETY: transmission inchangée ; sans effet pour nos messages privés.
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
@@ -334,8 +349,24 @@ fn answer(hwnd: HWND, ctx: &mut Context) {
 
 thread_local! {
     /// Vrai pendant qu'un traitement tient `Context` : un message reçu de façon réentrante
-    /// (envoi synchrone pendant `Shell_NotifyIconW`) est alors laissé au traitement par défaut.
+    /// ne peut pas être traité sur place.
     static BUSY: Cell<bool> = const { Cell::new(false) };
+    /// Messages reçus pendant un traitement, dans leur ordre d'arrivée.
+    static DEFERRED: RefCell<VecDeque<(u32, WPARAM, LPARAM)>> = const { RefCell::new(VecDeque::new()) };
+}
+
+/// Traite les messages mis de côté, y compris ceux reçus pendant leur propre traitement.
+fn replay_deferred(hwnd: HWND, ptr: *mut Context) {
+    while let Some((msg, wparam, lparam)) = DEFERRED.with_borrow_mut(VecDeque::pop_front) {
+        with_context(ptr, |ctx| route(hwnd, ctx, msg, wparam, lparam));
+    }
+}
+
+/// Messages porteurs d'un événement : les nôtres (fin d'attente, pipe, ouverture…), les
+/// messages enregistrés (shell hook, `TaskbarCreated`), l'échéance, la reprise de veille et le
+/// déverrouillage. Les autres (dessin, thème…) n'ont pas à être rejoués.
+fn must_not_be_lost(msg: u32) -> bool {
+    msg >= WM_APP || matches!(msg, WM_TIMER | WM_POWERBROADCAST | WM_WTSSESSION_CHANGE)
 }
 
 fn with_context<T>(ptr: *mut Context, f: impl FnOnce(&mut Context) -> T) -> T {
