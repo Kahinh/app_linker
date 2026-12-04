@@ -28,10 +28,10 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .center()
         .visible(false)
         .on_page_load(|window, payload| {
-            if payload.event() == PageLoadEvent::Finished {
-                if let Err(e) = window.show() {
-                    log::error!("fenêtre non affichée : {e}");
-                }
+            if payload.event() == PageLoadEvent::Finished
+                && let Err(e) = window.show()
+            {
+                log::error!("fenêtre non affichée : {e}");
             }
         });
     if uses_mica() {
