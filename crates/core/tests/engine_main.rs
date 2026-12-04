@@ -447,3 +447,46 @@ fn folders_sharing_a_main_app_launch_each_item_once() {
         (FolderPhase::Idle, FolderPhase::Idle)
     );
 }
+
+#[test]
+fn wake_up_reconciliation_neither_closes_nor_relaunches() {
+    // Veille ou session verrouillée : la principale s'est fermée sans que sa fin soit vue.
+    // Spec §6 : la réconciliation ne ferme rien d'elle-même ; le dossier redevient inactif.
+    let mut sim = Sim::new(dofus_config());
+    sim.start(DOFUS);
+    let map = sim.complete_launch("map", MAP);
+    let processes = vec![ProcessInfo {
+        key: map,
+        image: MAP.into(),
+    }];
+    let out = sim.send(Event::Reconcile {
+        processes,
+        startup: false,
+    });
+    assert!(out.is_empty(), "{out:?}");
+    assert!(sim.advance(60_000).is_empty());
+    assert_eq!(sim.phase("f"), FolderPhase::Idle);
+}
+
+#[test]
+fn wake_up_reconciliation_keeps_a_folder_still_in_use() {
+    let mut sim = Sim::new(dofus_config());
+    let (dofus, _) = sim.start(DOFUS);
+    let map = sim.complete_launch("map", MAP);
+    let processes = [(dofus, DOFUS), (map, MAP)]
+        .map(|(key, image)| ProcessInfo {
+            key,
+            image: image.into(),
+        })
+        .to_vec();
+    let out = sim.send(Event::Reconcile {
+        processes,
+        startup: false,
+    });
+    assert!(out.is_empty());
+    assert!(
+        sim.advance(60_000).is_empty(),
+        "rien ne change pendant l'usage"
+    );
+    assert_eq!(sim.phase("f"), FolderPhase::Active);
+}
