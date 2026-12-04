@@ -6,6 +6,7 @@
 mod activity;
 mod host;
 mod lifecycle;
+mod menu;
 mod resident;
 mod strings;
 

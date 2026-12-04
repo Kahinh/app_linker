@@ -42,10 +42,9 @@ impl ShellHandler for Script {
             open_label: "o".into(),
             toggle_label: "t".into(),
             quit_label: "q".into(),
-            folders: Vec::new(),
-            open_folder_label: "o".into(),
-            close_folder_label: "c".into(),
-            enabled_label: "e".into(),
+            actions: Vec::new(),
+            toggles_label: "d".into(),
+            toggles: Vec::new(),
         }
     }
 

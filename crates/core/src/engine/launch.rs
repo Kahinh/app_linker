@@ -73,6 +73,11 @@ impl Launches {
             .map(|e| e.origin)
     }
 
+    /// Un lancement est programmé, envoyé ou en attente de détection.
+    pub fn is_pending(&self, app: &AppId) -> bool {
+        self.entries.contains_key(app)
+    }
+
     /// L'app tourne (lancée par nous ou par l'utilisateur) : plus rien à lancer.
     pub fn detected(&mut self, app: &AppId) {
         self.entries.remove(app);

@@ -21,37 +21,53 @@ pub struct TrayView {
     pub open_label: String,
     pub toggle_label: String,
     pub quit_label: String,
-    /// Un sous-menu par dossier, avec ces trois actions.
-    pub folders: Vec<FolderEntry>,
-    pub open_folder_label: String,
-    pub close_folder_label: String,
-    pub enabled_label: String,
+    /// Actions directes sur les dossiers activés (#129), dans l'ordre de la configuration.
+    pub actions: Vec<FolderItem>,
+    /// Sous-menu des cases « Activé », une par dossier.
+    pub toggles_label: String,
+    pub toggles: Vec<FolderToggle>,
 }
 
-/// Un dossier dans le menu.
+impl TrayView {
+    /// L'icône (image et info-bulle) diffère : le menu, lui, est construit à l'affichage.
+    #[must_use]
+    pub fn icon_differs(&self, other: &Self) -> bool {
+        self.state != other.state || self.tooltip != other.tooltip
+    }
+}
+
+/// Entrée du menu qui agit sur un dossier.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FolderEntry {
+pub struct FolderItem {
+    /// Rang du dossier dans la configuration.
+    pub rank: usize,
+    pub action: FolderAction,
     pub label: String,
-    /// Case « Activé » cochée ; « Ouvrir le dossier » n'est proposé que dans ce cas.
-    pub enabled: bool,
-    /// Le dossier est ouvert : « Fermer le dossier » est proposé.
-    pub open: bool,
-    /// État affiché à droite du nom (« Ouvert », « Désactivé ») ; vide sinon.
+    /// Aligné à droite (« 1/3 ») ; vide sinon.
     pub status: String,
+    /// Grisée : action déjà en cours, ou surveillance suspendue.
+    pub enabled: bool,
 }
 
-impl FolderEntry {
-    /// Texte de l'entrée du menu : `&` doublé (sinon pris pour un raccourci clavier), état
-    /// aligné à droite par la tabulation.
+impl FolderItem {
+    /// Texte de l'entrée : `&` doublé (sinon pris pour un raccourci clavier), état aligné à
+    /// droite par la tabulation.
     #[must_use]
     pub fn menu_text(&self) -> String {
-        let name = self.label.replace('&', "&&").replace('\t', " ");
+        let label = self.label.replace('&', "&&").replace('\t', " ");
         if self.status.is_empty() {
-            name
+            label
         } else {
-            format!("{name}\t{}", self.status)
+            format!("{label}\t{}", self.status)
         }
     }
+}
+
+/// Case « Activé » d'un dossier, au rang de la configuration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderToggle {
+    pub label: String,
+    pub enabled: bool,
 }
 
 /// Action du menu d'un dossier.
@@ -158,18 +174,22 @@ pub trait ShellHandler {
 
 #[cfg(test)]
 mod tests {
-    use super::{FolderAction, FolderEntry};
+    use super::{FolderAction, FolderItem};
 
     #[test]
     fn folder_menu_text_escapes_ampersands_and_shows_status() {
-        let entry = |label: &str, status: &str| FolderEntry {
+        let entry = |label: &str, status: &str| FolderItem {
+            rank: 0,
+            action: FolderAction::Open,
             label: label.into(),
-            enabled: true,
-            open: false,
             status: status.into(),
+            enabled: true,
         };
         assert_eq!(entry("Jeux & stream", "").menu_text(), "Jeux && stream");
-        assert_eq!(entry("Dofus", "Ouvert").menu_text(), "Dofus\tOuvert");
+        assert_eq!(
+            entry("Ouvrir Dofus", "1/2").menu_text(),
+            "Ouvrir Dofus\t1/2"
+        );
         assert_eq!(entry("a\tb", "").menu_text(), "a b");
     }
 

@@ -40,7 +40,7 @@ Dans un dossier :
 - **Choisir une app** ajoute une app : installée, ouverte en ce moment, ou un fichier (`.exe`, raccourci `.lnk` ou `.url`). Vous pouvez aussi **glisser-déposer** une app ou un raccourci sur la fenêtre, ou sur un dossier de la liste.
 - Les apps se **réordonnent** par glisser-déposer (poignée à gauche) ou avec les flèches : c'est l'ordre d'ouverture.
 - **Activé** : un dossier désactivé ne réagit plus, sans rien fermer.
-- **Ouvrir le dossier** / **Fermer le dossier** (dans le menu du dossier ou de l'icône) agissent tout de suite, sans attendre qu'une app se lance.
+- **Ouvrir le dossier** / **Fermer le dossier** (dans la fenêtre ou depuis le [menu de l'icône](#zone-de-notification)) agissent tout de suite, sans attendre qu'une app se lance.
 - Une suppression ou un retrait d'app peut être **annulé** quelques secondes avec **Annuler**.
 
 ## Les deux modes
@@ -78,10 +78,20 @@ Le crayon d'une app ouvre ses options :
 « Fichier introuvable » signale une app désinstallée ou déplacée : modifiez son fichier ou retirez-la.
 
 ## Zone de notification
-L'icône d'App Linker reste dans la zone de notification. Son menu permet de :
-- **Ouvrir App Linker** (ou un clic sur l'icône) ;
-- ouvrir, fermer, activer ou désactiver chaque dossier ;
-- **Suspendre** : plus aucun dossier ne réagit jusqu'à **Reprendre** (rien n'est fermé) ;
+L'icône d'App Linker reste dans la zone de notification (au besoin, derrière la flèche des icônes cachées). Son menu suffit au quotidien, sans ouvrir la fenêtre :
+- **Ouvrir App Linker** (ou un double-clic sur l'icône) ;
+- une action par dossier activé, d'après ce qui est **réellement ouvert** en ce moment, que vous ayez ouvert les apps vous-même ou depuis le menu :
+
+  | Le menu affiche | Quand | Effet |
+  |---|---|---|
+  | **Ouvrir Dofus** | Aucune app du dossier n'est ouverte | Ouvre le dossier, comme si vous ouvriez l'app principale. |
+  | **Ouvrir Dofus 1/2** et **Fermer Dofus** | Une partie seulement est ouverte | Ouvrir complète le dossier (rien n'est ouvert deux fois) ; Fermer le referme. |
+  | **Fermer Dofus** | Toutes ses apps sont ouvertes | Referme ce qu'App Linker a ouvert (voir [À la fermeture](#à-la-fermeture)). |
+  | *Ouverture de Dofus…* / *Fermeture de Dofus…* (grisé) | L'action est en cours | Rien : un second clic ne relance ni ne referme quoi que ce soit. |
+
+  Une app requise par un autre dossier ouvert n'est jamais fermée ; une app qui demande d'enregistrer reste ouverte.
+- **Dossiers activés** : cochez ou décochez chaque dossier ;
+- **Suspendre** : plus aucun dossier ne réagit jusqu'à **Reprendre** (rien n'est fermé, les actions sur les dossiers sont grisées) ;
 - **Quitter** : App Linker s'arrête ; vos apps restent ouvertes.
 
 Fermer la fenêtre d'App Linker ne l'arrête pas : la fenêtre est libérée de la mémoire, l'icône et la surveillance continuent.
