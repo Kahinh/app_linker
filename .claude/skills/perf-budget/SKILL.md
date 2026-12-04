@@ -5,7 +5,7 @@ description: Budgets de consommation d'App Linker, méthode de mesure sur Window
 
 # Budget de performance
 
-## Budgets (objectifs, à valider en V0.6)
+## Budgets (validés en V0.6 : [rapport](../../../docs/bench/v0.6.md))
 
 | Mesure | Au repos (tray seul) | UI ouverte | Après fermeture UI |
 |---|---|---|---|
@@ -14,7 +14,7 @@ description: Budgets de consommation d'App Linker, méthode de mesure sur Window
 | Réveils / s | ≈ 0 | — | ≈ 0 |
 | Disque | 0 écriture hors modification de config / log d'événement | — | 0 |
 | Réseau | 0 hors vérif de mise à jour (≤ 1 / 24 h) | — | 0 |
-| Latence de réaction | < 1 s après start/stop du déclencheur | — | — |
+| Latence de réaction | < 1 s après start/stop du déclencheur (197 ms médiane, 290 ms p95 : apps liées lancées après la fenêtre de la principale, banc V0.6) | — | — |
 | Ouverture UI (à chaud) | < 500 ms (426 ms en CI ; ≈ 6 s au tout premier démarrage de WebView2) | — | — |
 
 ## Règles de conception
@@ -33,8 +33,10 @@ description: Budgets de consommation d'App Linker, méthode de mesure sur Window
 
 ## Mesurer (Windows)
 - **Rapide** : Gestionnaire des tâches → Détails, colonnes « Mémoire (jeu de travail privé) », « Processeur », « Handles », « Threads ».
-- **Précis** : `Get-Process -Name applinker,applinker-ui,msedgewebview2 | Select CPU,PrivateMemorySize64,WorkingSet64,HandleCount` toutes les 10 s pendant 10 min (script dans `docs/bench/` quand disponible).
+- **Résident au repos** : `pwsh tools/measure-idle.ps1 -Exe target/release/applinker.exe -Seconds 600` (60 s en CI à chaque PR). Mesures V0.6 : CPU 0,000 %, RAM privée 1,9 Mo, working set 2,2 Mo.
+- **Banc complet** : workflow « Banc de validation » (`bench.yml`) : repos 10 min + `tools/bench-cycles.ps1` (100 cycles, partage, multicompte, fuites) ; rapport de référence `docs/bench/v0.6.md`.
 - **Interface** : `pwsh tools/measure-ui.ps1 -Exe …\applinker-ui.exe` — temps d'ouverture, RAM hôte + WebView2, absence de processus résiduels après fermeture (exécuté en CI).
 - **Profilage** : Windows Performance Recorder (`wpr -start CPU`) + WPA ; Process Explorer pour les handles.
-- **Fuites** : 100 cycles start/stop, comparer handles et RAM début/fin.
+- **Fuites** : 100 cycles start/stop (`bench-cycles.ps1`), comparer handles et RAM après échauffement et à la fin.
+- **Taille** : `applinker.exe` ≤ 512 Ko — **pile au budget** depuis V0.6 : toute fonction ajoutée au résident doit être compensée.
 - Toujours documenter : machine, Windows build, méthode, moyenne **et** pic.
