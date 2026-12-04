@@ -15,14 +15,14 @@ mod user;
 mod waits;
 
 pub use appearance::{supports_mica, system_accent};
-pub use autostart::sync_autostart;
+pub use autostart::{remove_autostart, sync_autostart};
 pub use catalog::{describe_file, icon_png, installed_apps, pick_file, running_apps};
 pub use event_loop::run;
 pub use instance::{SingleInstance, notify_running_instance};
 pub use launch::{LaunchError, launch};
 pub use pipe::{connect_resident, pipe_name};
 pub use process::{CloseRequest, request_close, snapshot, terminate};
-pub use system::{prefers_french, use_per_monitor_dpi};
+pub use system::{confirm, prefers_french, use_per_monitor_dpi};
 
 /// Erreur d'un appel système.
 pub type Error = windows::core::Error;

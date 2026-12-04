@@ -342,10 +342,10 @@ impl<H: Host> ShellHandler for Resident<H> {
         }
     }
 
-    fn on_request(&mut self, request: &[u8], system: &mut dyn System) -> Vec<u8> {
-        let response = self.answer(request, system);
+    fn on_request(&mut self, request: &[u8], system: &mut dyn System) -> (Vec<u8>, Flow) {
+        let (response, flow) = self.answer(request, system);
         self.arm(system);
-        requests::encode(&response)
+        (requests::encode(&response), flow)
     }
 
     fn on_event(&mut self, event: ShellEvent, system: &mut dyn System) -> Flow {

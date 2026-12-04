@@ -19,8 +19,8 @@ Installation **par utilisateur, sans admin** ; deux exécutables (résident + UI
 - **Velopack** pour installer, mettre à jour (delta) et désinstaller, paquets publiés sur **GitHub Releases**.
 - **Signature applicative ed25519 (format minisign)** du manifeste de version et des paquets, vérifiée par App Linker avec la **clé publique embarquée** avant d'appliquer quoi que ce soit (R-U2). Clé privée en secret GitHub Actions (R-U4) — **à fournir par le porteur du projet (#35)**.
 - **Authenticode** (signature de code Windows) : souhaitable pour SmartScreen ; décision de coût reportée à #44.
-- Emplacement : `%LOCALAPPDATA%\AppLinker\` (binaires gérés par Velopack dans `current\`), configuration à côté dans `%LOCALAPPDATA%\AppLinker\config\` pour survivre aux mises à jour. Les préversions portables (#54) utilisent **le même dossier de configuration**.
-- Autostart : `HKCU\...\Run` pointe vers le lanceur stable de Velopack (`AppLinker.exe` à la racine), qui ne change pas de chemin entre versions.
+- Emplacement : binaires gérés par Velopack dans `%LOCALAPPDATA%\AppLinker.App\current\`, données (configuration, journaux) dans `%LOCALAPPDATA%\AppLinker\`, hors du dossier que la désinstallation efface (#34). Les préversions portables (#54) utilisent **le même dossier de configuration**.
+- Autostart : `HKCU\...\Run` pointe vers `AppLinker.App\current\applinker.exe`, chemin stable entre versions (le dossier `current` est conservé par Velopack) ; le résident le revérifie à chaque démarrage (#34).
 
 ## Cycle de mise à jour (pour #35)
 1. 2 min après le démarrage puis toutes les 24 h : lecture du manifeste (une requête).

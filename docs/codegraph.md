@@ -59,7 +59,7 @@ _Généré par `python3 tools/codegraph.py` (vérifié en CI : arêtes interdite
 | `core::engine` (`folders`, `manual`, `instances`, `launch`, `signature`) | RuleEngine pur : machine à états des dossiers, actions manuelles, processus suivis et origine, file de lancement (délais, grâce, tentatives), correspondance des signatures. |
 | `config` (`lib`, `migrate`, `merge`) | `ConfigStore` : chargement avec repli, migrations, écriture atomique, champs inconnus conservés. |
 | `platform::shell` | Contrat pur entre la boucle de messages et le résident (`ShellHandler`, `System`, `ShellEvent`, `TrayView`). |
-| `platform::autostart` (+ `windows::autostart`) | Démarrage avec Windows : entrée `HKCU\…\Run`, respect de `StartupApproved`. |
+| `platform::autostart` (+ `windows::autostart`) | Démarrage avec Windows : entrée `HKCU\…\Run`, respect de `StartupApproved` ; retrait complet à la désinstallation. |
 | `platform::appearance` (+ `windows::appearance`) | Accent système (palette du registre) et disponibilité de Mica, pour l'interface. |
 | `platform::tree` | Arbre des processus : seule la racine d'une app multi-processus est retenue. |
 | `platform::icons` | Icônes tray intégrées (PNG rendus par `tools/render-tray-icons.js`), choix de taille. |
@@ -67,6 +67,7 @@ _Généré par `python3 tools/codegraph.py` (vérifié en CI : arêtes interdite
 | `platform::windows::event_loop` | Fenêtre cachée et boucle de messages unique ; implémente `System` (lancer, fermer, instantané, échéance) ; shell hook, veille, déverrouillage. |
 | `platform::windows::{monitor, waits}` | Surveillance : démarrages par le shell hook filtrés par nom d'image, fins par `RegisterWaitForSingleObject` (rappel → message), arrêt forcé différé. |
 | `platform::windows::{tray, instance, system}` | Icône et menu de notification ; mutex d'instance unique ; thème, langue, DPI. |
+| `daemon::lifecycle` | Étapes d'installation Velopack (`--veloapp-*`) traitées avant tout le reste : à la désinstallation, arrêt du résident (`Request::Quit`) et de la fenêtre, retrait du démarrage avec Windows, données conservées ou supprimées au choix. |
 | `daemon::resident` | Relie boucle, moteur et contrôleur : exécute les commandes du moteur, réinjecte leurs résultats, arme l'unique échéance, filet de sécurité à 60 s seulement pour les apps sans fenêtre. |
 | `ipc` | Protocole résident ⇄ interface : demandes (état, rechargement, ouvrir/fermer un dossier, pause, activité), réponses, trames préfixées par leur longueur, version (R-I1/R-I2), échange côté client. Pur. |
 | `platform::{catalog, png}` (+ `windows::catalog`) | Sélecteur d'apps de l'interface : apps installées (`shell:AppsFolder`, bureau et Store, exécutable du manifeste pour la détection), apps à fenêtre ouverte, fichier choisi (`IFileOpenDialog`), icônes en PNG. Appelé à la demande par `applinker-ui` seulement ; jamais par le résident. |

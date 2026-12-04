@@ -89,9 +89,9 @@ impl ShellHandler for Script {
         Flow::Continue
     }
 
-    fn on_request(&mut self, request: &[u8], _: &mut dyn System) -> Vec<u8> {
+    fn on_request(&mut self, request: &[u8], _: &mut dyn System) -> (Vec<u8>, Flow) {
         self.requests.push(request.to_vec());
-        [b"re:", request].concat()
+        ([b"re:", request].concat(), Flow::Continue)
     }
 }
 

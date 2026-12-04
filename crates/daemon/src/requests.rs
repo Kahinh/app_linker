@@ -3,17 +3,27 @@
 use applinker_core::FolderId;
 use applinker_core::engine::{Event, FolderPhase};
 use applinker_ipc::{FolderState, Phase, Request, Response, State};
-use applinker_platform::shell::System;
+use applinker_platform::shell::{Flow, System};
 
 use super::{Host, Resident};
 
 impl<H: Host> Resident<H> {
-    pub(super) fn answer(&mut self, frame: &[u8], system: &mut dyn System) -> Response {
+    pub(super) fn answer(&mut self, frame: &[u8], system: &mut dyn System) -> (Response, Flow) {
         match applinker_ipc::decode::<Request>(frame) {
-            Ok(request) => self.handle_request(request, system),
-            Err(e) => Response::Error {
-                message: e.to_string(),
-            },
+            Ok(request) => {
+                let flow = if request == Request::Quit {
+                    Flow::Exit
+                } else {
+                    Flow::Continue
+                };
+                (self.handle_request(request, system), flow)
+            }
+            Err(e) => (
+                Response::Error {
+                    message: e.to_string(),
+                },
+                Flow::Continue,
+            ),
         }
     }
 
@@ -35,6 +45,8 @@ impl<H: Host> Resident<H> {
             Request::Activity => Response::Activity {
                 entries: self.journal.entries(),
             },
+            // Réponse envoyée, puis arrêt ; comme depuis le menu, les apps gérées restent ouvertes.
+            Request::Quit => Response::Done,
             Request::Pause | Request::Resume => {
                 let pause = request == Request::Pause;
                 if pause != self.engine.is_paused() {

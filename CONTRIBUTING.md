@@ -24,6 +24,7 @@ Sobriété, UX soignée, code bien factorisé : voir [`CLAUDE.md`](CLAUDE.md) et
 | Repos (indicatif) | RAM privée < 20 Mo, CPU moyen < 0,1 % sur 60 s, avertissement si dépassé | `tools/measure-idle.ps1` |
 | Interface ouverte/fermée | fenêtre affichée < 500 ms à chaud (avertissement), processus terminé et aucun WebView2 résiduel à la fermeture (bloquant) ; RAM fenêtre ouverte relevée | `tools/measure-ui.ps1` |
 | Interface | `svelte-check` sans avertissement, tests (`node --test`), build Vite ; tokens CSS régénérés depuis `docs/design/tokens.json` ; `clippy -D warnings` et build release de `applinker-ui.exe` sous Windows ; licences de l'arbre Tauri (`ui/src-tauri/deny.toml`, doublons signalés sans bloquer) | `ci.yml` › jobs `ui`, `ui-windows` |
+| Installateur | empaquetage Velopack (`vpk` épinglé), puis installation et désinstallation **réelles** sur le runner : binaires, raccourci, entrée « Applications installées » (HKCU, sans admin), démarrage avec Windows posé puis retiré, données conservées ou supprimées selon le choix (bloquant) ; tailles relevées | `tools/package.ps1`, `tools/test-install.ps1`, `ci.yml` › job `installer` |
 | Actions | épinglées par SHA, mises à jour par Dependabot | `.github/workflows/` |
 
 Relever un seuil se justifie dans la PR, chiffres à l'appui.
