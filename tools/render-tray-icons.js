@@ -3,6 +3,7 @@
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
+const { pack } = require('./png-pack');
 
 const SRC = path.join(__dirname, '..', 'docs', 'design', 'icons');
 const OUT = path.join(__dirname, '..', 'crates', 'platform', 'assets', 'tray');
@@ -19,7 +20,8 @@ const SIZES = [16, 20, 24, 32];
         `<style>html,body{margin:0;background:transparent}svg{display:block;width:${size}px;height:${size}px}</style>${svg}`,
       );
       const png = await page.screenshot({ omitBackground: true });
-      fs.writeFileSync(path.join(OUT, `${file.slice(0, -4)}-${size}.png`), png);
+      // Intégrées au résident : au plus compact (budget de taille).
+      fs.writeFileSync(path.join(OUT, `${file.slice(0, -4)}-${size}.png`), pack(png));
     }
   }
   await browser.close();

@@ -1,5 +1,6 @@
 //! Icônes de la zone de notification, rendues depuis `docs/design/icons`
-//! par `tools/render-tray-icons.js` et intégrées au binaire (≈ 14 Ko).
+//! par `tools/render-tray-icons.js`, compactées sans perte (`tools/png-pack.js`) et intégrées au
+//! binaire (≈ 11 Ko).
 
 use crate::shell::TrayState;
 
