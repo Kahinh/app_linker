@@ -89,3 +89,7 @@ Détail : [`docs/roadmap.md`](docs/roadmap.md).
 Le projet est développé avec l'assistance de [Claude Code](https://claude.com/claude-code). Le contexte projet est dans [`CLAUDE.md`](CLAUDE.md), les subagents dans [`.claude/agents/`](.claude/agents/) et les skills dans [`.claude/skills/`](.claude/skills/).
 
 Toute contribution part d'une issue et passe par une PR utilisant le template du dépôt.
+
+## Licence
+
+[MIT](LICENSE) : réutilisation libre, y compris commerciale, à condition de conserver la mention de copyright et de licence.
