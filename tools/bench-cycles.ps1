@@ -22,6 +22,20 @@ $FakeApp = (Resolve-Path $FakeApp).Path
 # Profil isolé : rien de l'utilisateur n'est lu ni écrit.
 $root = Join-Path ([IO.Path]::GetTempPath()) "applinker-bench-$PID"
 $env:LOCALAPPDATA = $root
+# Journal détaillé du résident et chronologie du banc, gardés si le banc échoue.
+$env:APPLINKER_LOG = 'debug'
+$evidence = if ($env:RUNNER_TEMP) { Join-Path $env:RUNNER_TEMP 'bench-evidence' } else { Join-Path $root 'evidence' }
+New-Item -ItemType Directory -Force $evidence | Out-Null
+$timeline = Join-Path $evidence 'timeline.log'
+function Mark($text) {
+    $line = "{0} {1}" -f [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ'), $text
+    Add-Content -Path $timeline -Value $line
+}
+function Anomaly($text) {
+    $anomalies.Add($text)
+    $state = ($names | ForEach-Object { "$_=$((Running $_).Count)" }) -join ' '
+    Mark "ANOMALIE $text ($state)"
+}
 $bin = Join-Path $root 'bin'
 $configDir = Join-Path $root 'AppLinker\config'
 New-Item -ItemType Directory -Force $bin, $configDir | Out-Null
@@ -72,30 +86,35 @@ $before = $null
 $watch = [Diagnostics.Stopwatch]::StartNew()
 
 for ($i = 1; $i -le $Cycles; $i++) {
+    Mark "cycle $i"
     if ($i -eq $warmup + 1) {
         $resident.Refresh()
         $before = @{ private = $resident.PrivateMemorySize64; handles = $resident.HandleCount }
     }
     $mains = if ($i % 2) { 1 } else { 2 }
+    Mark "ouvre $mains principale(s)"
     for ($m = 0; $m -lt $mains; $m++) { Start-Process $path['bench-main'] | Out-Null }
     $tool = WaitFor 'bench-tool' 1
     $shared = WaitFor 'bench-shared' 1
-    if ($tool -lt 0 -or $shared -lt 0) { $anomalies.Add("cycle $i : apps liées non lancées") }
+    if ($tool -lt 0 -or $shared -lt 0) { Anomaly("cycle $i : apps liées non lancées") }
     else { $latencies.Add([math]::Max($tool, $shared)) }
-    if ((WaitFor 'bench-main' $mains 2000) -lt 0) { $anomalies.Add("cycle $i : $mains principale(s) attendue(s)") }
+    if ((WaitFor 'bench-main' $mains 2000) -lt 0) { Anomaly("cycle $i : $mains principale(s) attendue(s)") }
 
+    Mark 'ouvre bench-group'
     Start-Process $path['bench-group'] | Out-Null
     [void] (WaitFor 'bench-group' 1)
     Start-Sleep -Milliseconds 300
-    if ((Running 'bench-shared').Count -ne 1) { $anomalies.Add("cycle $i : app partagée relancée") }
+    if ((Running 'bench-shared').Count -ne 1) { Anomaly("cycle $i : app partagée relancée") }
 
+    Mark 'ferme les principales'
     CloseWindows 'bench-main'
-    if ((WaitFor 'bench-tool' 0) -lt 0) { $anomalies.Add("cycle $i : bench-tool pas fermée avec la principale") }
+    if ((WaitFor 'bench-tool' 0) -lt 0) { Anomaly("cycle $i : bench-tool pas fermée avec la principale") }
     Start-Sleep -Milliseconds 500
-    if ((Running 'bench-shared').Count -ne 1) { $anomalies.Add("cycle $i : app partagée fermée alors que le Groupe la requiert") }
+    if ((Running 'bench-shared').Count -ne 1) { Anomaly("cycle $i : app partagée fermée alors que le Groupe la requiert") }
 
+    Mark 'ferme bench-group'
     CloseWindows 'bench-group'
-    if ((WaitFor 'bench-shared' 0) -lt 0) { $anomalies.Add("cycle $i : app partagée pas fermée avec le Groupe") }
+    if ((WaitFor 'bench-shared' 0) -lt 0) { Anomaly("cycle $i : app partagée pas fermée avec le Groupe") }
 
     # Un état incohérent ne doit pas fausser les cycles suivants.
     foreach ($name in $names) { Running $name | Stop-Process -Force -ErrorAction SilentlyContinue }
@@ -125,6 +144,7 @@ $report = @(
 )
 $report | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
 $anomalies | Select-Object -First 20 | ForEach-Object { "- $_" } | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+Copy-Item (Join-Path $root 'AppLinker\logs\applinker*.log') $evidence -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
 
 $failed = (-not $alive) -or $anomalies.Count -gt 0 -or $deltaHandles -gt 20 -or $deltaKb -gt 512
