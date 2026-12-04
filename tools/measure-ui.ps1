@@ -104,16 +104,26 @@ $yes = { param($ok) if ($ok) { 'oui' } else { 'NON' } }
     "| Processus terminé à la fermeture | $(& $yes $cold.Closed) | $(& $yes $warm.Closed) | oui |",
     "| WebView2 restants après fermeture | $($cold.Left) | $($warm.Left) | 0 |"
 ) | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
-# Console de la page (erreurs JavaScript, appels refusés) : lancement à part, journal Chromium
-# activé, pour ne pas fausser les mesures ci-dessus.
-$console = Join-Path $env:LOCALAPPDATA 'webview-console.log'
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--enable-logging --v=0 --log-file=`"$console`""
+# État de la page vu de l'intérieur (protocole de débogage de WebView2), sur un lancement à part
+# pour ne pas fausser les mesures ci-dessus : la page a-t-elle joint le backend et affiché son contenu ?
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9223'
 $diag = Start-Process -FilePath $Exe -PassThru
 Start-Sleep -Seconds 6
+try {
+    $page = Invoke-RestMethod 'http://127.0.0.1:9223/json/list' | Where-Object type -eq 'page' | Select-Object -First 1
+    $ws = [Net.WebSockets.ClientWebSocket]::new()
+    $ws.ConnectAsync([Uri] $page.webSocketDebuggerUrl, [Threading.CancellationToken]::None).Wait()
+    $expr = "JSON.stringify({ tauri: '__TAURI_INTERNALS__' in globalThis, text: (document.getElementById('app')?.innerText ?? '').slice(0, 200) })"
+    $msg = @{ id = 1; method = 'Runtime.evaluate'; params = @{ expression = $expr } } | ConvertTo-Json -Compress
+    $ws.SendAsync([ArraySegment[byte]] [Text.Encoding]::UTF8.GetBytes($msg), 'Text', $true, [Threading.CancellationToken]::None).Wait()
+    $buffer = [byte[]]::new(65536)
+    $got = $ws.ReceiveAsync([ArraySegment[byte]] $buffer, [Threading.CancellationToken]::None).Result
+    $state = [Text.Encoding]::UTF8.GetString($buffer, 0, $got.Count)
+    (@('', "Page : $($page.url)", '```', $state, '```')) | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+}
+catch { "Page non inspectée : $_" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY }
 Stop-Process -Id $diag.Id -Force -ErrorAction SilentlyContinue
 Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
-$messages = @(Get-Content $console -ErrorAction SilentlyContinue | Where-Object { $_ -match 'CONSOLE|ERROR' }) | Select-Object -First 20
-if ($messages) { (@('', 'Console de la page :', '```') + $messages + '```') | Tee-Object -Append $env:GITHUB_STEP_SUMMARY }
 
 # Décomposition de la dernière ouverture (à chaud), d'après le journal de l'interface.
 $log = Join-Path $env:LOCALAPPDATA 'AppLinker\logs\ui\applinker.log'
