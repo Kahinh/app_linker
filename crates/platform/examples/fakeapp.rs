@@ -11,7 +11,7 @@
 //! - `--crash-after` : se termine brutalement, code d'accès mémoire illégal, sans rien fermer ;
 //! - `--exit-after` : se ferme normalement.
 //!
-//! Construite par `cargo test --workspace` (dossier `examples` à côté de `deps`).
+//! Construite par `cargo test --workspace` (`<cible>/<profil>/examples`).
 
 #[cfg(windows)]
 fn main() {

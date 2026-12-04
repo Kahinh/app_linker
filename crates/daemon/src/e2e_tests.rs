@@ -66,15 +66,18 @@ fn pinger(scenario: &str, name: &str, count: &str) -> LaunchTarget {
     exe(copy_as(&ping, scenario, name), &["-n", count, "127.0.0.1"])
 }
 
-/// Copie de l'app factice, construite par `cargo test --workspace` dans `target/<profil>/examples`.
+/// Copie de l'app factice, construite par `cargo test --workspace` dans `<cible>/<profil>/examples`
+/// (l'exécutable de test est rangé plus bas, dans `deps` ou `build/…/out` selon la version de cargo).
 fn fakeapp(scenario: &str, name: &str, args: &[&str]) -> LaunchTarget {
-    let built = std::env::current_exe()
-        .ok()
-        .and_then(|test| Some(test.parent()?.parent()?.join(r"examples\fakeapp.exe")));
-    let built = built.filter(|p| p.exists());
+    let test = std::env::current_exe().unwrap_or_default();
+    let built = test
+        .ancestors()
+        .map(|dir| dir.join(r"examples\fakeapp.exe"))
+        .find(|exe| exe.exists());
     assert!(
         built.is_some(),
-        "fakeapp.exe introuvable : lancer `cargo test --workspace`"
+        "fakeapp.exe introuvable au-dessus de {} : lancer `cargo test --workspace`",
+        test.display()
     );
     let built = built.unwrap_or_default();
     exe(copy_as(&built, scenario, name), args)
