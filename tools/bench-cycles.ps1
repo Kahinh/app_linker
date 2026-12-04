@@ -73,6 +73,18 @@ function WaitFor($name, $count, $timeoutMs = 15000) {
     -1
 }
 
+# App Linker détecte une app quand sa fenêtre apparaît (shell hook, étude #3) : attendre la fenêtre,
+# plus une marge pour la livraison du message, comme le ferait un utilisateur qui la voit s'ouvrir.
+function WaitWindow($name, $timeoutMs = 15000) {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    while ($watch.ElapsedMilliseconds -lt $timeoutMs) {
+        $shown = @(Running $name | Where-Object { $_.Refresh(); $_.MainWindowHandle -ne 0 })
+        if ($shown.Count -gt 0) { Start-Sleep -Milliseconds 300; return $true }
+        Start-Sleep -Milliseconds 25
+    }
+    $false
+}
+
 function CloseWindows($name) {
     foreach ($p in Running $name) { [void] $p.CloseMainWindow() }
 }
@@ -102,8 +114,7 @@ for ($i = 1; $i -le $Cycles; $i++) {
 
     Mark 'ouvre bench-group'
     Start-Process $path['bench-group'] | Out-Null
-    [void] (WaitFor 'bench-group' 1)
-    Start-Sleep -Milliseconds 300
+    if (-not (WaitWindow 'bench-group')) { Anomaly("cycle $i : fenêtre de bench-group jamais affichée") }
     if ((Running 'bench-shared').Count -ne 1) { Anomaly("cycle $i : app partagée relancée") }
 
     Mark 'ferme les principales'
@@ -145,6 +156,17 @@ $report = @(
 $report | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
 $anomalies | Select-Object -First 20 | ForEach-Object { "- $_" } | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
 Copy-Item (Join-Path $root 'AppLinker\logs\applinker*.log') $evidence -ErrorAction SilentlyContinue
+# Traces des cycles en anomalie, dans la sortie du job (lisibles sans télécharger l'artefact).
+$marks = @(Get-Content $timeline -ErrorAction SilentlyContinue)
+$logLines = @(Get-Content (Join-Path $evidence 'applinker.log') -ErrorAction SilentlyContinue)
+foreach ($cycle in ($anomalies | ForEach-Object { [int](($_ -split ' ')[1]) } | Select-Object -Unique -First 3)) {
+    $from = ($marks | Where-Object { $_ -like "* cycle $cycle" } | Select-Object -First 1) -split ' ' | Select-Object -First 1
+    $to = ($marks | Where-Object { $_ -like "* cycle $($cycle + 1)" } | Select-Object -First 1) -split ' ' | Select-Object -First 1
+    if (-not $to) { $to = 'z' }
+    "::group::Traces du cycle $cycle"
+    $marks + $logLines | Where-Object { $_ -ge $from -and $_ -lt $to } | Sort-Object
+    '::endgroup::'
+}
 Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
 
 $failed = (-not $alive) -or $anomalies.Count -gt 0 -or $deltaHandles -gt 20 -or $deltaKb -gt 512
