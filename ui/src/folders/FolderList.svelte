@@ -27,7 +27,7 @@
         <NavItem
           label={folder.name}
           detail={summary(folder.id, folder.mode, folder.items, folder.enabled)}
-          selected={!store.settings && store.selected === folder.id}
+          selected={store.page === 'folder' && store.selected === folder.id}
           status={!folder.enabled ? 'off' : phase !== 'idle' ? 'open' : undefined}
           statusLabel={phase !== 'idle' ? t.open : undefined}
           onclick={() => (store.selected = folder.id)}
@@ -39,7 +39,10 @@
   </ul>
   <div class="footer">
     <Button variant="subtle" icon="add" onclick={oncreate}>{t.newFolder}</Button>
-    <NavItem label={t.settings.title} selected={store.settings} onclick={() => (store.settings = true)}>
+    <NavItem label={t.activity.title} selected={store.page === 'activity'} onclick={() => (store.page = 'activity')}>
+      {#snippet leading()}<Icon name="history" />{/snippet}
+    </NavItem>
+    <NavItem label={t.settings.title} selected={store.page === 'settings'} onclick={() => (store.page = 'settings')}>
       {#snippet leading()}<Icon name="settings" />{/snippet}
     </NavItem>
   </div>

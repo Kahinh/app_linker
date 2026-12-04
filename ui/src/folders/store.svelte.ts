@@ -15,8 +15,10 @@ class FoldersStore {
   config: Config | null = $state(null);
   resident: backend.ResidentState | null = $state(null);
   #selected: string | null = $state(null);
-  /** Page Paramètres affichée à la place du dossier ; choisir un dossier la quitte. */
-  settings = $state(false);
+  /** Page affichée à droite ; choisir un dossier ramène à `folder`. */
+  page: 'folder' | 'activity' | 'settings' = $state('folder');
+  /** Dernières actions du résident (relues avec son état). */
+  activity: backend.Activity[] = $state([]);
   notice: Notice | null = $state(null);
   /** Configuration à charger impossible : l'écran reste vide et le dit. */
   unreadable = $state(false);
@@ -27,7 +29,7 @@ class FoldersStore {
 
   set selected(id: string | null) {
     this.#selected = id;
-    this.settings = false;
+    this.page = 'folder';
   }
 
   get folder(): Folder | undefined {
@@ -53,7 +55,10 @@ class FoldersStore {
 
   /** Relit l'état du résident (au retour du focus et après chaque action). */
   async refresh(): Promise<void> {
-    this.resident = await backend.residentState().catch(() => null);
+    [this.resident, this.activity] = await Promise.all([
+      backend.residentState().catch(() => null),
+      backend.residentActivity().catch(() => []),
+    ]);
   }
 
   /** Remplace la configuration et l'enregistre. */

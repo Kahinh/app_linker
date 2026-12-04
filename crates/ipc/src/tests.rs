@@ -15,6 +15,7 @@ fn requests_round_trip() {
         },
         Request::Pause,
         Request::Resume,
+        Request::Activity,
     ];
     for request in all {
         let frame = encode(&request).map_err(|e| e.to_string());
@@ -41,6 +42,35 @@ fn state_is_readable_json() {
     assert_eq!(
         json,
         r#"{"protocol":1,"kind":"state","paused":false,"config_error":false,"folders":[{"id":"jeux","phase":"pending_close","running":["dofus"]}]}"#
+    );
+    assert_eq!(decode::<Response>(&frame).ok(), Some(response));
+}
+
+#[test]
+fn activity_is_compact_json() {
+    let response = Response::Activity {
+        entries: vec![
+            Activity {
+                at: 1_700_000_000_000,
+                what: ActivityKind::FolderOpened,
+                name: "Jeux".into(),
+                app: None,
+                reason: None,
+            },
+            Activity {
+                at: 1_700_000_001_000,
+                what: ActivityKind::LaunchFailed,
+                name: "Map".into(),
+                app: Some("map".into()),
+                reason: Some("introuvable".into()),
+            },
+        ],
+    };
+    let frame = encode(&response).unwrap_or_default();
+    let json = String::from_utf8_lossy(&frame[4..]).into_owned();
+    assert_eq!(
+        json,
+        r#"{"protocol":1,"kind":"activity","entries":[{"at":1700000000000,"what":"folder_opened","name":"Jeux"},{"at":1700000001000,"what":"launch_failed","name":"Map","app":"map","reason":"introuvable"}]}"#
     );
     assert_eq!(decode::<Response>(&frame).ok(), Some(response));
 }

@@ -37,6 +37,9 @@ pub enum Request {
     },
     Pause,
     Resume,
+    /// Dernières actions du résident (R-I1 : demande ajoutée ; un résident plus ancien répond
+    /// par une erreur, que l'interface traite comme « aucune activité »).
+    Activity,
 }
 
 /// Réponse du résident.
@@ -45,7 +48,41 @@ pub enum Request {
 pub enum Response {
     State(State),
     Done,
-    Error { message: String },
+    Error {
+        message: String,
+    },
+    /// De la plus ancienne à la plus récente.
+    Activity {
+        entries: Vec<Activity>,
+    },
+}
+
+/// Une action du résident, pour le journal d'activité de l'interface.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Activity {
+    /// Heure de l'action, en millisecondes depuis l'époque Unix.
+    pub at: u64,
+    pub what: ActivityKind,
+    /// Nom du dossier ou de l'app concernée, tel qu'il était au moment de l'action.
+    pub name: String,
+    /// Identifiant de l'app concernée (absent pour un dossier).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    /// Raison d'un échec, telle que Windows l'a donnée.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// Nature d'une action.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ActivityKind {
+    FolderOpened,
+    FolderClosed,
+    Launched,
+    LaunchFailed,
+    NotDetected,
+    Closed,
 }
 
 /// État du résident vu par l'interface.

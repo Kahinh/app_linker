@@ -3,6 +3,7 @@
   import InfoBar from '../lib/components/InfoBar.svelte';
   import { t } from '../lib/i18n';
   import Settings from '../settings/Settings.svelte';
+  import ActivityView from './ActivityView.svelte';
   import FirstRun from './FirstRun.svelte';
   import FolderList from './FolderList.svelte';
   import FolderView from './FolderView.svelte';
@@ -56,8 +57,10 @@
         ondismiss={() => (store.notice = null)}
       />
     {/if}
-    {#if store.settings}
+    {#if store.page === 'settings'}
       <Settings />
+    {:else if store.page === 'activity'}
+      <ActivityView />
     {:else if store.folder}
       {#key store.folder.id}
         <FolderView folder={store.folder} />

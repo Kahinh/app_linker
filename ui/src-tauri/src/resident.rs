@@ -1,6 +1,6 @@
 //! Dialogue avec le résident `applinker.exe` par l'IPC (pipe nommé de l'utilisateur).
 
-use applinker_ipc::{Request, Response, State};
+use applinker_ipc::{Activity, Request, Response, State};
 
 /// Envoie une demande et attend la réponse (quelques millisecondes : le résident répond
 /// depuis sa boucle de messages).
@@ -43,5 +43,14 @@ pub fn folder_action(folder: String, open: bool) -> Result<(), String> {
     match self::request(&request)? {
         Response::Error { message } => Err(message),
         _ => Ok(()),
+    }
+}
+
+/// Dernières actions du résident ; vide s'il ne tourne pas ou ne connaît pas la demande.
+#[tauri::command(async)]
+pub fn resident_activity() -> Vec<Activity> {
+    match request(&Request::Activity) {
+        Ok(Response::Activity { entries }) => entries,
+        _ => Vec::new(),
     }
 }

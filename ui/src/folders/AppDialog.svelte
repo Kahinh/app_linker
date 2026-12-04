@@ -3,6 +3,7 @@
   import Dialog from '../lib/components/Dialog.svelte';
   import Switch from '../lib/components/Switch.svelte';
   import TextField from '../lib/components/TextField.svelte';
+  import { parseDetect } from '../lib/activity';
   import { t } from '../lib/i18n';
   import { type App, foldersUsing, joinArgs, replaceApp, splitArgs } from '../lib/model';
   import { store } from './store.svelte';
@@ -16,6 +17,7 @@
   let workingDir = $state('');
   let address = $state('');
   let forceKill = $state(false);
+  let detect = $state('');
   let tried = $state(false);
 
   const usedIn = $derived(app && store.config ? foldersUsing(store.config, app.id).map((f) => f.name) : []);
@@ -33,6 +35,7 @@
     workingDir = 'exe' in launch ? (launch.workingDir ?? '') : '';
     address = 'uri' in launch ? launch.uri : '';
     forceKill = app.forceKill ?? false;
+    detect = (app.detect ?? []).join(', ');
     tried = false;
   });
 
@@ -40,6 +43,9 @@
     const next: App = { ...current, name: name.trim() };
     if (forceKill) next.forceKill = true;
     else delete next.forceKill;
+    const images = parseDetect(detect);
+    if (images.length) next.detect = images;
+    else delete next.detect;
     if ('exe' in current.launch) {
       const launch: App['launch'] = { exe: file.trim() };
       const list = splitArgs(args);
@@ -73,6 +79,7 @@
         <p class="secondary type-caption">{t.app.store} · {app.launch.aumid}</p>
       {/if}
       {#if !('uri' in app.launch)}
+        <TextField label={t.app.detect} bind:value={detect} spellcheck="false" hint={t.app.detectHint} />
         <div class="option">
           <Switch label={t.app.forceKill} bind:checked={forceKill} />
           <p class="secondary type-caption">{t.app.forceKillHint}</p>
