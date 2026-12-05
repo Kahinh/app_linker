@@ -26,6 +26,23 @@ public static extern bool PostMessageW(IntPtr hwnd, uint msg, UIntPtr wparam, In
 public static extern bool IsWindowVisible(IntPtr hwnd);
 [DllImport("user32.dll")]
 public static extern uint GetGuiResources(IntPtr process, uint flags);
+public delegate bool EnumProc(IntPtr hwnd, IntPtr param);
+[DllImport("user32.dll")]
+public static extern bool EnumWindows(EnumProc proc, IntPtr param);
+[DllImport("user32.dll")]
+public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)]
+public static extern int GetClassNameW(IntPtr hwnd, System.Text.StringBuilder name, int size);
+/// Classes des fenêtres de premier niveau d'un processus (diagnostic).
+public static string ClassesOf(uint pid) {
+    var found = new System.Collections.Generic.List<string>();
+    EnumWindows((h, p) => {
+        uint owner; GetWindowThreadProcessId(h, out owner);
+        if (owner == pid) { var b = new System.Text.StringBuilder(256); GetClassNameW(h, b, 256); found.Add(b.ToString()); }
+        return true;
+    }, IntPtr.Zero);
+    return string.Join(", ", found);
+}
 '@
 
 # Profil isolé : rien de l'utilisateur n'est lu ni écrit.
@@ -84,15 +101,19 @@ function Sample($p) {
 }
 
 $resident = Start-Process -FilePath $Exe -ArgumentList '--background' -PassThru
-Start-Sleep -Seconds 5
 # `[NullString]` : un `$null` deviendrait "" et ne trouverait que les fenêtres sans titre.
-$window = [Bench.Win32]::FindWindowW('AppLinker.Resident', [NullString]::Value)
-if ($window -eq [IntPtr]::Zero) {
+function Resident { [Bench.Win32]::FindWindowW('AppLinker.Resident', [NullString]::Value) }
+$ready = WaitUntil { (Resident) -ne [IntPtr]::Zero } 15000
+$window = Resident
+if ($ready -lt 0) {
     $resident.Refresh()
     "::error::banc du mini-menu : fenêtre du résident introuvable (résident arrêté : $($resident.HasExited))"
+    "Fenêtres du résident : $([Bench.Win32]::ClassesOf([uint32] $resident.Id))"
+    Get-Content (Join-Path $root 'AppLinker\logs\applinker.log') -ErrorAction SilentlyContinue | Select-Object -Last 30
     Stop-Process -Id $resident.Id -Force -ErrorAction SilentlyContinue
     exit 1
 }
+Start-Sleep -Seconds 2   # fin de l'initialisation
 
 $warmup = [math]::Min(10, $Cycles)
 $latencies = [Collections.Generic.List[double]]::new()
