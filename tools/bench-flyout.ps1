@@ -61,7 +61,7 @@ $VK_ESCAPE = 0x1B
 # Garde du résident : un clic sur l'icône juste après la fermeture ne rouvre pas le mini-menu.
 $reopenGuardMs = 450
 
-function Flyout { [Bench.Win32]::FindWindowW('AppLinker.Flyout', $null) }
+function Flyout { [Bench.Win32]::FindWindowW('AppLinker.Flyout', [NullString]::Value) }
 
 function WaitUntil([scriptblock] $done, $timeoutMs = 3000) {
     $watch = [Diagnostics.Stopwatch]::StartNew()
@@ -85,9 +85,11 @@ function Sample($p) {
 
 $resident = Start-Process -FilePath $Exe -ArgumentList '--background' -PassThru
 Start-Sleep -Seconds 5
-$window = [Bench.Win32]::FindWindowW('AppLinker.Resident', $null)
+# `[NullString]` : un `$null` deviendrait "" et ne trouverait que les fenêtres sans titre.
+$window = [Bench.Win32]::FindWindowW('AppLinker.Resident', [NullString]::Value)
 if ($window -eq [IntPtr]::Zero) {
-    "::error::banc du mini-menu : fenêtre du résident introuvable"
+    $resident.Refresh()
+    "::error::banc du mini-menu : fenêtre du résident introuvable (résident arrêté : $($resident.HasExited))"
     Stop-Process -Id $resident.Id -Force -ErrorAction SilentlyContinue
     exit 1
 }
