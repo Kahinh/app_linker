@@ -22,12 +22,12 @@ Certaines applications vont toujours ensemble : un jeu et son outil compagnon, u
 - **Fermeture intelligente** : quand vous avez fini, App Linker referme proprement ce qu'il a ouvert, et uniquement cela.
 - **Multicompte** : plusieurs instances d'une app ? Une seule instance des apps liées.
 - **Launchers et Microsoft Store** : lancez Ankama Launcher ou Steam, suivez le jeu.
-- **Depuis la zone de notification** : ouvrez ou fermez un dossier en un clic, sans ouvrir la fenêtre.
+- **Mini-menu instantané** : un clic sur l'icône de la zone de notification affiche vos dossiers, leur état et un bouton Ouvrir/Fermer chacun, le profil actif et la pause, sans ouvrir la fenêtre (#174).
 - **Démarrage avec Windows**, silencieux, dans la zone de notification.
 - **Interface sobre et moderne** (Windows 11, clair et sombre, français et anglais, clavier et lecteur d'écran).
 - **Diagnostic local** exportable, sans télémétrie.
 - **Mise à jour automatique** signée : au démarrage, App Linker installe la nouvelle version s'il y en a une, sans fermer vos apps (#35).
-- *Bientôt* : **liens web** dans les dossiers (#46).
+- **Liens web** ouverts avec le dossier, dans le navigateur choisi (#46, #47).
 
 ## Installation
 

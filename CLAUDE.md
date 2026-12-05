@@ -64,10 +64,11 @@ python3 tools/codegraph.py [--check]                      # graphe réel des cra
 node tools/render-tray-icons.js                           # icônes tray PNG depuis docs/design/icons
 node tools/render-app-icon.js                             # icône de l'app (interface, installateur, applinker.exe)
 node tools/screenshots.js                                 # captures de la doc (docs/images), après le build de ui
-node tools/tokens.js [--check]                            # ui/src/lib/tokens.css depuis docs/design/tokens.json
+node tools/tokens.js [--check]                            # ui/src/lib/tokens.css et crates/platform/src/palette.rs depuis docs/design/tokens.json
 (cd ui && npm ci && npm run check && npm test && npm run build)   # interface : types, tests, build
 (cd ui/src-tauri && cargo clippy --target x86_64-pc-windows-msvc -- -D warnings)   # interface côté Rust
 pwsh tools/measure-idle.ps1 -Exe target/release/applinker.exe   # mesure au repos (Windows)
+pwsh tools/bench-flyout.ps1 -Exe target/release/applinker.exe -FakeApp target/release/examples/fakeapp.exe   # mini-menu : délai, fuites GDI/USER (Windows)
 python3 tools/changelog.py prepare X.Y.Z                 # préparer une version (versions + CHANGELOG), puis PR et tag vX.Y.Z
 pwsh tools/package.ps1 -Version X.Y.Z                    # installateur Velopack (Windows) ; tools/test-install.ps1 l'éprouve
 ```

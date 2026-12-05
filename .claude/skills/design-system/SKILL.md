@@ -32,7 +32,8 @@ Référence complète : `docs/design/direction-artistique.md`. Valeurs : **`docs
 - **Détail dossier** : en-tête (nom éditable inline, étiquette d'état « Ouvert · 2 en cours » / « Fermé », actions d'ordre et de suppression ; puis mode segmenté, interrupteur, « Ouvrir / Fermer le dossier » en accent). Une seule liste « Apps et liens » : app principale (étiquette « Principale »), apps, puis liens web (étiquette « Lien web », icône du navigateur) ; « Choisir une app » et « Ajouter un lien » en tête de liste. Options (fermeture, déclenchement, fenêtres) en colonne à droite.
 - **Fenêtres** : carte des écrans avec les fenêtres placées (icône de l'app), liste des fenêtres, capture, premier plan.
 - **État vide** : illustration minimale + une phrase + une action.
-- **Tray** : icône monochrome adaptée au thème de la barre des tâches ; variantes actif / suspendu / erreur ; menu court.
+- **Tray** : icône monochrome adaptée au thème de la barre des tâches ; variantes actif / suspendu / erreur ; menu court au clic droit.
+- **Mini-menu** (#174, clic gauche) : dessiné en GDI par le résident (`platform::windows::flyout`), donc sans WebView. Couleurs issues des mêmes tokens via `crates/platform/src/palette.rs` (généré par `tools/tokens.js`, translucides pré-mélangées sur `bg-layer`) ; accent système ; thème des apps. 360 px : en-tête (logo, état, pause), bandeau si suspendu ou en erreur, « Dossiers » + profil, jusqu'à 8 lignes (pile d'icônes, nom, badge « manuel », pastille d'état, raccourci, Ouvrir en accent / Fermer), pied « Ouvrir App Linker ». Détruit à la perte du focus ; clavier : Tab/flèches, Entrée, Échap. Mise en page pure dans `platform::flyout`.
 
 ## Interactions signature
 - **État vivant** : chaque carte d'app affiche une pastille `status-running` quand l'app tourne, « ouverte par App Linker » en `fg-secondary`. Le dossier actif pulse une fois (≤ 250 ms) à chaque déclenchement, jamais en boucle.
