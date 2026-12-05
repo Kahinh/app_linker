@@ -23,6 +23,7 @@ pub struct FlyoutStrings {
     pub open_many: &'static str,
     pub paused_banner: &'static str,
     pub error_banner: &'static str,
+    /// Titre de section, déjà en capitales (aucune table Unicode de casse dans le résident).
     pub folders: &'static str,
     /// `{}` = nom du profil actif.
     pub profile: &'static str,
@@ -53,7 +54,7 @@ pub const FR: FlyoutStrings = FlyoutStrings {
     open_many: "{} dossiers ouverts",
     paused_banner: "App Linker est en pause : vos apps n'ouvrent plus leurs dossiers et rien n'est fermé.",
     error_banner: "La configuration est illisible. Ouvrez App Linker pour la corriger.",
-    folders: "Dossiers",
+    folders: "DOSSIERS",
     profile: "Profil : {}",
     running: "{} / {} en cours",
     apps_one: "1 app",
@@ -81,7 +82,7 @@ pub const EN: FlyoutStrings = FlyoutStrings {
     open_many: "{} folders open",
     paused_banner: "App Linker is paused: your apps no longer open their folders and nothing gets closed.",
     error_banner: "The configuration can't be read. Open App Linker to fix it.",
-    folders: "Folders",
+    folders: "FOLDERS",
     profile: "Profile: {}",
     running: "{} / {} running",
     apps_one: "1 app",

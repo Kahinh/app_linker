@@ -160,7 +160,8 @@ fn initials_fall_back_on_the_first_letter() {
         .initial()
     };
     assert_eq!(glyph("discord"), 'D');
-    assert_eq!(glyph("  (éditeur)"), 'É');
+    assert_eq!(glyph("  (Éditeur)"), 'É');
+    assert_eq!(glyph("éditeur"), 'é', "hors ASCII, la casse est gardée");
     assert_eq!(glyph(""), '?');
 }
 

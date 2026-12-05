@@ -69,11 +69,11 @@ impl AppGlyph {
     /// Lettre de repli, en majuscule.
     #[must_use]
     pub fn initial(&self) -> char {
+        // ASCII seulement : les tables Unicode de casse pèseraient plus que tout le mini-menu.
         self.name
             .chars()
-            .find(|c| c.is_alphanumeric())
-            .and_then(|c| c.to_uppercase().next())
-            .unwrap_or('?')
+            .find(|c| !c.is_ascii_whitespace() && !c.is_ascii_punctuation())
+            .map_or('?', |c| c.to_ascii_uppercase())
     }
 }
 

@@ -18,7 +18,9 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::Shell::{
     SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW,
 };
-use windows::Win32::UI::WindowsAndMessaging::{SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE};
+use windows::Win32::UI::WindowsAndMessaging::{
+    SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE, SW_SHOWNORMAL,
+};
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
 use super::process::Process;
@@ -108,11 +110,44 @@ fn launch_exe(
             .parent()
             .map(|p| p.to_string_lossy().into_owned())
     });
+    let created = create_process(exe, &mut line, dir.as_deref(), show(minimized))?;
+    let process = Process::from_owned(created.hProcess);
+    Ok(process.info(created.dwProcessId)?)
+}
+
+/// Lance un programme d'App Linker (interface, Explorateur) au premier plan, sans en suivre
+/// le processus. Remplace `std::process::Command`, dont la gestion de l'environnement et des
+/// flux standard pèserait ~30 Ko dans le résident.
+///
+/// # Errors
+/// Chemin relatif ou création du processus refusée.
+pub fn spawn(exe: &str, args: &[String]) -> Result<(), LaunchError> {
+    if !is_rooted_windows_path(exe) {
+        return Err(LaunchError::UnresolvedPath);
+    }
+    let mut line: Vec<u16> = cmdline::build(exe, args)
+        .encode_utf16()
+        .chain([0])
+        .collect();
+    let created = create_process(exe, &mut line, None, SW_SHOWNORMAL.0)?;
+    // SAFETY: handle renvoyé par CreateProcessW, plus utilisé.
+    let _ = unsafe { CloseHandle(created.hProcess) };
+    Ok(())
+}
+
+/// `CreateProcessW` sans recherche dans le PATH ni handle hérité ; le handle de thread est
+/// fermé, celui du processus rendu à l'appelant.
+fn create_process(
+    exe: &str,
+    line: &mut [u16],
+    dir: Option<&str>,
+    show: i32,
+) -> Result<PROCESS_INFORMATION, LaunchError> {
     let dir = dir.map(HSTRING::from);
     let startup = STARTUPINFOW {
         cb: u32::try_from(size_of::<STARTUPINFOW>()).unwrap_or(0),
         dwFlags: STARTF_USESHOWWINDOW,
-        wShowWindow: u16::try_from(show(minimized)).unwrap_or(1),
+        wShowWindow: u16::try_from(show).unwrap_or(1),
         ..Default::default()
     };
     let mut created = PROCESS_INFORMATION::default();
@@ -134,8 +169,7 @@ fn launch_exe(
     }?;
     // SAFETY: handle de thread renvoyé par CreateProcessW, inutile ici.
     let _ = unsafe { CloseHandle(created.hThread) };
-    let process = Process::from_owned(created.hProcess);
-    Ok(process.info(created.dwProcessId)?)
+    Ok(created)
 }
 
 fn shell_open(target: &str, minimized: bool) -> Result<(), LaunchError> {

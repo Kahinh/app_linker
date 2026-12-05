@@ -28,7 +28,7 @@ pub use catalog::{
 pub use discover::discover_process;
 pub use event_loop::run;
 pub use instance::{SingleInstance, is_resident_running, notify_running_instance};
-pub use launch::{LaunchError, launch};
+pub use launch::{LaunchError, launch, spawn};
 pub use pipe::{connect_resident, pipe_name};
 pub use placement::{displays, window_layout};
 pub use process::{CloseRequest, request_close, snapshot, terminate};

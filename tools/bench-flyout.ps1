@@ -54,9 +54,10 @@ New-Item -ItemType Directory -Force $bin, $configDir | Out-Null
 
 # Contenu réaliste : 4 dossiers de 3 apps à icône (les exe factices), un dossier manuel.
 $apps = 1..6 | ForEach-Object {
-    $exe = Join-Path $bin "flyout-app-$_.exe"
-    Copy-Item $FakeApp $exe
-    @{ id = "app$_"; name = "App $_"; launch = @{ exe = $exe } }
+    # Pas `$exe` : PowerShell ignore la casse, ce serait `$Exe`, le résident.
+    $appPath = Join-Path $bin "flyout-app-$_.exe"
+    Copy-Item $FakeApp $appPath
+    @{ id = "app$_"; name = "App $_"; launch = @{ exe = $appPath } }
 }
 $folders = 1..4 | ForEach-Object {
     @{ id = "f$_"; name = "Dossier $_"; mode = 'group'; autoLaunch = ($_ -ne 4)

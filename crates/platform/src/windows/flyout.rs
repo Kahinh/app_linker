@@ -5,7 +5,6 @@
 //! par un message posté (jamais d'appel direct), pour rester hors de ses traitements.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, VecDeque};
 
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Dwm::{
@@ -59,13 +58,13 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 const REOPEN_GUARD_MS: u64 = 400;
 
 thread_local! {
-    static EVENTS: RefCell<VecDeque<ShellEvent>> = const { RefCell::new(VecDeque::new()) };
+    static EVENTS: RefCell<Vec<ShellEvent>> = const { RefCell::new(Vec::new()) };
     static CLOSED_AT: Cell<u64> = const { Cell::new(0) };
 }
 
 /// Événements choisis dans le mini-menu depuis le dernier appel.
 pub(super) fn take_events() -> Vec<ShellEvent> {
-    EVENTS.with_borrow_mut(|queue| queue.drain(..).collect())
+    EVENTS.with_borrow_mut(std::mem::take)
 }
 
 /// Le mini-menu vient de se fermer (le clic sur l'icône qui suit ne le rouvre pas).
@@ -283,7 +282,7 @@ struct State {
     colors: Palette,
     logo: Option<HICON>,
     /// Icônes des exécutables, par chemin, le temps de l'affichage.
-    icons: HashMap<String, Option<HICON>>,
+    icons: Vec<(String, Option<HICON>)>,
     hover: Option<Target>,
     /// Cible choisie au clavier (rang dans `layout.targets()`), entourée.
     focus: Option<usize>,
@@ -314,7 +313,7 @@ impl State {
             layout,
             colors,
             logo: load_logo(size),
-            icons: HashMap::new(),
+            icons: Vec::new(),
             hover: None,
             focus: keyboard.then_some(0),
             tracking: false,
@@ -339,17 +338,23 @@ impl State {
 
     fn load_icons(&mut self) {
         let size = scale(22, self.spot.dpi);
-        for exe in self
-            .view
-            .rows
+        let rows = &self.view.rows;
+        for exe in rows
             .iter()
             .flat_map(|r| &r.apps)
-            .filter_map(|a| a.exe.clone())
+            .filter_map(|a| a.exe.as_ref())
         {
-            self.icons
-                .entry(exe)
-                .or_insert_with_key(|exe| exe_icon(exe, size));
+            if !self.icons.iter().any(|(known, _)| known == exe) {
+                self.icons.push((exe.clone(), exe_icon(exe, size)));
+            }
         }
+    }
+
+    fn icon_of(&self, exe: &str) -> Option<HICON> {
+        self.icons
+            .iter()
+            .find(|(known, _)| known == exe)
+            .and_then(|(_, icon)| *icon)
     }
 
     fn targets(&self) -> Vec<(Target, Rect)> {
@@ -376,7 +381,7 @@ impl State {
         let Some(event) = event else {
             return false;
         };
-        EVENTS.with_borrow_mut(|queue| queue.push_back(event));
+        EVENTS.with_borrow_mut(|queue| queue.push(event));
         // SAFETY: fenêtre du résident, vivante tant que le mini-menu existe.
         if let Err(e) = unsafe { PostMessageW(Some(self.owner), MSG_FLYOUT, WPARAM(0), LPARAM(0)) }
         {
@@ -429,7 +434,7 @@ impl Drop for State {
         for icon in self
             .logo
             .into_iter()
-            .chain(self.icons.values().flatten().copied())
+            .chain(self.icons.iter().filter_map(|(_, icon)| *icon))
         {
             // SAFETY: icônes créées pour cet affichage, plus dessinées.
             let _ = unsafe { DestroyIcon(icon) };
@@ -777,8 +782,7 @@ impl Painter<'_> {
     fn folders(&self) {
         let (view, l, c) = (&self.state.view, &self.state.layout, &self.state.colors);
         let s = |v: i32| l.scale(v);
-        let section = view.section.to_uppercase();
-        self.text(l.section, &section, Font::Small, c.fg_secondary);
+        self.text(l.section, &view.section, Font::Small, c.fg_secondary);
         if let (Some(r), Some(p)) = (l.profiles, &view.profiles) {
             self.button(r, Target::Profiles, c.bg_control, Some(c.stroke_control));
             let label = Rect::new(r.x + s(8), r.y, r.w - s(26), r.h);
@@ -845,10 +849,7 @@ impl Painter<'_> {
         for (slot, app) in r.icons.iter().zip(&row.apps).rev() {
             let ring = Rect::new(slot.x - s(2), slot.y - s(2), slot.w + s(4), slot.h + s(4));
             self.fill(ring, c.bg_layer, s(8));
-            let icon = app
-                .exe
-                .as_ref()
-                .and_then(|e| self.state.icons.get(e).copied().flatten());
+            let icon = app.exe.as_ref().and_then(|e| self.state.icon_of(e));
             if let Some(icon) = icon {
                 self.icon(icon, *slot);
             } else {
@@ -1005,47 +1006,21 @@ impl Painter<'_> {
         }
     }
 
+    /// Flèche de lecture (▶) du bouton « Reprendre ».
     fn triangle(&self, r: Rect, color: u32) {
-        let points = [
-            POINT { x: r.x, y: r.y },
-            POINT {
-                x: r.right(),
-                y: r.y + r.h / 2,
-            },
-            POINT {
-                x: r.x,
-                y: r.bottom(),
-            },
-        ];
-        // SAFETY: objets GDI créés, sélectionnés, puis rendus et supprimés ici.
-        unsafe {
-            let pen = CreatePen(PS_SOLID, 1, colorref(color));
-            let brush = CreateSolidBrush(colorref(color));
-            let old_pen = SelectObject(self.dc, pen.into());
-            let old_brush = SelectObject(self.dc, brush.into());
-            let _ = Polygon(self.dc, &points);
-            SelectObject(self.dc, old_pen);
-            SelectObject(self.dc, old_brush);
-            let _ = DeleteObject(pen.into());
-            let _ = DeleteObject(brush.into());
-        }
+        let (mid, right, bottom) = (r.y + r.h / 2, r.right(), r.bottom());
+        self.polygon(&[(r.x, r.y), (right, mid), (r.x, bottom)], color);
     }
 
+    /// Chevron (▼) du bouton de profil.
     fn chevron(&self, r: Rect, color: u32) {
         let s = |v: i32| self.state.layout.scale(v);
-        let mid = r.y + r.h / 2;
-        let tri = Rect::new(r.x + s(2), mid - s(2), s(8), s(4));
-        let points = [
-            POINT { x: tri.x, y: tri.y },
-            POINT {
-                x: tri.right(),
-                y: tri.y,
-            },
-            POINT {
-                x: tri.x + tri.w / 2,
-                y: tri.bottom(),
-            },
-        ];
+        let (x, y) = (r.x + s(2), r.y + r.h / 2 - s(2));
+        self.polygon(&[(x, y), (x + s(8), y), (x + s(4), y + s(4))], color);
+    }
+
+    fn polygon(&self, points: &[(i32, i32); 3], color: u32) {
+        let points = points.map(|(x, y)| POINT { x, y });
         // SAFETY: objets GDI créés, sélectionnés, puis rendus et supprimés ici.
         unsafe {
             let pen = CreatePen(PS_SOLID, 1, colorref(color));
