@@ -2,6 +2,18 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
+## [1.0.0-rc.3] — 2026-12-05
+
+Troisième version candidate à la V1.0 : un vrai mini-menu dans la zone de notification et un logo.
+
+### Ajouté
+- **Mini-menu instantané** : un clic sur l'icône de la zone de notification affiche l'état d'App Linker et vos dossiers activés, avec leurs apps, leur état (« 2 / 2 en cours ») et un bouton **Ouvrir** ou **Fermer** chacun. On y trouve aussi le profil actif, **Suspendre** / **Reprendre** et **Ouvrir App Linker**. Clair ou sombre comme Windows, couleur d'accent du système, utilisable au clavier (Tab, Entrée, Échap). Le clic droit garde le menu classique (#174).
+- **Logo « Maillons »** : deux anneaux entrelacés, sur l'exécutable, le raccourci du menu Démarrer, l'installateur et l'interface (#172).
+
+### Sobriété
+- Le mini-menu est dessiné par le résident lui-même, sans navigateur intégré. Il s'affiche en 16 ms et ne laisse rien en mémoire une fois fermé. Il est éprouvé par un banc de 200 ouvertures, sans aucune fuite.
+- `applinker.exe` pèse 586 Ko, contre 597 Ko en 1.0.0-rc.2, malgré le mini-menu et le logo : l'interface est lancée sans passer par la gestion de processus de la bibliothèque standard. Au repos : CPU 0,000 %, RAM privée 1,9 Mo.
+
 ## [1.0.0-rc.2] — 2026-12-05
 
 Deuxième version candidate à la V1.0 : nouvelle interface et dossiers ouverts à la demande.
