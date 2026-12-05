@@ -60,13 +60,16 @@
   </section>
 
   <section class="narrow">
-    <h2 class="type-subtitle">Apps</h2>
-    <AppCard name="Dofus" detail="C:\Users\me\AppData\Local\Ankama\Dofus\Dofus.exe" badge="Principale" running statusText={status} />
-    <AppCard name="Map Traveller" detail="C:\Tools\MapTraveller\MapTraveller.exe" running launchedByUs statusText={status}>
-      {#snippet actions()}<Button variant="subtle" icon="more" label="Plus d'actions" />{/snippet}
-    </AppCard>
-    <AppCard name="Discord" detail="Update.exe --processStart Discord.exe" statusText={status} />
-    <AppCard name="Ancien jeu" detail="C:\Games\Old\game.exe" warning="Fichier introuvable : l’app a peut-être été désinstallée ou déplacée." />
+    <h2 class="type-subtitle">Apps et liens</h2>
+    <div class="list">
+      <AppCard name="Dofus" detail="C:\Users\me\AppData\Local\Ankama\Dofus\Dofus.exe" badge="Principale" running statusText={status} />
+      <AppCard name="Map Traveller" detail="C:\Tools\MapTraveller\MapTraveller.exe" running launchedByUs statusText={status}>
+        {#snippet actions()}<Button variant="subtle" icon="more" label="Plus d'actions" />{/snippet}
+      </AppCard>
+      <AppCard name="Discord" detail="Update.exe --processStart Discord.exe" statusText={status} />
+      <AppCard name="Ancien jeu" detail="C:\Games\Old\game.exe" warning="Fichier introuvable : l’app a peut-être été désinstallée ou déplacée." />
+      <AppCard name="Encyclopédie" detail="https://www.dofus.com/fr/mmorpg/encyclopedie" icon="globe" badge="Lien web" badgeTone="neutral" />
+    </div>
   </section>
 
   <section class="nav">
@@ -117,6 +120,14 @@
   .nav {
     max-inline-size: var(--size-nav-width);
     gap: var(--space-1);
+  }
+  .list {
+    border: 1px solid var(--color-stroke-card);
+    border-radius: var(--radius-card);
+    background: var(--color-bg-layer);
+  }
+  .list > :global(* + *) {
+    border-block-start: 1px solid var(--color-stroke-divider);
   }
   .row {
     display: flex;

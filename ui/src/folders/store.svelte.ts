@@ -116,14 +116,26 @@ class FoldersStore {
 
   /** Relit l'état du résident (au retour du focus et après chaque action). */
   async refresh(): Promise<void> {
-    this.unreachable = false;
-    [this.resident, this.activity] = await Promise.all([
+    let unreachable = false;
+    const [resident, activity] = await Promise.all([
       backend.residentState().catch(() => {
-        this.unreachable = true;
+        unreachable = true;
         return null;
       }),
       backend.residentActivity().catch(() => []),
     ]);
+    // Affecté en une fois, et seulement si quelque chose a changé : rien ne clignote ni ne se
+    // recalcule toutes les 5 s quand tout est stable.
+    this.unreachable = unreachable;
+    if (!same(this.resident, resident)) this.resident = resident;
+    if (!same(this.activity, activity)) this.activity = activity;
+  }
+
+  /** État du résident pour le rail et la bannière ; `undefined` tant qu'il n'a pas été lu. */
+  get residentStatus(): 'on' | 'paused' | 'off' | undefined {
+    if (this.resident === undefined) return undefined;
+    if (!this.resident || this.unreachable) return 'off';
+    return this.resident.paused ? 'paused' : 'on';
   }
 
   /** Remplace la configuration et l'enregistre. */
@@ -255,3 +267,8 @@ class FoldersStore {
 }
 
 export const store = new FoldersStore();
+
+/** Petites réponses du résident : la comparaison du texte suffit. */
+function same(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}

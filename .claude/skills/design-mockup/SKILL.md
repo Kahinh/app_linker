@@ -11,7 +11,7 @@ Les maquettes sont des **documents de design**, pas du code de production. Elles
 - Une page HTML autonome par écran : `NN-nom-ecran.html` (ex. `02-dossier-detail.html`).
 - Couleurs, typo, espacements, rayons, motion **uniquement** via les variables CSS générées depuis `docs/design/tokens.json` (copier le bloc `:root` / `[data-theme=dark]` en tête du fichier).
 - Police : `"Segoe UI Variable", "Segoe UI", system-ui, sans-serif`. Icônes : Fluent System Icons (SVG inline).
-- Fenêtre simulée 960×640 avec barre de titre intégrée ; fond Mica simulé (dégradé très léger flouté).
+- Fenêtre simulée 960×640 avec barre de titre intégrée ; fond opaque de la direction « console » (rail, panneau, cartes).
 - Contenu réaliste (vraies apps : jeu + outil compagnon, Spotify, Discord, VS Code…), jamais de « Lorem ipsum ».
 - Représenter les états : vide, normal, app en cours (pastille), erreur (chemin introuvable), survol/focus sur au moins un élément.
 - Pas de JavaScript sauf pour basculer le thème.

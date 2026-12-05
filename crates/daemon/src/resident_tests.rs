@@ -190,6 +190,7 @@ fn config() -> Config {
             main_app: Some(AppId("dofus".into())),
             items: vec![AppId("dofus".into()), AppId("map".into())],
             enabled: true,
+            auto_launch: true,
             close_policy: None,
             close_scope: None,
             close_delay_ms: None,

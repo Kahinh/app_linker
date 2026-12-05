@@ -21,7 +21,9 @@
   } from '../lib/model';
   import AppPicker from '../picker/AppPicker.svelte';
   import type { PickerApp } from '../picker/search';
+  import OptionSwitch from '../lib/components/OptionSwitch.svelte';
   import CloseOptions from './CloseOptions.svelte';
+  import { autoHint } from './TriggerOptions.svelte';
   import { store } from './store.svelte';
 
   let { open = $bindable(false) }: { open?: boolean } = $props();
@@ -32,6 +34,7 @@
   let mainApp: string | undefined = $state();
   let policy: ClosePolicy | undefined = $state();
   let scope: CloseScope | undefined = $state();
+  let autoLaunch = $state(true);
   let tried = $state(false);
   /** Apps choisies dans le sélecteur, ajoutées à la configuration avec le dossier. */
   let added: App[] = $state([]);
@@ -47,6 +50,7 @@
     mainApp: mode === 'main' ? (mainApp ?? items[0]) : undefined,
     closePolicy: policy ?? closePolicy({ mode }),
     closeScope: scope ?? closeScope({ mode, closePolicy: policy }),
+    autoLaunch,
   });
   const problems = $derived(draftProblems(draft));
   const apps = $derived([...(store.config?.apps ?? []), ...added]);
@@ -60,6 +64,7 @@
       added = [];
       mainApp = policy = scope = failure = undefined;
       tried = false;
+      autoLaunch = true;
     }
   });
 
@@ -157,6 +162,14 @@
             scope = s;
           }}
         />
+        <div class="panel">
+          <OptionSwitch
+            label={t.trigger.auto}
+            hint={autoHint(autoLaunch, mode, mainName)}
+            checked={autoLaunch}
+            onchange={(on) => (autoLaunch = on)}
+          />
+        </div>
         <p class="secondary type-caption">{t.editableLater}</p>
       </div>
     </div>

@@ -71,13 +71,14 @@ impl Engine {
         out: &mut Vec<Command>,
     ) {
         for id in self.folders_triggered_by(app, origin) {
+            let wanted = self.claim_request(&id, app) || self.opens_by_itself(&id);
             match self.phases.get(&id) {
-                None if self.conditions_met(&id) => self.activate_for_user(&id, now, out),
+                None if wanted => self.activate_for_user(&id, now, out),
                 Some(Phase::PendingClose { .. }) => {
                     // Réouverture pendant le délai : on annule la fermeture, sans rien relancer.
                     self.phases.insert(id, Phase::Active);
                 }
-                Some(Phase::Closing { .. }) if self.conditions_met(&id) => self.mark_reopened(&id),
+                Some(Phase::Closing { .. }) if wanted => self.mark_reopened(&id),
                 _ => {}
             }
         }
@@ -198,7 +199,7 @@ impl Engine {
             .retain(|id, _| handled.iter().any(|(h, _)| h == id));
         for (id, triggered) in handled {
             match (self.phases.get(&id), triggered) {
-                (None, true) if self.conditions_met(&id) => self.activate(&id, launch, now, out),
+                (None, true) if self.opens_by_itself(&id) => self.activate(&id, launch, now, out),
                 (Some(Phase::PendingClose { .. }), true) => {
                     self.phases.insert(id, Phase::Active);
                 }
@@ -415,6 +416,21 @@ impl Engine {
                     .folder(id)
                     .is_some_and(|source| source.cascade && source.items.contains(app))
         })
+    }
+
+    /// Un déclencheur ouvert par l'utilisateur active le dossier de lui-même : lancement auto
+    /// (#169) et conditions réunies (#66). Sinon, seul « Ouvrir le dossier » l'active.
+    fn opens_by_itself(&self, id: &FolderId) -> bool {
+        self.folder(id).is_some_and(|f| f.auto_launch) && self.conditions_met(id)
+    }
+
+    /// « Ouvrir le dossier » attendait ce déclencheur : la demande est soldée.
+    fn claim_request(&mut self, id: &FolderId, app: &AppId) -> bool {
+        let claimed = self.requested.get(id) == Some(app);
+        if claimed {
+            self.requested.remove(id);
+        }
+        claimed
     }
 
     /// Conditions d'activation réunies (#66) ; sans relevé de l'environnement, elles le sont.

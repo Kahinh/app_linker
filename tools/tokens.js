@@ -34,9 +34,10 @@ function motion(group) {
   );
 }
 
-const fontFamily = tokens.font.family.$value.map((f) => (f.includes(' ') ? `"${f}"` : f)).join(', ');
+const stack = (token) => token.$value.map((f) => (f.includes(' ') ? `"${f}"` : f)).join(', ');
 const shared = [
-  `  --font-family: ${fontFamily};`,
+  `  --font-family: ${stack(tokens.font.family)};`,
+  `  --font-mono: ${stack(tokens.font.mono)};`,
   ...typography(tokens.font),
   ...vars(tokens.space, 'space'),
   ...vars(tokens.radius, 'radius'),

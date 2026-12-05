@@ -25,7 +25,11 @@
   } = $props();
 
   const example = (p: ClosePolicy) =>
-    p === 'withMain' ? t.policyExample.withMain(mainName ?? t.mainApp) : t.policyExample[p];
+    p !== 'withMain'
+      ? t.policyExample[p]
+      : mainName
+        ? t.policyExample.withMain(mainName)
+        : t.policyExample.withMainNone;
 </script>
 
 <fieldset class="panel">

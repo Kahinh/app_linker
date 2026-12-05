@@ -148,6 +148,9 @@ pub struct Engine {
     remembered: HashMap<ProcessKey, (String, Origin)>,
     /// État du poste relevé juste avant l'événement en cours (#66) ; absent : conditions réunies.
     environment: Option<Environment>,
+    /// « Ouvrir le dossier » en attente de son déclencheur (dossier → déclencheur lancé) : son
+    /// apparition active le dossier même hors conditions ou sans lancement auto (#169).
+    requested: HashMap<FolderId, AppId>,
 }
 
 /// Un processus qu'App Linker a lancé : de quoi le reconnaître après un redémarrage du résident.
@@ -168,6 +171,7 @@ impl Engine {
             paused: false,
             remembered: HashMap::new(),
             environment: None,
+            requested: HashMap::new(),
         }
     }
 
@@ -199,7 +203,10 @@ impl Engine {
                 self.launches.launched(&app, grace, now);
             }
             Event::LaunchFailed { app, reason } => {
-                self.launches.failed(&app, reason, now, &mut out)
+                self.launches.failed(&app, reason, now, &mut out);
+                if !self.launches.is_pending(&app) {
+                    self.requested.retain(|_, trigger| *trigger != app);
+                }
             }
             Event::Reconcile { processes, startup } => {
                 self.reconcile(processes, startup, now, &mut out)
@@ -403,6 +410,7 @@ impl Engine {
     fn pause(&mut self) {
         self.paused = true;
         self.phases.clear();
+        self.requested.clear();
         self.launches.cancel_unless(|_| false);
     }
 }

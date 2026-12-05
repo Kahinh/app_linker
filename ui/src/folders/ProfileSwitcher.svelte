@@ -31,7 +31,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-1);
-    padding-block-end: var(--space-2);
+    padding: 0 var(--space-2) var(--space-2);
   }
   .profile > :global(.select) {
     flex: 1;

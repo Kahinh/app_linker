@@ -30,7 +30,8 @@
   import CloseOptions from './CloseOptions.svelte';
   import CopyFolderDialog from './CopyFolderDialog.svelte';
   import DiscoverDialog from './DiscoverDialog.svelte';
-  import LinkList from './LinkList.svelte';
+  import LinkOptions from './LinkOptions.svelte';
+  import LinkRows from './LinkRows.svelte';
   import TriggerOptions from './TriggerOptions.svelte';
   import WindowsOptions from './WindowsOptions.svelte';
   import { store } from './store.svelte';
@@ -46,6 +47,22 @@
   const linked = $derived(linkedOf(folder));
   const index = $derived(config?.folders.findIndex((f) => f.id === folder.id) ?? -1);
   const status = { running: t.running, launchedByUs: '' };
+  const runningCount = $derived(live?.running.length ?? 0);
+  const pill = $derived(
+    !folder.enabled
+      ? { tone: 'off', label: t.off }
+      : isOpen
+        ? { tone: 'open', label: runningCount ? `${t.open} · ${t.runningCount(runningCount)}` : t.open }
+        : { tone: 'idle', label: t.closed },
+  );
+  let addingLink = $state(false);
+  let appsSection: HTMLElement | undefined = $state();
+  // Le formulaire refermé, le focus revient au bouton qui l'a ouvert.
+  let wasAdding = false;
+  $effect(() => {
+    if (wasAdding && !addingLink) appsSection?.querySelector<HTMLElement>('[data-add-link]')?.focus();
+    wasAdding = addingLink;
+  });
 
   let draftName = $state('');
   $effect(() => {
@@ -72,11 +89,17 @@
   }
 
   // Apps désinstallées ou déplacées : vérifié à l'affichage du dossier et à chaque modification.
+  // Clé texte : une modification qui ne touche aucun chemin ne relance pas la vérification.
+  const exePaths = $derived(
+    folder.items
+      .flatMap((id) => {
+        const launch = appOf(id)?.launch;
+        return launch && 'exe' in launch ? [launch.exe] : [];
+      })
+      .join('\n'),
+  );
   $effect(() => {
-    const paths = folder.items.flatMap((id) => {
-      const launch = appOf(id)?.launch;
-      return launch && 'exe' in launch ? [launch.exe] : [];
-    });
+    const paths = exePaths ? exePaths.split('\n') : [];
     let current = true;
     void missingFiles(paths).then(
       (found) => current && (missing = found),
@@ -186,7 +209,7 @@
       <input
         id="folder-title"
         data-shortcut="rename"
-        class="title type-title"
+        class="title type-subtitle"
         bind:value={draftName}
         onblur={rename}
         onkeydown={(e) => {
@@ -196,56 +219,79 @@
         spellcheck="false"
         autocomplete="off"
       />
+      <span class="pill type-caption {pill.tone}">{pill.label}</span>
+      <span class="actions">
+        <Button variant="subtle" icon="chevronUp" label={t.moveUp} disabled={index <= 0}
+          onclick={() => config && store.commit(moveFolder(config, folder.id, -1))} />
+        <Button variant="subtle" icon="chevronDown" label={t.moveDown}
+          disabled={index < 0 || index >= (config?.folders.length ?? 0) - 1}
+          onclick={() => config && store.commit(moveFolder(config, folder.id, 1))} />
+        {#if hasProfiles}
+          <Button variant="subtle" icon="copy" label={t.profiles.copy} onclick={() => (copying = true)} />
+        {/if}
+        <Button variant="subtle" icon="delete" label={t.deleteFolder} onclick={() => store.remove(folder.id)} />
+      </span>
+    </div>
+    <div class="toolbar">
       <SegmentedControl
         label={t.modeLabel}
         value={folder.mode}
         options={[
-          { value: 'group', label: t.modeGroup, icon: 'arrowRepeat' },
           { value: 'main', label: t.modeMain, icon: 'arrowRight' },
+          { value: 'group', label: t.modeGroup, icon: 'arrowRepeat' },
         ]}
         onchange={(mode: Mode) => save(withMode(folder, mode))}
       />
-      <p class="secondary hint">
-        {folder.mode === 'group' ? t.modeGroupHint : mainName ? t.modeMainHint(mainName) : t.modeMainHintNone}
-      </p>
-    </div>
-    <div class="toolbar">
       <Switch label={t.enabled} checked={folder.enabled} onchange={(enabled) => save({ ...folder, enabled })} />
-      <Button variant="subtle" icon="chevronUp" label={t.moveUp} disabled={index <= 0}
-        onclick={() => config && store.commit(moveFolder(config, folder.id, -1))} />
-      <Button variant="subtle" icon="chevronDown" label={t.moveDown}
-        disabled={index < 0 || index >= (config?.folders.length ?? 0) - 1}
-        onclick={() => config && store.commit(moveFolder(config, folder.id, 1))} />
-      {#if hasProfiles}
-        <Button variant="subtle" icon="copy" label={t.profiles.copy} onclick={() => (copying = true)} />
-      {/if}
-      <Button variant="subtle" icon="delete" label={t.deleteFolder} onclick={() => store.remove(folder.id)} />
+      <Button
+        variant="accent"
+        disabled={!folder.enabled || !store.resident || store.resident.paused}
+        onclick={() => store.act(folder.id, !isOpen)}
+      >
+        {isOpen ? t.closeFolder : t.openFolder}
+      </Button>
     </div>
+    <p class="secondary hint">
+      {folder.mode === 'group' ? t.modeGroupHint : mainName ? t.modeMainHint(mainName) : t.modeMainHintNone}
+    </p>
   </header>
 
   <div class="body">
-    <div class="apps">
+    <section class="apps" bind:this={appsSection} aria-labelledby="apps-{folder.id}">
+      <div class="list-head">
+        <h3 id="apps-{folder.id}" class="eyebrow">{t.appsAndLinks}</h3>
+        <Button icon="add" data-shortcut="find" onclick={() => (picking = 'linked')}>{t.chooseApp}</Button>
+        <Button
+          icon="link"
+          data-add-link
+          aria-expanded={addingLink}
+          aria-controls="add-link-{folder.id}"
+          onclick={() => (addingLink = true)}>{t.links.adding}</Button
+        >
+      </div>
+      <div class="table">
       {#if folder.mode === 'main' && folder.mainApp}
         {@const main = appOf(folder.mainApp)}
-        <h3 class="section type-caption">{t.mainApp}</h3>
-        <AppCard
-          name={nameOf(folder.mainApp)}
-          detail={main ? targetOf(main) : ''}
-          loadIcon={iconLoader(main)}
-          warning={problemOf(main)}
-          running={live?.running.includes(folder.mainApp)}
-          statusText={status}
-        >
-          {#snippet actions()}
-            <Button variant="subtle" onclick={() => (picking = 'main')}>{t.changeMain}</Button>
-            {#if main}<Button variant="subtle" icon="edit" label={t.editApp} onclick={() => (editing = main)} />{/if}
-          {/snippet}
-        </AppCard>
-        <h3 class="section type-caption">{t.linkedApps} · {linked.length}</h3>
-      {:else}
-        <h3 class="section type-caption">{t.groupApps} · {linked.length}</h3>
+        <ul class="cards" class:reorderable={linked.length > 1}>
+          <li data-app-id={folder.mainApp}>
+            <AppCard
+              name={nameOf(folder.mainApp)}
+              detail={main ? targetOf(main) : ''}
+              loadIcon={iconLoader(main)}
+              warning={problemOf(main)}
+              running={live?.running.includes(folder.mainApp)}
+              statusText={status}
+              badge={t.isMain}
+            >
+              {#snippet actions()}
+                <Button variant="subtle" onclick={() => (picking = 'main')}>{t.changeMain}</Button>
+                {#if main}<Button variant="subtle" icon="edit" label={t.editApp} onclick={() => (editing = main)} />{/if}
+              {/snippet}
+            </AppCard>
+          </li>
+        </ul>
       {/if}
-      <ul class="cards" bind:this={list}>
+      <ul class="cards" class:reorderable={linked.length > 1} bind:this={list}>
         {#each linked as id, i (id)}
           {@const app = appOf(id)}
           <li data-app-id={id} class:dragging={drag?.id === id} class:shifting={!!drag && drag.id !== id}
@@ -296,13 +342,14 @@
           </li>
         {/each}
       </ul>
+      <ul class="cards" class:reorderable={linked.length > 1}>
+        <LinkRows {folder} />
+      </ul>
+      </div>
       <p id="move-hint" class="visually-hidden">{t.moveHint}</p>
       <p class="visually-hidden" role="status">{announce}</p>
-      <div>
-        <Button icon="add" data-shortcut="find" onclick={() => (picking = 'linked')}>{t.chooseApp}</Button>
-      </div>
-      <LinkList {folder} />
-    </div>
+      <LinkOptions {folder} bind:adding={addingLink} />
+    </section>
 
     <aside class="side">
       <CloseOptions
@@ -314,14 +361,8 @@
         delayMs={folder.closeDelayMs ?? config?.settings.closeDelayMs}
         onchange={(policy, scope) => save(withClose(folder, policy, scope))}
       />
-      <TriggerOptions {folder} onchange={save} />
+      <TriggerOptions {folder} {mainName} onchange={save} />
       <WindowsOptions {folder} apps={folder.items.flatMap((id) => appOf(id) ?? [])} onchange={save} />
-      <Button
-        disabled={!folder.enabled || !store.resident || store.resident.paused}
-        onclick={() => store.act(folder.id, !isOpen)}
-      >
-        {isOpen ? t.closeFolder : t.openFolder}
-      </Button>
     </aside>
   </div>
 </section>
@@ -343,7 +384,7 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: var(--space-6);
+    gap: var(--space-4);
     min-inline-size: 0;
   }
   .drop {
@@ -360,19 +401,24 @@
   }
   .header {
     display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--space-4);
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding-block-end: var(--space-4);
+    border-block-end: 1px solid var(--color-stroke-divider);
   }
   .identity {
     display: flex;
-    flex-direction: column;
+    align-items: center;
     gap: var(--space-3);
     min-inline-size: 0;
-    flex: 1;
+  }
+  .actions {
+    display: flex;
+    gap: var(--space-1);
+    margin-inline-start: auto;
   }
   .title {
+    min-inline-size: 0;
     margin: 0;
     padding: 0 var(--space-1);
     margin-inline-start: calc(-1 * var(--space-1));
@@ -381,7 +427,8 @@
     background: transparent;
     color: var(--color-fg-primary);
     font-family: inherit;
-    inline-size: 100%;
+    field-sizing: content;
+    min-inline-size: 4ch;
     max-inline-size: 28ch;
   }
   .title:hover {
@@ -393,48 +440,81 @@
     border-block-end: 2px solid var(--color-accent-default);
     outline: none;
   }
+  .pill {
+    flex: none;
+    padding: 2px var(--space-2);
+    border-radius: 999px;
+    font-weight: var(--type-body-strong-weight);
+    color: var(--color-fg-secondary);
+    background: var(--color-bg-subtle-hover);
+  }
+  .pill.open {
+    color: var(--color-status-running);
+    background: var(--color-status-running-bg);
+  }
   .hint {
     margin: 0;
   }
   .toolbar {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    flex-wrap: wrap;
+    gap: var(--space-2);
   }
   .body {
     display: flex;
-    gap: var(--space-6);
+    gap: var(--space-4);
     align-items: flex-start;
     flex-wrap: wrap;
   }
   .apps {
-    flex: 1 1 360px;
+    flex: 1 1 400px;
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--space-3);
     min-inline-size: 0;
   }
-  .section {
-    margin: var(--space-2) 0 0;
-    color: var(--color-fg-secondary);
-    font-weight: var(--type-body-strong-weight);
-    text-transform: uppercase;
-    letter-spacing: 0.02em;
+  .list-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .list-head > .eyebrow {
+    flex: 1;
+  }
+  /* Une seule liste à l'écran : app principale, apps, puis liens web, séparés d'un filet. */
+  .table {
+    border: 1px solid var(--color-stroke-card);
+    border-radius: var(--radius-card);
+    background: var(--color-bg-layer);
+    box-shadow: var(--shadow-card);
   }
   .cards {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .cards > li {
+  /* `:has` plutôt que `:empty` : les ancres de Svelte ne doivent pas décider des filets. */
+  .table > .cards:not(:has(> :global(li))) {
+    display: none;
+  }
+  .cards > :global(li) {
     display: flex;
     align-items: center;
     gap: var(--space-1);
+    border-block-start: 1px solid var(--color-stroke-divider);
   }
-  .cards > li > :global(.card) {
+  .cards > :global(li:first-child) {
+    border-block-start: 0;
+  }
+  .table > .cards:has(> :global(li)) ~ .cards > :global(li:first-child) {
+    border-block-start: 1px solid var(--color-stroke-divider);
+  }
+  /* Lignes sans poignée alignées sur celles qui en ont une (marge, poignée, écart). */
+  .reorderable > :global(li:not(:has(.grip))) {
+    padding-inline-start: 28px;
+  }
+  .cards > :global(li) > :global(.card) {
     flex: 1;
     min-inline-size: 0;
   }
@@ -444,9 +524,8 @@
   .cards > li.dragging {
     position: relative;
     z-index: 1;
-  }
-  .cards > li.dragging > :global(.card) {
-    background: var(--color-bg-layer-alt); /* opaque : rien ne transparaît sous la carte soulevée */
+    border-radius: var(--radius-card);
+    background: var(--color-bg-layer-alt); /* opaque : rien ne transparaît sous la ligne soulevée */
     box-shadow: var(--shadow-flyout);
   }
   .grip {
@@ -454,6 +533,7 @@
     place-items: center;
     inline-size: 20px;
     block-size: 40px;
+    margin-inline-start: var(--space-1);
     padding: 0;
     border: 0;
     border-radius: var(--radius-control);
@@ -469,7 +549,7 @@
     cursor: grabbing;
   }
   .side {
-    flex: 0 1 300px;
+    flex: 1 1 300px;
     display: flex;
     flex-direction: column;
     gap: var(--space-3);

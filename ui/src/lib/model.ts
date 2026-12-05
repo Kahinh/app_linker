@@ -29,6 +29,8 @@ export interface Folder {
   mainApp?: string;
   items: string[];
   enabled: boolean;
+  /** `false` : seul « Ouvrir le dossier » l'ouvre, jamais ses apps (#169). Absent : `true`. */
+  autoLaunch?: boolean;
   closePolicy?: ClosePolicy;
   closeScope?: CloseScope;
   closeDelayMs?: number;
@@ -110,6 +112,28 @@ export function zoneFractions(zone: Zone): [number, number, number, number] {
     rightThird: [667, 0, 333, 1000],
   };
   return table[zone];
+}
+
+/** Part de l'écran occupée selon l'état : tout l'écran si agrandie, rien si réduite. */
+export function windowArea(zone: Zone, state: WindowState = 'normal'): [number, number, number, number] | null {
+  if (state === 'minimized') return null;
+  return state === 'maximized' ? [0, 0, 1000, 1000] : zoneFractions(zone);
+}
+
+type Bounds = { x: number; y: number; w: number; h: number };
+
+/**
+ * Carte des écrans tels que Windows les dispose, ramenée à `maxW` × `maxH` pixels :
+ * échelle, origine (coin haut gauche de l'ensemble) et taille de la carte.
+ */
+export function fitScreens(screens: { bounds: Bounds }[], maxW: number, maxH: number) {
+  if (!screens.length) return { scale: 0, x: 0, y: 0, width: 0, height: 0 };
+  const left = Math.min(...screens.map((s) => s.bounds.x));
+  const top = Math.min(...screens.map((s) => s.bounds.y));
+  const right = Math.max(...screens.map((s) => s.bounds.x + s.bounds.w));
+  const bottom = Math.max(...screens.map((s) => s.bounds.y + s.bounds.h));
+  const scale = Math.min(maxW / (right - left), maxH / (bottom - top));
+  return { scale, x: left, y: top, width: (right - left) * scale, height: (bottom - top) * scale };
 }
 
 const isSameWindow = (a: PlacementTarget, b: PlacementTarget) =>
@@ -399,6 +423,8 @@ export interface FolderDraft {
   mainApp?: string;
   closePolicy: ClosePolicy;
   closeScope: CloseScope;
+  /** `false` : le dossier ne s'ouvre qu'à la demande (#169). */
+  autoLaunch?: boolean;
 }
 
 export type DraftProblem = 'name' | 'items' | 'mainApp';
@@ -424,6 +450,7 @@ export function folderFromDraft(draft: FolderDraft, taken: Iterable<string>): Fo
     enabled: true,
   };
   if (draft.mode === 'main') folder.mainApp = draft.mainApp;
+  if (draft.autoLaunch === false) folder.autoLaunch = false;
   return withClose(folder, draft.closePolicy, draft.closeScope);
 }
 

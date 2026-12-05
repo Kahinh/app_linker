@@ -124,6 +124,7 @@ mod tests {
                 main_app: None,
                 items: vec![AppId("bureau".into())],
                 enabled: true,
+                auto_launch: true,
                 close_policy: None,
                 close_scope: None,
                 close_delay_ms: None,

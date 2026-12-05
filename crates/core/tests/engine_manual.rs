@@ -132,3 +132,75 @@ fn manual_actions_are_ignored_while_paused_or_for_disabled_folders() {
     assert!(open(&mut sim, "m").is_empty());
     assert!(close(&mut sim, "m").is_empty());
 }
+
+/// Ouvre le dossier par « Ouvrir le dossier » : son déclencheur `trigger` est lancé puis détecté.
+fn open_by_hand(sim: &mut Sim, folder: &str, trigger: &str, image: &str) -> Vec<Command> {
+    assert_eq!(open(sim, folder), vec![launch(trigger)]);
+    sim.send(Event::Launched(common::id(trigger)));
+    sim.start(image).1
+}
+
+#[test]
+fn a_folder_without_auto_launch_opens_only_by_hand() {
+    let mut config = config();
+    config.folders[0].auto_launch = false;
+    let mut sim = Sim::new(config);
+    let (a, out) = sim.start(A);
+    assert!(
+        out.is_empty(),
+        "ouvrir la principale soi-même ne lance rien : {out:?}"
+    );
+    assert_eq!(sim.phase("m"), FolderPhase::Idle);
+    sim.exit(a);
+
+    let out = open_by_hand(&mut sim, "m", "a", A);
+    assert_eq!(
+        out,
+        vec![launch("b")],
+        "« Ouvrir le dossier » l'ouvre comme d'habitude"
+    );
+    assert_eq!(sim.phase("m"), FolderPhase::Active);
+}
+
+#[test]
+fn opening_by_hand_does_not_make_the_next_trigger_automatic() {
+    let mut config = config();
+    config.folders[0].auto_launch = false;
+    let mut sim = Sim::new(config);
+    open_by_hand(&mut sim, "m", "a", A);
+    let b = sim.complete_launch("b", B);
+    let out = close(&mut sim, "m");
+    let closed = closed_keys(&out);
+    assert!(closed.contains(&b));
+    for key in closed {
+        sim.exit(key);
+    }
+    sim.send(Event::Tick);
+    assert_eq!(sim.phase("m"), FolderPhase::Idle);
+    let (_, out) = sim.start(A);
+    assert!(out.is_empty(), "la demande a été soldée : {out:?}");
+}
+
+#[test]
+fn a_failed_opening_by_hand_is_forgotten() {
+    let mut config = config();
+    config.folders[0].auto_launch = false;
+    let mut sim = Sim::new(config);
+    open(&mut sim, "m");
+    loop {
+        let out = sim.send(Event::LaunchFailed {
+            app: common::id("a"),
+            reason: "introuvable".into(),
+        });
+        if !out.is_empty() {
+            break; // abandon signalé : plus aucune tentative
+        }
+        sim.advance(10_000);
+    }
+    assert!(!sim.engine.is_launching(&common::id("a")));
+    let (_, out) = sim.start(A);
+    assert!(
+        out.is_empty(),
+        "plus tard, l'ouvrir soi-même ne lance toujours rien : {out:?}"
+    );
+}

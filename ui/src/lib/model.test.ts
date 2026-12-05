@@ -44,6 +44,8 @@ import {
   withForeground,
   withPlacement,
   zoneFractions,
+  fitScreens,
+  windowArea,
   withPickedApp,
 } from './model.ts';
 
@@ -116,6 +118,8 @@ test('a draft needs a name, two apps and, in main mode, a main app among them', 
     items: ['a', 'b'],
     enabled: true,
   });
+  assert.equal(folderFromDraft({ ...ok, autoLaunch: false }, []).autoLaunch, false);
+  assert.ok(!('autoLaunch' in folderFromDraft({ ...ok, autoLaunch: true }, [])));
 });
 
 test('folders move within bounds', () => {
@@ -256,6 +260,9 @@ test('placement des fenêtres (#69) et premier plan (#160)', () => {
   assert.ok(!('foreground' in withForeground(f, undefined)));
   assert.ok(!('placements' in withPlacement(withPlacement(folder('e'), { app: 'a' }, { target: { app: 'a' }, zone: 'full' }), { app: 'a' }, undefined)));
   assert.deepEqual(zoneFractions('rightThird'), [667, 0, 333, 1000]);
+  assert.deepEqual(windowArea('left', 'maximized'), [0, 0, 1000, 1000], 'agrandie : tout l’écran');
+  assert.equal(windowArea('left', 'minimized'), null, 'réduite : hors de la carte');
+  assert.deepEqual(windowArea('left'), [0, 0, 500, 1000]);
   assert.deepEqual(zoneFractions({ custom: { x: 1, y: 2, w: 300, h: 400 } }), [1, 2, 300, 400]);
 });
 
@@ -322,4 +329,17 @@ test('copie d’un dossier vers un autre profil : apps reprises ou copiées, cop
   copy!.items.push('z');
   assert.deepEqual(f.items, ['a', 'b'], 'copie indépendante');
   assert.equal(copyFolderToProfile(base, 'f', 'p1'), base, 'pas vers le profil actif');
+});
+
+test('carte des écrans : ensemble ramené à la place disponible', () => {
+  const screens = [
+    { bounds: { x: 0, y: 0, w: 1920, h: 1080 } },
+    { bounds: { x: 1920, y: -360, w: 2560, h: 1440 } },
+  ];
+  const map = fitScreens(screens, 448, 200);
+  assert.equal(map.x, 0);
+  assert.equal(map.y, -360);
+  assert.equal(map.width, 448, 'limitée par la largeur');
+  assert.ok(map.height <= 200);
+  assert.equal(fitScreens([], 100, 100).scale, 0);
 });
