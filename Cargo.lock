@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "applinker"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "applinker-config",
  "applinker-core",
@@ -16,7 +16,7 @@ dependencies = [
 
 [[package]]
 name = "applinker-config"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "applinker-core",
  "serde_json",
@@ -24,7 +24,7 @@ dependencies = [
 
 [[package]]
 name = "applinker-core"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -32,7 +32,7 @@ dependencies = [
 
 [[package]]
 name = "applinker-ipc"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -40,14 +40,14 @@ dependencies = [
 
 [[package]]
 name = "applinker-log"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "log",
 ]
 
 [[package]]
 name = "applinker-platform"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "applinker-core",
  "log",

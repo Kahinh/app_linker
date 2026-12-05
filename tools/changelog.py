@@ -98,9 +98,19 @@ def bump(text, pattern, version):
     return text[: match.start(2)] + version + text[match.end(2):], match.group(2)
 
 
+def precedence(version):
+    """Ordre SemVer : une préversion (`1.0.0-rc.2`) précède sa version finale (`1.0.0`)."""
+    core, _, pre = version.split("+")[0].partition("-")
+    numbers = tuple(int(x) for x in core.split("."))
+    if not pre:
+        return numbers, (1,)
+    # Identifiants numériques avant les alphanumériques, comparés entre eux comme nombres.
+    fields = tuple((0, int(f), "") if f.isdigit() else (1, 0, f) for f in pre.split("."))
+    return numbers, (0, fields)
+
+
 def is_newer(new, old):
-    key = lambda v: tuple(int(x) for x in v.split("-")[0].split("."))
-    return key(new) > key(old)
+    return precedence(new) > precedence(old)
 
 
 def git(*args):
