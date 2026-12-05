@@ -60,6 +60,11 @@ class Changelog(unittest.TestCase):
         self.assertTrue(cl.is_newer("0.5.0", "0.4.9"))
         self.assertTrue(cl.is_newer("1.0.0", "0.10.0"))
         self.assertFalse(cl.is_newer("0.5.0", "0.5.0"))
+        self.assertTrue(cl.is_newer("1.0.0-rc.2", "1.0.0-rc.1"))
+        self.assertTrue(cl.is_newer("1.0.0-rc.10", "1.0.0-rc.2"))
+        self.assertTrue(cl.is_newer("1.0.0", "1.0.0-rc.2"))
+        self.assertFalse(cl.is_newer("1.0.0-rc.1", "1.0.0"))
+        self.assertFalse(cl.is_newer("1.0.0-rc.1", "1.0.0-rc.1"))
 
     def test_conventional_prefixes_are_dropped(self):
         self.assertEqual(cl.clean_title("docs: clôture de V0.1"), "Clôture de V0.1")

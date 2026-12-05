@@ -2,6 +2,22 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
+## [1.0.0-rc.2] — 2026-12-05
+
+Deuxième version candidate à la V1.0 : nouvelle interface et dossiers ouverts à la demande.
+
+### Ajouté
+- **Dossier ouvert à la demande** : l'option « Ouvrir automatiquement » se désactive par dossier ; ses apps ne l'ouvrent plus, seuls « Ouvrir le dossier », le menu de l'icône et son raccourci l'ouvrent. Réglable dès la création ; « manuel » dans la liste des dossiers (#169).
+
+### Modifié
+- **Nouvelle interface « console »** : rail de navigation avec l'état d'App Linker, palette opaque plus contrastée en clair et en sombre, en-tête de dossier compact (#168).
+- **Apps et liens web dans une seule liste**, avec l'icône de chaque app et celle du navigateur pour les liens ; l'écran Fenêtres montre les écrans avec les icônes des apps placées (#168).
+- Interface plus sobre : état d'App Linker relu sans clignotement ni journal répété, écrans et navigateurs lus seulement quand ils servent (#170).
+
+### Corrigé
+- Les conditions d'un dossier (heures, jours…) ne bloquent plus son ouverture demandée à la main quand l'app qui le déclenche n'était pas lancée (#169).
+- Textes : « Écran principal », exemple de fermeture sans app principale choisie ; « non détectée » signalé en avertissement dans l'activité (#170).
+
 ## [1.0.0-rc.1] — 2026-12-04
 
 Première version publiée, candidate à la V1.0 : à valider sur un vrai poste avant la 1.0.0 (#42).
