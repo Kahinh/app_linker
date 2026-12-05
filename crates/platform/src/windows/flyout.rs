@@ -120,6 +120,10 @@ pub(super) fn update(hwnd: HWND, view: FlyoutView) {
     let Ok(mut state) = cell.try_borrow_mut() else {
         return;
     };
+    // La plupart des événements (processus étrangers aux dossiers) ne changent rien à l'affichage.
+    if state.view == view {
+        return;
+    }
     state.set_view(view);
     let (x, y) = state.position();
     let (w, h) = (state.layout.width, state.layout.height);

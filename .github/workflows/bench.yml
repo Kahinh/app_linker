@@ -2,6 +2,7 @@ name: Banc de validation
 
 # Banc de la V0.6 (#38) : repos de 10 min et 100 cycles d'ouverture et de fermeture avec le vrai
 # résident. Trop long pour chaque PR : lancé à la main, ou par une PR qui touche le banc.
+# Mini-menu (#174) : ouvertures et fermetures répétées, délai d'affichage et fuites GDI/USER.
 # Endurance (#128) : rondes de cycles séparées de repos, sur plusieurs heures (docs/audit/2026-12.md).
 # Résultats dans le résumé du job ; rapport de référence : docs/bench/v0.6.md.
 on:
@@ -26,6 +27,7 @@ on:
     paths:
       - .github/workflows/bench.yml
       - tools/bench-cycles.ps1
+      - tools/bench-flyout.ps1
       - tools/measure-idle.ps1
 
 permissions:
@@ -73,6 +75,11 @@ jobs:
           ./tools/bench-cycles.ps1 -Exe target/release/applinker.exe
           -FakeApp target/release/examples/fakeapp.exe -Cycles ([int] $env:CYCLES)
           -Rounds ([int] $env:ROUNDS) -PauseSeconds ([int] $env:PAUSE_SECONDS)
+      - name: Mini-menu
+        shell: pwsh
+        run: >-
+          ./tools/bench-flyout.ps1 -Exe target/release/applinker.exe
+          -FakeApp target/release/examples/fakeapp.exe
       - name: Traces du banc
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
