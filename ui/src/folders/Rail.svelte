@@ -12,15 +12,7 @@
     { page: 'settings', label: t.settings.title, icon: 'settings' },
   ];
 
-  const resident = $derived(
-    store.resident === undefined
-      ? null
-      : !store.resident || store.unreachable
-        ? { tone: 'off', label: t.resident.off }
-        : store.resident.paused
-          ? { tone: 'paused', label: t.resident.paused }
-          : { tone: 'on', label: t.resident.on },
-  );
+  const tone = $derived(store.residentStatus);
 </script>
 
 <nav class="rail" aria-label={t.navigation}>
@@ -35,8 +27,8 @@
       <Icon name={icon} />
     </button>
   {/each}
-  {#if resident}
-    <span class="resident {resident.tone}" role="img" aria-label={resident.label} title={resident.label}></span>
+  {#if tone}
+    <span class="resident {tone}" role="img" aria-label={t.resident[tone]} title={t.resident[tone]}></span>
   {/if}
 </nav>
 
@@ -81,18 +73,25 @@
   .on {
     background: var(--color-status-running);
   }
+  /* Trois formes, pas seulement trois couleurs : plein, anneau, tiret. */
   .paused {
-    background: var(--color-status-warning);
+    border: 2px solid var(--color-status-warning);
   }
   .off {
-    background: var(--color-fg-disabled);
+    block-size: 2px;
+    border-radius: 1px;
+    background: var(--color-fg-secondary);
   }
   @media (forced-colors: active) {
     [aria-current='page'] {
       outline: 1px solid Highlight;
     }
-    .resident {
+    .on,
+    .off {
       background: CanvasText;
+    }
+    .paused {
+      border-color: CanvasText;
     }
   }
 </style>

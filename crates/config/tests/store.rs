@@ -44,6 +44,7 @@ fn sample() -> Config {
             main_app: Some(AppId("a".into())),
             items: vec![AppId("a".into()), AppId("b".into())],
             enabled: true,
+            auto_launch: true,
             close_policy: None,
             close_scope: None,
             close_delay_ms: None,

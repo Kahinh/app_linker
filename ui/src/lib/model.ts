@@ -29,6 +29,8 @@ export interface Folder {
   mainApp?: string;
   items: string[];
   enabled: boolean;
+  /** `false` : seul « Ouvrir le dossier » l'ouvre, jamais ses apps (#169). Absent : `true`. */
+  autoLaunch?: boolean;
   closePolicy?: ClosePolicy;
   closeScope?: CloseScope;
   closeDelayMs?: number;
@@ -421,6 +423,8 @@ export interface FolderDraft {
   mainApp?: string;
   closePolicy: ClosePolicy;
   closeScope: CloseScope;
+  /** `false` : le dossier ne s'ouvre qu'à la demande (#169). */
+  autoLaunch?: boolean;
 }
 
 export type DraftProblem = 'name' | 'items' | 'mainApp';
@@ -446,6 +450,7 @@ export function folderFromDraft(draft: FolderDraft, taken: Iterable<string>): Fo
     enabled: true,
   };
   if (draft.mode === 'main') folder.mainApp = draft.mainApp;
+  if (draft.autoLaunch === false) folder.autoLaunch = false;
   return withClose(folder, draft.closePolicy, draft.closeScope);
 }
 

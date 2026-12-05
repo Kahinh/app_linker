@@ -74,7 +74,7 @@ Règles de fermeture :
 
 ## Invariants
 
-1. **Déclencheurs** : seules les instances d'origine `User` déclenchent. Ce qu'App Linker lance ne déclenche rien → **pas de cascade par défaut**. Exception opt-in (#66) : `folder.cascade` laisse ses apps ouvertes par App Linker déclencher d'autres dossiers tant qu'il est actif ; les cycles sont refusés par la validation. Les `conditions` (heures, jours, secteur, second écran) filtrent l'activation par un déclencheur, jamais « Ouvrir le dossier » ni le raccourci global.
+1. **Déclencheurs** : seules les instances d'origine `User` déclenchent. Ce qu'App Linker lance ne déclenche rien → **pas de cascade par défaut**. Exception opt-in (#66) : `folder.cascade` laisse ses apps ouvertes par App Linker déclencher d'autres dossiers tant qu'il est actif ; les cycles sont refusés par la validation. Les `conditions` (heures, jours, secteur, second écran) filtrent l'activation par un déclencheur, jamais « Ouvrir le dossier » ni le raccourci global. `folder.autoLaunch = false` (#169) : aucun déclencheur n'ouvre le dossier, seules les demandes explicites (interface, menu, raccourci) l'ouvrent ; le moteur retient l'app demandée (`requested`) pour reconnaître son démarrage comme voulu, puis l'oublie.
 2. **Pas de doublon** : jamais lancer une app déjà en cours (quelle que soit l'origine) ; jamais plus d'une fenêtre de liens par activation.
 3. **Comptage de références** : une instance `AppLinker` reste ouverte tant qu'au moins un dossier actif la requiert.
 4. **On ne ferme que ce que `closeScope` autorise** (par défaut ce qu'App Linker a ouvert), toujours après vérification PID + date de création + chemin.

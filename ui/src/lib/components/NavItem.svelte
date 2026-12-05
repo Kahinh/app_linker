@@ -93,9 +93,10 @@
   [aria-current='page'] .label {
     font-weight: var(--type-body-strong-weight);
   }
+  /* Dossier désactivé : en retrait mais lisible (le gris « désactivé » n'atteint pas 4,5:1). */
   .off .label,
   .off .leading {
-    color: var(--color-fg-disabled);
+    color: var(--color-fg-secondary);
   }
   .status {
     inline-size: 8px;

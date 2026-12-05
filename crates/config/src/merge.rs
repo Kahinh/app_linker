@@ -52,6 +52,7 @@ fn is_known_optional(key: &str) -> bool {
             | "matchByName"
             | "startsWithoutWindow"
             | "mainApp"
+            | "autoLaunch"
             | "closePolicy"
             | "closeScope"
             | "closeDelayMs"

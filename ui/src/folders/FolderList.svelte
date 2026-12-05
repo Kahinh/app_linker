@@ -2,6 +2,7 @@
   import NavItem from '../lib/components/NavItem.svelte';
   import Button from '../lib/components/Button.svelte';
   import { t } from '../lib/i18n';
+  import type { Folder } from '../lib/model';
   import AppStack from './AppStack.svelte';
   import ProfileSwitcher from './ProfileSwitcher.svelte';
   import { store } from './store.svelte';
@@ -10,11 +11,12 @@
 
   const appsOf = (items: string[]) => items.flatMap((id) => store.config?.apps.find((a) => a.id === id) ?? []);
 
-  function summary(id: string, mode: 'group' | 'main', items: string[], enabled: boolean): string {
-    if (!enabled) return t.off;
-    const running = store.stateOf(id)?.running.length ?? 0;
-    const kind = mode === 'main' ? t.modeMain : t.modeGroup;
-    return `${kind} · ${running ? t.runningCount(running) : t.apps(items.length)}`;
+  function summary(folder: Folder): string {
+    if (!folder.enabled) return t.off;
+    const running = store.stateOf(folder.id)?.running.length ?? 0;
+    const kind = folder.mode === 'main' ? t.modeMain : t.modeGroup;
+    const manual = folder.autoLaunch === false ? ` · ${t.manual}` : '';
+    return `${kind}${manual} · ${running ? t.runningCount(running) : t.apps(folder.items.length)}`;
   }
 </script>
 
@@ -33,7 +35,7 @@
         {/if}
         <NavItem
           label={folder.name}
-          detail={summary(folder.id, folder.mode, folder.items, folder.enabled)}
+          detail={summary(folder)}
           selected={store.page === 'folder' && store.selected === folder.id}
           status={!folder.enabled ? 'off' : phase !== 'idle' ? 'open' : undefined}
           statusLabel={phase !== 'idle' ? t.open : undefined}

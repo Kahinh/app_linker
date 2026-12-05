@@ -18,6 +18,7 @@ pub fn main_folder(id: &str, main: &str, items: &[&str]) -> Folder {
         main_app: Some(AppId(main.into())),
         items: items.iter().map(|i| AppId((*i).into())).collect(),
         enabled: true,
+        auto_launch: true,
         close_policy: None,
         close_scope: None,
         close_delay_ms: None,

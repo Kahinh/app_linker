@@ -13,8 +13,10 @@
 
   const links = $derived(store.config ? linksOf(store.config, folder) : []);
   let browsers: Browser[] = $state([]);
+  // Navigateurs lus une fois, et seulement quand le dossier a des liens.
+  const hasLinks = $derived(links.length > 0);
   $effect(() => {
-    void installedBrowsers().then((found) => (browsers = found));
+    if (hasLinks && !browsers.length) void installedBrowsers().then((found) => (browsers = found));
   });
   const browserOf = (link: Link) => browsers.find((b) => b.id.toLowerCase() === link.browser?.toLowerCase());
   const choices = $derived([

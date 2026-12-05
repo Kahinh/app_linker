@@ -24,16 +24,43 @@ fn connect() -> Result<std::fs::File, String> {
 #[tauri::command(async)]
 pub fn resident_state() -> Result<Option<State>, String> {
     match request(&Request::State) {
-        Ok(Response::State(state)) => Ok(Some(state)),
+        Ok(Response::State(state)) => {
+            note(Reach::Ok, "");
+            Ok(Some(state))
+        }
         Ok(_) => Ok(None),
         Err(e) if is_running() => {
-            log::warn!("résident en marche mais injoignable : {e}");
+            note(Reach::Silent, &e);
             Err(e)
         }
         Err(e) => {
-            log::info!("résident injoignable : {e}");
+            note(Reach::Absent, &e);
             Ok(None)
         }
+    }
+}
+
+/// Joignabilité du résident, journalisée seulement quand elle change : l'interface la relit
+/// toutes les 5 s, le journal ne doit pas grossir pour autant.
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+enum Reach {
+    Ok = 1,
+    Absent = 2,
+    Silent = 3,
+}
+
+static LAST_REACH: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+fn note(reach: Reach, error: &str) {
+    let previous = LAST_REACH.swap(reach as u8, std::sync::atomic::Ordering::Relaxed);
+    if previous == reach as u8 {
+        return;
+    }
+    match reach {
+        Reach::Ok => {}
+        Reach::Absent => log::info!("résident injoignable : {error}"),
+        Reach::Silent => log::warn!("résident en marche mais injoignable : {error}"),
     }
 }
 

@@ -16,7 +16,7 @@
     maxWidth: number;
     maxHeight: number;
     label: string;
-    role?: 'radiogroup' | 'group';
+    role: 'radiogroup' | 'group';
     screen: Snippet<[S, number]>;
   } = $props();
 

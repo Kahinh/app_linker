@@ -188,6 +188,10 @@ pub struct Folder {
     pub items: Vec<AppId>,
     #[serde(default = "default_true")]
     pub enabled: bool,
+    /// Ses déclencheurs l'ouvrent d'eux-mêmes ; sinon seulement « Ouvrir le dossier » (interface,
+    /// menu de l'icône, raccourci) l'ouvre (#169).
+    #[serde(default = "default_true", skip_serializing_if = "is_true")]
+    pub auto_launch: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub close_policy: Option<ClosePolicy>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -347,6 +351,10 @@ fn default_language() -> String {
 #[allow(clippy::trivially_copy_pass_by_ref)] // signature imposée par serde
 fn is_false(b: &bool) -> bool {
     !*b
+}
+#[allow(clippy::trivially_copy_pass_by_ref)] // signature imposée par serde
+fn is_true(b: &bool) -> bool {
+    *b
 }
 #[allow(clippy::trivially_copy_pass_by_ref)] // signature imposée par serde
 fn is_dedicated(w: &LinksWindow) -> bool {

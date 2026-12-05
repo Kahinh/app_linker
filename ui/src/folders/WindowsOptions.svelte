@@ -31,8 +31,10 @@
   let status = $state('');
   let capturing = $state(false);
 
+  // Les écrans ne servent qu'à décrire des placements : sans placement, aucune requête.
+  const placed = $derived(!!folder.placements?.length);
   $effect(() => {
-    void listDisplays().then((found) => (screens = found));
+    if (placed) void listDisplays().then((found) => (screens = found));
   });
 
   const windows = $derived([
@@ -107,7 +109,8 @@
                 style:top={pct(y)}
                 style:width={pct(width)}
                 style:height={pct(height)}
-                aria-label={`${labelOf(w.target, w.name)} : ${summary(w.target)}`}
+                tabindex="-1"
+                aria-label={t.windows.mapWindow(labelOf(w.target, w.name), summary(w.target))}
                 title={w.name}
                 onclick={() => edit(w.target, labelOf(w.target, w.name))}
               >

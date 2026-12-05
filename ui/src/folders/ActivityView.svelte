@@ -17,7 +17,9 @@
     launch_failed: 'errorCircle',
     not_detected: 'warning',
   };
-  const failed = (entry: Activity) => entry.what === 'launch_failed' || entry.what === 'not_detected';
+  // Un lancement raté est une erreur ; une app lancée mais pas reconnue, un avertissement.
+  const tone = (entry: Activity) =>
+    entry.what === 'launch_failed' ? 'failed' : entry.what === 'not_detected' ? 'unsure' : undefined;
 </script>
 
 <section class="activity" aria-labelledby="activity-title">
@@ -28,7 +30,7 @@
   {#if entries.length}
     <ol>
       {#each entries as entry (entry.at + entry.what + entry.name)}
-        <li class:failed={failed(entry)}>
+        <li class={tone(entry)}>
           <span class="glyph"><Icon name={icon[entry.what]} size={16} /></span>
           <span class="text">
             <span>{t.activity[entry.what](entry.name)}</span>
@@ -66,7 +68,7 @@
     list-style: none;
     border: 1px solid var(--color-stroke-card);
     border-radius: var(--radius-card);
-    background: var(--color-bg-layer-alt);
+    background: var(--color-bg-layer);
   }
   li {
     display: flex;
@@ -83,6 +85,9 @@
   }
   .failed .glyph {
     color: var(--color-status-critical);
+  }
+  .unsure .glyph {
+    color: var(--color-status-warning);
   }
   .text {
     flex: 1;

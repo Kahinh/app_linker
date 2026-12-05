@@ -6,7 +6,7 @@
   import TextField from '../lib/components/TextField.svelte';
   import { testLinks } from '../lib/backend';
   import { t } from '../lib/i18n';
-  import { type Folder, type Link, checkUrl, linksOf } from '../lib/model';
+  import { type Folder, type Link, checkUrl, linksOf, replaceFolder } from '../lib/model';
   import { store } from './store.svelte';
 
   /** `adding` : formulaire d'ajout ouvert (bouton « Ajouter un lien » de la liste). */
@@ -58,7 +58,7 @@
     if (!store.config) return;
     const next: Folder = { ...folder, linksWindow: on ? undefined : 'existing' };
     if (on) delete next.linksWindow;
-    void store.commit({ ...store.config, folders: store.config.folders.map((f) => (f.id === folder.id ? next : f)) });
+    void store.commit(replaceFolder(store.config, next));
   }
 
   async function test() {
@@ -75,7 +75,8 @@
 
 {#if adding}
   <!-- Échap referme le formulaire sans fermer la fenêtre. -->
-  <form class="add" bind:this={form} onsubmit={add} novalidate>
+  <form id="add-link-{folder.id}" class="add" bind:this={form} onsubmit={add} novalidate>
+    {#if !links.length}<p class="intro secondary type-caption">{t.links.hint}</p>{/if}
     <TextField
       label={t.links.url}
       onkeydown={cancelOnEscape}
@@ -118,7 +119,8 @@
   .add :global(input) {
     min-inline-size: 0;
   }
-  .buttons {
+  .buttons,
+  .intro {
     grid-column: 1 / -1;
     display: flex;
     gap: var(--space-2);

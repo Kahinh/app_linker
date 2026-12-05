@@ -56,6 +56,13 @@
         : { tone: 'idle', label: t.closed },
   );
   let addingLink = $state(false);
+  let appsSection: HTMLElement | undefined = $state();
+  // Le formulaire refermé, le focus revient au bouton qui l'a ouvert.
+  let wasAdding = false;
+  $effect(() => {
+    if (wasAdding && !addingLink) appsSection?.querySelector<HTMLElement>('[data-add-link]')?.focus();
+    wasAdding = addingLink;
+  });
 
   let draftName = $state('');
   $effect(() => {
@@ -82,11 +89,17 @@
   }
 
   // Apps désinstallées ou déplacées : vérifié à l'affichage du dossier et à chaque modification.
+  // Clé texte : une modification qui ne touche aucun chemin ne relance pas la vérification.
+  const exePaths = $derived(
+    folder.items
+      .flatMap((id) => {
+        const launch = appOf(id)?.launch;
+        return launch && 'exe' in launch ? [launch.exe] : [];
+      })
+      .join('\n'),
+  );
   $effect(() => {
-    const paths = folder.items.flatMap((id) => {
-      const launch = appOf(id)?.launch;
-      return launch && 'exe' in launch ? [launch.exe] : [];
-    });
+    const paths = exePaths ? exePaths.split('\n') : [];
     let current = true;
     void missingFiles(paths).then(
       (found) => current && (missing = found),
@@ -206,7 +219,7 @@
         spellcheck="false"
         autocomplete="off"
       />
-      <span class="pill type-caption {pill.tone}" role="status">{pill.label}</span>
+      <span class="pill type-caption {pill.tone}">{pill.label}</span>
       <span class="actions">
         <Button variant="subtle" icon="chevronUp" label={t.moveUp} disabled={index <= 0}
           onclick={() => config && store.commit(moveFolder(config, folder.id, -1))} />
@@ -224,8 +237,8 @@
         label={t.modeLabel}
         value={folder.mode}
         options={[
-          { value: 'group', label: t.modeGroup, icon: 'arrowRepeat' },
           { value: 'main', label: t.modeMain, icon: 'arrowRight' },
+          { value: 'group', label: t.modeGroup, icon: 'arrowRepeat' },
         ]}
         onchange={(mode: Mode) => save(withMode(folder, mode))}
       />
@@ -244,11 +257,17 @@
   </header>
 
   <div class="body">
-    <section class="apps" aria-labelledby="apps-{folder.id}">
+    <section class="apps" bind:this={appsSection} aria-labelledby="apps-{folder.id}">
       <div class="list-head">
         <h3 id="apps-{folder.id}" class="eyebrow">{t.appsAndLinks}</h3>
         <Button icon="add" data-shortcut="find" onclick={() => (picking = 'linked')}>{t.chooseApp}</Button>
-        <Button icon="link" onclick={() => (addingLink = true)}>{t.links.adding}</Button>
+        <Button
+          icon="link"
+          data-add-link
+          aria-expanded={addingLink}
+          aria-controls="add-link-{folder.id}"
+          onclick={() => (addingLink = true)}>{t.links.adding}</Button
+        >
       </div>
       <div class="table">
       {#if folder.mode === 'main' && folder.mainApp}
@@ -342,7 +361,7 @@
         delayMs={folder.closeDelayMs ?? config?.settings.closeDelayMs}
         onchange={(policy, scope) => save(withClose(folder, policy, scope))}
       />
-      <TriggerOptions {folder} onchange={save} />
+      <TriggerOptions {folder} {mainName} onchange={save} />
       <WindowsOptions {folder} apps={folder.items.flatMap((id) => appOf(id) ?? [])} onchange={save} />
     </aside>
   </div>
@@ -475,7 +494,8 @@
     padding: 0;
     list-style: none;
   }
-  .table > .cards:empty {
+  /* `:has` plutôt que `:empty` : les ancres de Svelte ne doivent pas décider des filets. */
+  .table > .cards:not(:has(> :global(li))) {
     display: none;
   }
   .cards > :global(li) {
@@ -484,9 +504,11 @@
     gap: var(--space-1);
     border-block-start: 1px solid var(--color-stroke-divider);
   }
-  .table > .cards:first-child > :global(li:first-child),
-  .table > .cards:empty + .cards > :global(li:first-child) {
+  .cards > :global(li:first-child) {
     border-block-start: 0;
+  }
+  .table > .cards:has(> :global(li)) ~ .cards > :global(li:first-child) {
+    border-block-start: 1px solid var(--color-stroke-divider);
   }
   /* Lignes sans poignée alignées sur celles qui en ont une (marge, poignée, écart). */
   .reorderable > :global(li:not(:has(.grip))) {
@@ -527,7 +549,7 @@
     cursor: grabbing;
   }
   .side {
-    flex: 0 1 300px;
+    flex: 1 1 300px;
     display: flex;
     flex-direction: column;
     gap: var(--space-3);

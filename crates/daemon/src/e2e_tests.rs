@@ -101,6 +101,7 @@ fn folder_of(main: App, linked: App) -> Config {
             main_app: Some(AppId("main".into())),
             items: vec![AppId("main".into()), AppId("linked".into())],
             enabled: true,
+            auto_launch: true,
             close_policy: None,
             close_scope: None,
             close_delay_ms: Some(200),

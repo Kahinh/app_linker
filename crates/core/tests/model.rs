@@ -264,3 +264,18 @@ fn an_app_is_defined_once_and_shared_by_folders() {
     *c.apps.last_mut().unwrap() = twin;
     assert_eq!(c.validate(), Ok(()), "arguments différents : deux apps");
 }
+
+#[test]
+fn auto_launch_is_on_by_default_and_written_only_when_off() {
+    let mut c = spec_config();
+    assert!(
+        c.folders.iter().all(|f| f.auto_launch),
+        "absent : lancement auto"
+    );
+    assert!(!serde_json::to_string(&c).unwrap().contains("autoLaunch"));
+    c.folders[0].auto_launch = false;
+    let json = serde_json::to_string(&c).unwrap();
+    assert!(json.contains(r#""autoLaunch":false"#));
+    let back: Config = serde_json::from_str(&json).unwrap();
+    assert!(!back.folders[0].auto_launch);
+}

@@ -43,6 +43,7 @@ Une App possède deux facettes (voir skill `app-compat` et l'inventaire [`compat
 | `closeScope` | `openedByAppLinker` \| `all` | `all` pour `anyApp`, sinon `openedByAppLinker` |
 | `closeDelayMs` | entier | `5000` |
 | `linksWindow` | `dedicated` \| `existing` | `dedicated` |
+| `autoLaunch` | booléen (#169) ; écrit seulement à `false` | `true` |
 | `cascade` | booléen (#66) | `false` |
 | `conditions` | `hours {from,to}` (minutes, fin exclue, peut passer minuit), `days` (1 = lundi … 7), `onAcPower`, `externalDisplay` (#66) | aucune |
 | `hotkey` | `Ctrl+Alt+D` : Ctrl, Alt ou Win obligatoire, touche A–Z, 0–9 ou F1–F24 (#66) | aucun |
@@ -63,6 +64,7 @@ Un **Lien** (`config.links` : `id`, `url`, `name?`, `browser?`) est une cible se
 - Non implémenté (pistes) : fermeture de la fenêtre de liens avec le dossier, délai par lien, favicons.
 
 ### 4.0 bis Déclenchement avancé (#66)
+- **Ouverture automatique** (`autoLaunch`, par dossier, #169) : désactivée, aucun déclencheur n'ouvre le dossier ; seuls « Ouvrir le dossier » (interface, menu de l'icône) et le raccourci l'ouvrent. Ouvert ainsi, il se comporte comme les autres (placement, liens, fermeture). Une ouverture à la demande n'en fait pas une ouverture automatique pour la suite : son déclencheur est réservé jusqu'à son démarrage, puis oublié (aussi en cas d'échec du lancement). Les conditions ne s'appliquent qu'à l'ouverture automatique.
 - **Cascade** (`cascade`, par dossier) : les apps qu'App Linker ouvre pour ce dossier peuvent déclencher d'autres dossiers tant qu'il est actif. Sans l'option, ce qu'App Linker lance ne déclenche rien. Les cycles sont refusés à l'enregistrement.
 - **Conditions** : un déclencheur n'active le dossier que si elles sont réunies au moment où il s'ouvre (heure locale, jour, secteur, plus d'un écran). Hors conditions, le dossier reste inactif et ne fermera rien. « Ouvrir le dossier » et le raccourci les ignorent : ce sont des choix explicites. L'environnement est relevé à l'événement, seulement si un dossier a des conditions ; aucune surveillance, aucun minuteur.
 - **Raccourci global** (`RegisterHotKey`, `WM_HOTKEY`) : ouvre le dossier fermé, ferme le dossier ouvert. Un raccourci déjà pris par une autre app est signalé par une notification. Coût au repos nul.

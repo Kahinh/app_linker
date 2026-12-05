@@ -15,16 +15,12 @@ impl Engine {
             Some(Phase::Closing { .. }) => {
                 self.mark_reopened(id);
                 if let Some(Some(trigger)) = self.trigger_to_launch(id) {
-                    self.launches.request(&trigger, now, now, out);
-                    self.launches.mark_requested(&trigger);
+                    self.request_trigger(id, trigger, now, out);
                 }
             }
             Some(Phase::Active | Phase::PendingClose { .. }) => self.activate(id, true, now, out),
             None => match self.trigger_to_launch(id) {
-                Some(Some(trigger)) => {
-                    self.launches.request(&trigger, now, now, out);
-                    self.launches.mark_requested(&trigger);
-                }
+                Some(Some(trigger)) => self.request_trigger(id, trigger, now, out),
                 // Déclencheur déjà ouvert (par App Linker, pour un autre dossier) : il devient le
                 // choix de l'utilisateur, sinon la prochaine réconciliation, ne lui trouvant aucun
                 // déclencheur, rendrait le dossier inactif et ses apps ne se fermeraient plus (#139).
@@ -37,6 +33,19 @@ impl Engine {
                 None => {}
             },
         }
+    }
+
+    /// Lance le déclencheur comme si l'utilisateur l'ouvrait ; son apparition activera ce dossier.
+    fn request_trigger(
+        &mut self,
+        id: &FolderId,
+        trigger: AppId,
+        now: Millis,
+        out: &mut Vec<Command>,
+    ) {
+        self.launches.request(&trigger, now, now, out);
+        self.launches.mark_requested(&trigger);
+        self.requested.insert(id.clone(), trigger);
     }
 
     /// Ferme ce qu'App Linker a ouvert dans ce dossier, principale comprise, sans toucher

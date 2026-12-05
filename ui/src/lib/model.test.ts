@@ -118,6 +118,8 @@ test('a draft needs a name, two apps and, in main mode, a main app among them', 
     items: ['a', 'b'],
     enabled: true,
   });
+  assert.equal(folderFromDraft({ ...ok, autoLaunch: false }, []).autoLaunch, false);
+  assert.ok(!('autoLaunch' in folderFromDraft({ ...ok, autoLaunch: true }, [])));
 });
 
 test('folders move within bounds', () => {
