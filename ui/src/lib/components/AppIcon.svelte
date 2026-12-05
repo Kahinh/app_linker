@@ -22,14 +22,20 @@
 </script>
 
 <script lang="ts">
+  import Icon from '../Icon.svelte';
+  import type { IconName } from '../icons';
+
   let {
     name,
     load,
+    fallback,
     size = 32,
   }: {
     name: string;
-    /** Fournit l'icône (URL `data:`) ; à défaut, l'initiale du nom. */
+    /** Fournit l'icône (URL `data:`) ; à défaut, `fallback` ou l'initiale du nom. */
     load?: () => Promise<string | null>;
+    /** Pictogramme quand Windows ne fournit pas d'icône (ex. globe d'un lien). */
+    fallback?: IconName;
     size?: number;
   } = $props();
 
@@ -54,7 +60,7 @@
 </script>
 
 <span bind:this={node} class="icon" style:--size="{size}px" aria-hidden="true">
-  {#if src}<img {src} alt="" width={size} height={size} />{:else}{name.slice(0, 1)}{/if}
+  {#if src}<img {src} alt="" width={size} height={size} />{:else if fallback}<Icon name={fallback} size={Math.round(size * 0.6)} />{:else}{name.slice(0, 1)}{/if}
 </span>
 
 <style>

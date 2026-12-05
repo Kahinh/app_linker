@@ -14,6 +14,7 @@
   import FolderList from './FolderList.svelte';
   import FolderView from './FolderView.svelte';
   import NewFolderDialog from './NewFolderDialog.svelte';
+  import Rail from './Rail.svelte';
   import { store } from './store.svelte';
 
   let creating = $state(false);
@@ -153,7 +154,8 @@
 <svelte:window {onkeydown} />
 
 <div class="shell">
-  <FolderList oncreate={() => (creating = true)} />
+  <Rail />
+  {#if store.page === 'folder'}<FolderList oncreate={() => (creating = true)} />{/if}
   <main class="content">
     {#if banner}
       <!-- Survol ou focus : « Annuler » reste proposé tant qu'on s'en approche. -->
@@ -200,11 +202,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
-    padding: var(--space-6) var(--space-8);
+    padding: var(--space-4) var(--space-6) var(--space-6);
     overflow-y: auto;
-    border-start-start-radius: var(--radius-window);
-    border-inline-start: 1px solid var(--color-stroke-card);
-    border-block-start: 1px solid var(--color-stroke-card);
-    background: var(--color-bg-layer);
   }
 </style>

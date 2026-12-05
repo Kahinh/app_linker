@@ -221,6 +221,12 @@ let demo: Config = {
       items: ['dofus', 'map', 'discord'],
       enabled: true,
       links: ['encyclopedie'],
+      placements: [
+        { target: { app: 'dofus' }, zone: 'full', state: 'maximized' },
+        { target: { app: 'map' }, display: 'HAUT', zone: 'left' },
+        { target: { app: 'discord' }, display: 'HAUT', zone: 'topRight' },
+        { target: 'links', display: 'HAUT', zone: 'bottomRight' },
+      ],
     },
     { id: 'stream', name: 'Stream', mode: 'group', items: ['obs', 'spotify'], enabled: true },
     { id: 'dev', name: 'Développement', mode: 'group', items: ['discord', 'spotify'], enabled: false },

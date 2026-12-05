@@ -7,7 +7,7 @@ Utilitaire Windows 10/11 qui synchronise le cycle de vie d'applications : quand 
 ## Les trois piliers (non négociables)
 
 1. **Sobriété extrême** — CPU ≈ 0 % au repos (< 0,1 % moyen sur 10 min), RAM privée cumulée < 20 Mo (idéal < 10 Mo), zéro activité disque/réseau périodique, zéro boucle active, UI détruite (pas masquée) à la fermeture. Voir skill `perf-budget`.
-2. **UI/UX irréprochable** — sobre, élégante, moderne, Fluent 2 / Windows 11, clair & sombre, accessible. Voir skills `design-system`, `ux-writing`, `design-mockup` ; valeurs dans `docs/design/tokens.json`.
+2. **UI/UX irréprochable** — sobre, dense et lisible (direction « console », #168), clair & sombre, accessible. Voir skills `design-system`, `ux-writing`, `design-mockup` ; valeurs dans `docs/design/tokens.json`.
 3. **Code bien factorisé** — modules à responsabilité unique, frontières nettes (`docs/codegraph.md`), logique métier pure et testable, aucune duplication, aucune abstraction spéculative.
 
 En cas de conflit : sécurité des processus de l'utilisateur > sobriété > UX > vitesse de livraison.

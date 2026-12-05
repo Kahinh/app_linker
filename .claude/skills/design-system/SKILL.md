@@ -9,7 +9,7 @@ Référence complète : `docs/design/direction-artistique.md`. Valeurs : **`docs
 
 ## Principes
 1. **Retenue** — chaque élément doit mériter sa place. Une action principale par écran.
-2. **Natif Windows 11** — Fluent 2, Mica, coins arrondis, Segoe UI Variable, icônes Fluent System Icons. L'app doit sembler faite par Microsoft, en mieux.
+2. **Console dense** — surfaces opaques, bordures fines, états très lisibles, rail d'icônes ; polices et accent du système (Segoe UI Variable, Cascadia Mono), icônes Fluent System Icons. Direction « console » (#168).
 3. **Clarté du modèle** — le mode d'un dossier se comprend d'un coup d'œil : Groupe = ⇄, Principal = →.
 4. **Calme** — pas de notifications sauf erreur ou mise à jour ; l'état se lit dans le tray.
 5. **Accessible par défaut** — clavier, Narrateur, contraste AA, contraste élevé, mouvement réduit.
@@ -18,17 +18,19 @@ Référence complète : `docs/design/direction-artistique.md`. Valeurs : **`docs
 
 | Catégorie | Tokens |
 |---|---|
-| Couleurs | `bg/base` (Mica ou repli), `bg/layer`, `bg/layer-alt`, `bg/subtle-hover`, `fg/primary`, `fg/secondary`, `fg/disabled`, `stroke/card`, `stroke/divider`, `accent/default` (= accent système), `accent/fg`, `status/success`, `status/warning`, `status/critical` — chacun en clair **et** sombre |
-| Typo | `type/caption` 12/16, `type/body` 14/20, `type/body-strong` 14/20 600, `type/subtitle` 20/28 600, `type/title` 28/36 600 — Segoe UI Variable (Text / Display) |
+| Couleurs | `bg/base`, `bg/rail`, `bg/panel`, `bg/layer` (cartes, listes), `bg/layer-alt` (dialogues), `bg/selected`, `bg/well` (creux), `bg/subtle-hover`, `fg/primary`, `fg/secondary`, `fg/disabled`, `stroke/card`, `stroke/divider`, `accent/default` (= accent système), `accent/fg`, `status/success`, `status/warning`, `status/critical`, `status/running` (+ `status/running-bg`) — chacun en clair **et** sombre |
+| Typo | `type/caption` 12/16, `type/body` 13/20, `type/body-strong` 13/20 600, `type/subtitle` 16/24 600, `type/title` 20/28 600 — Segoe UI Variable ; `font/mono` (Cascadia Mono) pour chemins et adresses |
 | Espacement | grille de 4 : `space/1`=4, `2`=8, `3`=12, `4`=16, `6`=24, `8`=32, `12`=48 |
-| Rayons | `radius/control`=4, `radius/card`=8, `radius/window`=8 |
+| Rayons | `radius/control`=6, `radius/card`=8, `radius/window`=8 |
 | Élévation | `shadow/card`, `shadow/flyout`, `shadow/dialog` |
 | Motion | `motion/fast`=100 ms, `motion/normal`=167 ms, `motion/slow`=250 ms ; easing `decelerate` (entrée), `accelerate` (sortie) ; désactivé si mouvement réduit |
 
 ## Structure de l'app
-- Fenêtre unique ~ 960×640, redimensionnable, barre de titre intégrée (Mica).
-- **Navigation latérale** : liste des dossiers (icône empilée des apps, nom, pastille d'état) + « Nouveau dossier » + « Paramètres » en bas.
-- **Détail dossier** : en-tête (nom éditable inline, sélecteur de mode segmenté Groupe ⇄ / Principal →, interrupteur actif), liste des apps en cartes (icône exe, nom produit, chemin en `fg/secondary`, badge « Principale », menu …), zone d'ajout (bouton + glisser-déposer).
+- Fenêtre unique ~ 960×640, redimensionnable, fond opaque.
+- **Rail** (56 px) : Dossiers, Activité, Paramètres ; pastille d'état du résident en bas.
+- **Liste des dossiers** (page Dossiers seulement) : titre + « Nouveau dossier » (+), profil, puis les dossiers (pile d'icônes, nom, mode, pastille).
+- **Détail dossier** : en-tête (nom éditable inline, étiquette d'état « Ouvert · 2 en cours » / « Fermé », actions d'ordre et de suppression ; puis mode segmenté, interrupteur, « Ouvrir / Fermer le dossier » en accent). Une seule liste « Apps et liens » : app principale (étiquette « Principale »), apps, puis liens web (étiquette « Lien web », icône du navigateur) ; « Choisir une app » et « Ajouter un lien » en tête de liste. Options (fermeture, déclenchement, fenêtres) en colonne à droite.
+- **Fenêtres** : carte des écrans avec les fenêtres placées (icône de l'app), liste des fenêtres, capture, premier plan.
 - **État vide** : illustration minimale + une phrase + une action.
 - **Tray** : icône monochrome adaptée au thème de la barre des tâches ; variantes actif / suspendu / erreur ; menu court.
 

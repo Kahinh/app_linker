@@ -1,9 +1,11 @@
 <script lang="ts">
   // Fenêtres du dossier (#69, #160) : où chaque app s'ouvre, laquelle passe au premier plan,
   // et la capture de la disposition actuelle.
+  import AppIcon from '../lib/components/AppIcon.svelte';
   import Button from '../lib/components/Button.svelte';
+  import ScreenMap from '../lib/components/ScreenMap.svelte';
   import Select from '../lib/components/Select.svelte';
-  import { type Display, captureLayout, displays as listDisplays } from '../lib/backend';
+  import { type Display, captureLayout, iconLoader, displays as listDisplays } from '../lib/backend';
   import { t } from '../lib/i18n';
   import {
     type App,
@@ -11,6 +13,7 @@
     type PlacementTarget,
     imagesOf,
     placementOf,
+    windowArea,
     withCaptured,
     withForeground,
   } from '../lib/model';
@@ -33,9 +36,23 @@
   });
 
   const windows = $derived([
-    ...apps.map((app) => ({ key: app.id, target: { app: app.id } as PlacementTarget, name: app.name })),
-    ...(folder.links?.length ? [{ key: 'links', target: 'links' as PlacementTarget, name: t.windows.linksWindow }] : []),
+    ...apps.map((app) => ({ key: app.id, target: { app: app.id } as PlacementTarget, name: app.name, app })),
+    ...(folder.links?.length
+      ? [{ key: 'links', target: 'links' as PlacementTarget, name: t.windows.linksWindow, app: undefined }]
+      : []),
   ]);
+
+  /** Fenêtres placées, écran par écran (écran débranché : le principal, comme à l'ouverture). */
+  function placedOn(screen: Display) {
+    return windows.flatMap((w) => {
+      const placement = placementOf(folder, w.target);
+      if (!placement) return [];
+      const shown = screens.find((s) => s.id === placement.display) ?? screens.find((s) => s.primary);
+      const area = shown?.id === screen.id ? windowArea(placement.zone, placement.state) : null;
+      return area ? [{ ...w, area }] : [];
+    });
+  }
+  const pct = (part: number) => `${part / 10}%`;
 
   function summary(target: PlacementTarget): string {
     const placement = placementOf(folder, target);
@@ -76,9 +93,36 @@
 <fieldset class="panel">
   <legend class="type-body-strong">{t.windows.title}</legend>
   <p class="type-caption secondary">{t.windows.hint}</p>
+  {#if screens.length && folder.placements?.length}
+    <div class="well">
+      <ScreenMap {screens} maxWidth={248} maxHeight={120} label={t.windows.title} role="group">
+        {#snippet screen(item)}
+          <div class="screen" title={item.name}>
+            {#each placedOn(item) as w (w.key)}
+              {@const [x, y, width, height] = w.area}
+              <button
+                type="button"
+                class="window"
+                style:left={pct(x)}
+                style:top={pct(y)}
+                style:width={pct(width)}
+                style:height={pct(height)}
+                aria-label={`${labelOf(w.target, w.name)} : ${summary(w.target)}`}
+                title={w.name}
+                onclick={() => edit(w.target, labelOf(w.target, w.name))}
+              >
+                <AppIcon name={w.name} load={iconLoader(w.app)} fallback={w.app ? undefined : 'globe'} size={16} />
+              </button>
+            {/each}
+          </div>
+        {/snippet}
+      </ScreenMap>
+    </div>
+  {/if}
   <ul class="windows">
     {#each windows as w (w.key)}
       <li>
+        <AppIcon name={w.name} load={iconLoader(w.app)} fallback={w.app ? undefined : 'globe'} size={20} />
         <span class="text">
           <span class="name">{w.name}</span>
           <span class="type-caption secondary">{summary(w.target)}</span>
@@ -130,13 +174,40 @@
   li {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: var(--space-2);
   }
   .text {
+    flex: 1;
     display: flex;
     flex-direction: column;
     min-inline-size: 0;
+  }
+  /* Aperçu : chaque fenêtre placée à sa place, cliquable pour la modifier. */
+  .well {
+    padding: var(--space-2);
+    border-radius: var(--radius-control);
+    background: var(--color-bg-well);
+  }
+  .screen {
+    position: relative;
+    inline-size: 100%;
+    block-size: 100%;
+    border: 1px solid var(--color-stroke-control-strong);
+    border-radius: 3px;
+    background: var(--color-bg-control);
+  }
+  .window {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--color-accent-default);
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--color-accent-default) 22%, var(--color-bg-control));
+    overflow: hidden;
+  }
+  .window:hover {
+    background: color-mix(in srgb, var(--color-accent-default) 35%, var(--color-bg-control));
   }
   .name {
     overflow: hidden;

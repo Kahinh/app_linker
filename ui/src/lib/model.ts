@@ -112,6 +112,28 @@ export function zoneFractions(zone: Zone): [number, number, number, number] {
   return table[zone];
 }
 
+/** Part de l'écran occupée selon l'état : tout l'écran si agrandie, rien si réduite. */
+export function windowArea(zone: Zone, state: WindowState = 'normal'): [number, number, number, number] | null {
+  if (state === 'minimized') return null;
+  return state === 'maximized' ? [0, 0, 1000, 1000] : zoneFractions(zone);
+}
+
+type Bounds = { x: number; y: number; w: number; h: number };
+
+/**
+ * Carte des écrans tels que Windows les dispose, ramenée à `maxW` × `maxH` pixels :
+ * échelle, origine (coin haut gauche de l'ensemble) et taille de la carte.
+ */
+export function fitScreens(screens: { bounds: Bounds }[], maxW: number, maxH: number) {
+  if (!screens.length) return { scale: 0, x: 0, y: 0, width: 0, height: 0 };
+  const left = Math.min(...screens.map((s) => s.bounds.x));
+  const top = Math.min(...screens.map((s) => s.bounds.y));
+  const right = Math.max(...screens.map((s) => s.bounds.x + s.bounds.w));
+  const bottom = Math.max(...screens.map((s) => s.bounds.y + s.bounds.h));
+  const scale = Math.min(maxW / (right - left), maxH / (bottom - top));
+  return { scale, x: left, y: top, width: (right - left) * scale, height: (bottom - top) * scale };
+}
+
 const isSameWindow = (a: PlacementTarget, b: PlacementTarget) =>
   a === 'links' || b === 'links' ? a === b : a.app === b.app;
 

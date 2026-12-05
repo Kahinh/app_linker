@@ -67,7 +67,7 @@
     gap: 2px;
     border-radius: var(--radius-control);
     border: 1px solid var(--color-stroke-control);
-    background: var(--color-bg-subtle-hover);
+    background: var(--color-bg-control);
   }
   button {
     display: inline-flex;
@@ -85,10 +85,10 @@
   button:hover {
     color: var(--color-fg-primary);
   }
-  [aria-checked='true'] {
-    color: var(--color-fg-primary);
-    background: var(--color-bg-layer-alt);
-    box-shadow: var(--shadow-card), inset 0 -2px 0 var(--color-accent-default);
+  [aria-checked='true'],
+  [aria-checked='true']:hover {
+    color: var(--color-accent-fg);
+    background: var(--color-accent-default);
     font-weight: var(--type-body-strong-weight);
   }
   @media (forced-colors: active) {

@@ -24,10 +24,8 @@ body {
   cursor: default;
 }
 
-/* Mica fourni par la fenêtre (Windows 11) : le fond de page devient transparent. */
-:root[data-material='mica'] body {
-  background: transparent;
-}
+/* Fond opaque, même sous Windows 11 : le Mica de la fenêtre ne sert qu'à l'ouverture, le temps
+   que WebView2 démarre (#142) ; la page le recouvre dès son premier rendu. */
 
 h1,
 h2,
@@ -66,11 +64,10 @@ p {
   color: var(--color-fg-secondary);
 }
 
-/* Focus visible au clavier uniquement, double anneau Fluent. */
+/* Focus visible au clavier uniquement : anneau d'accent détaché du contrôle. */
 :focus-visible {
-  outline: 2px solid var(--color-fg-primary);
-  outline-offset: 1px;
-  box-shadow: 0 0 0 3px var(--color-bg-layer-alt);
+  outline: 2px solid var(--color-accent-default);
+  outline-offset: 2px;
 }
 
 input,
@@ -89,13 +86,30 @@ textarea,
   }
 }
 
+/* Code, chemins et adresses. */
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--type-caption-size);
+}
+
+/* Titre de section en capitales, façon console. */
+.eyebrow {
+  margin: 0;
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  font-weight: var(--type-body-strong-weight);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-fg-secondary);
+}
+
 /* Panneau d'options (fermeture, déclenchement) : carte avec un titre. */
 .panel {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   margin: 0;
-  padding: var(--space-4);
+  padding: var(--space-3) var(--space-4) var(--space-4);
   border: 1px solid var(--color-stroke-card);
   border-radius: var(--radius-card);
   background: var(--color-bg-layer);

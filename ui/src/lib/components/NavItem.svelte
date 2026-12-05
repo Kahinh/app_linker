@@ -60,7 +60,7 @@
     background: var(--color-bg-subtle-press);
   }
   [aria-current='page'] {
-    background: var(--color-bg-subtle-hover);
+    background: var(--color-bg-selected);
   }
   .indicator {
     position: absolute;

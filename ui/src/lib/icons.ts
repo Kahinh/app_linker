@@ -1,5 +1,6 @@
 // Fluent System Icons (MIT) : seules les icônes importées ici entrent dans le bundle.
 import add from '@fluentui/svg-icons/icons/add_20_regular.svg?raw';
+import apps from '@fluentui/svg-icons/icons/apps_20_regular.svg?raw';
 import arrowUp from '@fluentui/svg-icons/icons/arrow_up_20_regular.svg?raw';
 import arrowRight from '@fluentui/svg-icons/icons/arrow_right_20_regular.svg?raw';
 import arrowDownload from '@fluentui/svg-icons/icons/arrow_download_20_regular.svg?raw';
@@ -18,6 +19,7 @@ import edit from '@fluentui/svg-icons/icons/edit_20_regular.svg?raw';
 import errorCircle from '@fluentui/svg-icons/icons/error_circle_20_regular.svg?raw';
 import globe from '@fluentui/svg-icons/icons/globe_20_regular.svg?raw';
 import history from '@fluentui/svg-icons/icons/history_20_regular.svg?raw';
+import link from '@fluentui/svg-icons/icons/link_20_regular.svg?raw';
 import info from '@fluentui/svg-icons/icons/info_20_regular.svg?raw';
 import more from '@fluentui/svg-icons/icons/more_horizontal_20_regular.svg?raw';
 import reorder from '@fluentui/svg-icons/icons/re_order_dots_vertical_20_regular.svg?raw';
@@ -28,6 +30,7 @@ import warning from '@fluentui/svg-icons/icons/warning_20_regular.svg?raw';
 
 export const icons = {
   add,
+  apps,
   arrowRight,
   arrowDownload,
   arrowRepeat,
@@ -47,6 +50,7 @@ export const icons = {
   globe,
   history,
   info,
+  link,
   more,
   open,
   reorder,

@@ -3,6 +3,7 @@
   // zone (dans l'esprit des dispositions d'ancrage de Windows 11) et état.
   import Button from '../lib/components/Button.svelte';
   import Dialog from '../lib/components/Dialog.svelte';
+  import ScreenMap from '../lib/components/ScreenMap.svelte';
   import SegmentedControl from '../lib/components/SegmentedControl.svelte';
   import { type Display, displays as listDisplays } from '../lib/backend';
   import { t } from '../lib/i18n';
@@ -15,6 +16,7 @@
     ZONES,
     placementOf,
     replaceFolder,
+    windowArea,
     withPlacement,
     zoneFractions,
   } from '../lib/model';
@@ -44,17 +46,6 @@
   const chosen = $derived(screens.find((s) => s.id === display) ?? screens.find((s) => s.primary));
   const missing = $derived(!!display && screens.length > 0 && !screens.some((s) => s.id === display));
 
-  /** Carte des écrans : boîte englobante ramenée à la largeur du dialogue. */
-  const map = $derived.by(() => {
-    if (!screens.length) return { scale: 0, x: 0, y: 0, height: 0 };
-    const left = Math.min(...screens.map((s) => s.bounds.x));
-    const top = Math.min(...screens.map((s) => s.bounds.y));
-    const right = Math.max(...screens.map((s) => s.bounds.x + s.bounds.w));
-    const bottom = Math.max(...screens.map((s) => s.bounds.y + s.bounds.h));
-    const scale = Math.min(380 / (right - left), 180 / (bottom - top));
-    return { scale, x: left, y: top, height: (bottom - top) * scale };
-  });
-
   const pct = (part: number) => `${part / 10}%`;
 
   function save() {
@@ -77,29 +68,28 @@
   <p class="type-caption secondary">{t.windows.hint}</p>
 
   <h3 class="label">{t.windows.display}</h3>
-  <div class="map" style:block-size="{map.height}px" role="radiogroup" aria-label={t.windows.display}>
-    {#each screens as screen (screen.id)}
-      {@const selected = chosen?.id === screen.id}
-      <button
-        type="button"
-        class="screen"
-        class:selected
-        role="radio"
-        aria-checked={selected}
-        title={screen.name}
-        style:inset-inline-start="{(screen.bounds.x - map.x) * map.scale}px"
-        style:inset-block-start="{(screen.bounds.y - map.y) * map.scale}px"
-        style:inline-size="{screen.bounds.w * map.scale}px"
-        style:block-size="{screen.bounds.h * map.scale}px"
-        onclick={() => (display = screen.id)}
-      >
-        {#if selected && windowState !== 'minimized'}
-          {@const [x, y, w, h] = windowState === 'maximized' ? [0, 0, 1000, 1000] : zoneFractions(zone)}
-          <span class="area" style:left={pct(x)} style:top={pct(y)} style:width={pct(w)} style:height={pct(h)}></span>
-        {/if}
-        <span class="caption type-caption">{screen.primary ? t.windows.primary : screens.indexOf(screen) + 1}</span>
-      </button>
-    {/each}
+  <div class="well">
+    <ScreenMap {screens} maxWidth={380} maxHeight={180} label={t.windows.display} role="radiogroup">
+      {#snippet screen(item, i)}
+        {@const selected = chosen?.id === item.id}
+        {@const area = selected ? windowArea(zone, windowState) : null}
+        <button
+          type="button"
+          class="screen"
+          class:selected
+          role="radio"
+          aria-checked={selected}
+          title={item.name}
+          onclick={() => (display = item.id)}
+        >
+          {#if area}
+            {@const [x, y, w, h] = area}
+            <span class="area" style:left={pct(x)} style:top={pct(y)} style:width={pct(w)} style:height={pct(h)}></span>
+          {/if}
+          <span class="caption type-caption">{item.primary ? t.windows.primary : i + 1}</span>
+        </button>
+      {/snippet}
+    </ScreenMap>
   </div>
   {#if missing}<p class="type-caption warning">{t.windows.missingDisplay}</p>{/if}
 
@@ -144,12 +134,15 @@
     font: inherit;
     font-weight: var(--type-body-strong-weight);
   }
-  .map {
-    position: relative;
-    max-inline-size: 100%;
+  .well {
+    padding: var(--space-3);
+    border-radius: var(--radius-card);
+    background: var(--color-bg-well);
   }
   .screen {
-    position: absolute;
+    position: relative;
+    inline-size: 100%;
+    block-size: 100%;
     padding: 0;
     overflow: hidden;
     border: 1px solid var(--color-stroke-control-strong);
@@ -194,7 +187,7 @@
   }
   .warning {
     margin: 0;
-    color: var(--color-status-caution, var(--color-fg-primary));
+    color: var(--color-status-warning);
   }
   p {
     margin: 0;

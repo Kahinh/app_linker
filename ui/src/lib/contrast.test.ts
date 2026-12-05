@@ -42,6 +42,10 @@ for (const scheme of ['light', 'dark'] as const) {
     'bg-base': base,
     'bg-layer': over(color('bg-layer'), base),
     'bg-layer-alt': over(color('bg-layer-alt'), base),
+    'bg-rail': over(color('bg-rail'), base),
+    'bg-panel': over(color('bg-panel'), base),
+    'bg-selected': over(color('bg-selected'), base),
+    'bg-control': over(color('bg-control'), base),
     'bg-control-input': over(color('bg-control-input'), base),
   };
   const check = (fg: string, min: number, on = Object.keys(surfaces)) => {
@@ -59,7 +63,15 @@ for (const scheme of ['light', 'dark'] as const) {
 
   test(`${scheme} : textes d'état lisibles (4,5:1)`, () => {
     for (const status of ['status-success', 'status-warning', 'status-critical']) {
-      check(status, 4.5, ['bg-base', 'bg-layer', 'bg-layer-alt']);
+      check(status, 4.5, ['bg-base', 'bg-layer', 'bg-layer-alt', 'bg-panel']);
+    }
+  });
+
+  test(`${scheme} : étiquette « en cours » lisible (4,5:1)`, () => {
+    for (const surface of ['bg-layer', 'bg-selected']) {
+      const bg = over(color('status-running-bg'), surfaces[surface] as Rgba);
+      const value = ratio(color('status-running'), bg);
+      assert.ok(value >= 4.5, `${scheme} : status-running sur ${surface} = ${value.toFixed(2)}:1`);
     }
   });
 
