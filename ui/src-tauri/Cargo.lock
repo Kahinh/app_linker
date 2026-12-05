@@ -49,7 +49,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "applinker-config"
-version = "1.0.0-rc.2"
+version = "1.0.0-rc.3"
 dependencies = [
  "applinker-core",
  "serde_json",
@@ -57,14 +57,14 @@ dependencies = [
 
 [[package]]
 name = "applinker-core"
-version = "1.0.0-rc.2"
+version = "1.0.0-rc.3"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "applinker-ipc"
-version = "1.0.0-rc.2"
+version = "1.0.0-rc.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -72,14 +72,14 @@ dependencies = [
 
 [[package]]
 name = "applinker-log"
-version = "1.0.0-rc.2"
+version = "1.0.0-rc.3"
 dependencies = [
  "log",
 ]
 
 [[package]]
 name = "applinker-platform"
-version = "1.0.0-rc.2"
+version = "1.0.0-rc.3"
 dependencies = [
  "applinker-core",
  "log",
@@ -88,7 +88,7 @@ dependencies = [
 
 [[package]]
 name = "applinker-ui"
-version = "1.0.0-rc.2"
+version = "1.0.0-rc.3"
 dependencies = [
  "applinker-config",
  "applinker-core",
