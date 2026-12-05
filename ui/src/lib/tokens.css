@@ -64,6 +64,7 @@
   --color-status-critical: #C42B1C;
   --color-status-running: #156B3E;
   --color-status-running-bg: #156B3E14;
+  --color-status-warning-bg: #9A5B0014;
   --color-bg-control: #FFFFFF;
   --color-bg-control-hover: #F6F8FA;
   --color-bg-control-press: #EEF1F5;
@@ -100,6 +101,7 @@
     --color-status-critical: #FF8A8A;
     --color-status-running: #3FC27F;
     --color-status-running-bg: #3FC27F24;
+    --color-status-warning-bg: #E9A23B24;
     --color-bg-control: #1B212A;
     --color-bg-control-hover: #222A35;
     --color-bg-control-press: #171C24;
@@ -136,6 +138,7 @@
   --color-status-critical: #FF8A8A;
   --color-status-running: #3FC27F;
   --color-status-running-bg: #3FC27F24;
+  --color-status-warning-bg: #E9A23B24;
   --color-bg-control: #1B212A;
   --color-bg-control-hover: #222A35;
   --color-bg-control-press: #171C24;

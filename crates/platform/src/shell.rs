@@ -231,6 +231,11 @@ pub trait ShellHandler {
     fn status(&self) -> TrayStatus {
         self.view().status()
     }
+    /// Contenu du mini-menu (#174), à son ouverture et après chaque événement tant qu'il est
+    /// affiché ; `None` : le clic gauche ouvre le menu contextuel à la place.
+    fn flyout(&self) -> Option<crate::flyout::FlyoutView> {
+        None
+    }
     fn on_event(&mut self, event: ShellEvent, system: &mut dyn System) -> Flow;
     /// Demande d'un client (trame `ipc` complète) ; renvoie la trame de réponse, envoyée avant
     /// d'appliquer la suite (`Flow::Exit` : arrêt demandé).

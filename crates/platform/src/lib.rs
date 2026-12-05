@@ -9,8 +9,10 @@ pub mod autostart;
 pub mod catalog;
 pub mod cmdline;
 pub mod discover;
+pub mod flyout;
 pub mod icons;
 pub mod links;
+pub mod palette;
 pub mod placement;
 pub mod png;
 pub mod shell;
@@ -33,6 +35,6 @@ pub use windows::{
     default_browser_exe, describe_file, discover_process, displays, icon_png, installed_apps,
     installed_browsers, is_resident_running, launch, notify_running_instance, open_links,
     pick_file, pick_save_path, pipe_name, prefers_french, remove_autostart, request_close, run,
-    running_apps, snapshot, supports_mica, sync_autostart, system_accent, terminate,
+    running_apps, snapshot, spawn, supports_mica, sync_autostart, system_accent, terminate,
     trim_working_set, use_efficiency_mode, use_per_monitor_dpi, window_layout,
 };

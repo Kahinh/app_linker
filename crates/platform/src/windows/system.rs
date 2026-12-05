@@ -77,26 +77,35 @@ pub fn prefers_french() -> bool {
 
 /// Thème de la barre des tâches (clé lue à la demande, jamais surveillée).
 pub(super) fn taskbar() -> Taskbar {
+    // Valeur absente (Windows 10 ancien) : barre sombre, le défaut historique.
+    if personalize_flag(w!("SystemUsesLightTheme")) == Some(true) {
+        Taskbar::Light
+    } else {
+        Taskbar::Dark
+    }
+}
+
+/// Thème des applications (clair par défaut si la valeur manque), lu à la demande.
+pub(super) fn apps_use_dark_theme() -> bool {
+    personalize_flag(w!("AppsUseLightTheme")) == Some(false)
+}
+
+fn personalize_flag(name: windows::core::PCWSTR) -> Option<bool> {
     let mut value = 0u32;
     let mut size = u32::try_from(size_of::<u32>()).unwrap_or(4);
-    // SAFETY: tampon de 4 octets pour une valeur DWORD, taille transmise.
+    // SAFETY: tampon de 4 octets pour une valeur DWORD, taille transmise ; nom constant.
     let status = unsafe {
         RegGetValueW(
             HKEY_CURRENT_USER,
             w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"),
-            w!("SystemUsesLightTheme"),
+            name,
             RRF_RT_REG_DWORD,
             None,
             Some((&raw mut value).cast()),
             Some(&raw mut size),
         )
     };
-    // Valeur absente (Windows 10 ancien) : barre sombre, le défaut historique.
-    if status.is_ok() && value == 1 {
-        Taskbar::Light
-    } else {
-        Taskbar::Dark
-    }
+    status.is_ok().then_some(value != 0)
 }
 
 /// Taille en pixels d'une petite icône à l'échelle actuelle.

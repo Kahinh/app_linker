@@ -19,7 +19,7 @@ Mots-clés : *calme · dense · lisible · précis · natif*.
 
 ## Principes UX
 1. **Zéro configuration pour démarrer** : premier lancement → proposer de créer un dossier à partir des apps ouvertes en ce moment (deux clics).
-2. **Le tray suffit au quotidien** : ouvrir/fermer un dossier, suspendre, voir ce qui tourne — sans ouvrir la fenêtre.
+2. **Le tray suffit au quotidien** : ouvrir/fermer un dossier, suspendre, voir ce qui tourne — sans ouvrir la fenêtre. Un clic sur l'icône ouvre le mini-menu (#174), dessiné par le résident pour s'afficher instantanément ; le clic droit garde le menu classique.
 3. **Toujours expliquer** : chaque action automatique est traçable dans « Activité » (« 14:02 — Dofus ouvert → Map Traveller lancé »). Une app qui n'a pas démarré dit pourquoi.
 4. **Réversible** : annuler plutôt que confirmer.
 5. **Silencieux** : aucune notification si tout va bien ; jamais de vol de focus lors d'un lancement automatique.

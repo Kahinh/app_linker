@@ -4,6 +4,7 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
 mod activity;
+mod flyout;
 mod host;
 mod launched;
 mod lifecycle;

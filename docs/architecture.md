@@ -37,7 +37,7 @@ flowchart LR
 | `platform::power` | Veille/reprise, session → événement de réconciliation | Win32 |
 | `config` | Lecture/écriture atomique, schéma versionné, migrations | Disque |
 | `updater` | Vérification, téléchargement, vérification de signature, application | Réseau, disque |
-| `tray` | Icône, menu, états | Shell |
+| `tray` | Icône, menu, mini-menu dessiné en GDI (#174), états | Shell |
 | `ui` | Processus séparé `applinker-ui.exe`, lancé à l'ouverture, terminé à la fermeture | WebView (hors résident) |
 | `ipc` | Protocole résident ⇄ UI (pipe nommé restreint à l'utilisateur) | Pipe |
 | `logging` | Journal borné, rotation | Disque |

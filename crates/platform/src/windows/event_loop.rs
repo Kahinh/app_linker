@@ -25,6 +25,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 
+use super::flyout::{self, MSG_FLYOUT};
 use super::monitor::Monitor;
 use super::pipe::{MSG_PIPE, PipeServer};
 use super::placement::Placer;
@@ -48,6 +49,8 @@ struct Context<'a> {
     hotkeys: usize,
     /// Fenêtres attendues pour être placées (#69) ; vide au repos.
     placer: Placer,
+    /// Mini-menu affiché (#174) ; absent au repos.
+    flyout: Option<HWND>,
 }
 
 /// Services système offerts au résident (voir [`System`]).
@@ -166,6 +169,7 @@ pub fn run(handler: &mut dyn ShellHandler) -> Result<(), Error> {
         shell_hook,
         hotkeys: 0,
         placer: Placer::default(),
+        flyout: None,
     };
     let ptr: *mut Context = &raw mut ctx;
     // SAFETY: `ctx` vit jusqu'à la fin de cette fonction et n'est plus accédé que par `ptr` ;
@@ -185,7 +189,10 @@ pub fn run(handler: &mut dyn ShellHandler) -> Result<(), Error> {
     super::system::trim_working_set();
     let result = pump();
     unsubscribe(hwnd);
-    with_context(ptr, |ctx| ctx.tray.remove(hwnd));
+    with_context(ptr, |ctx| {
+        close_flyout(ctx);
+        ctx.tray.remove(hwnd);
+    });
     // SAFETY: on retire le pointeur avant que `ctx` ne soit détruit.
     unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0) };
     // SAFETY: fenêtre créée par ce thread.
@@ -284,13 +291,11 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             DEFERRED.with_borrow_mut(|queue| queue.push_back((msg, wparam, lparam)));
         }
     } else {
-        if msg == MSG_TRAY && matches!(tray::click(lparam), Some(Click::Menu)) {
-            // Le menu a sa propre boucle modale, qui rappelle cette procédure :
-            // aucune référence à `Context` n'est tenue pendant son affichage.
-            let view = with_context(ptr, |ctx| ctx.handler.view());
-            if let Some(event) = tray::show_menu(hwnd, &view) {
-                with_context(ptr, |ctx| dispatch(hwnd, ctx, event));
-            }
+        let click = (msg == MSG_TRAY).then(|| tray::click(lparam)).flatten();
+        if let Some(Click::Menu) = click {
+            show_menu(hwnd, ptr);
+        } else if let Some(Click::Flyout { keyboard }) = click {
+            show_flyout(hwnd, ptr, keyboard);
         } else {
             with_context(ptr, |ctx| route(hwnd, ctx, msg, wparam, lparam));
         }
@@ -298,6 +303,60 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
     }
     // SAFETY: transmission inchangée ; sans effet pour nos messages privés.
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+}
+
+/// Menu contextuel de l'icône. Il a sa propre boucle modale, qui rappelle cette procédure :
+/// aucune référence à `Context` n'est tenue pendant son affichage.
+fn show_menu(hwnd: HWND, ptr: *mut Context) {
+    let view = with_context(ptr, |ctx| {
+        close_flyout(ctx);
+        ctx.handler.view()
+    });
+    if let Some(event) = tray::show_menu(hwnd, &view) {
+        with_context(ptr, |ctx| dispatch(hwnd, ctx, event));
+    }
+}
+
+/// Mini-menu au clic sur l'icône (#174) ; le menu contextuel si le résident n'en fournit pas.
+fn show_flyout(hwnd: HWND, ptr: *mut Context, keyboard: bool) {
+    let (view, shown) = with_context(ptr, |ctx| {
+        let shown = ctx.flyout.is_some_and(flyout::is_open);
+        (ctx.handler.flyout(), shown)
+    });
+    // SAFETY: fonction sans paramètre.
+    let now = unsafe { GetTickCount64() };
+    // Déjà ouvert (clavier : la sélection est parfois notifiée deux fois) ou fermé à l'instant
+    // par ce même clic sur l'icône : rien à rouvrir.
+    if shown || flyout::just_closed(now) {
+        return;
+    }
+    let Some(view) = view else {
+        show_menu(hwnd, ptr);
+        return;
+    };
+    let opened = flyout::show(hwnd, view, keyboard);
+    with_context(ptr, |ctx| ctx.flyout = opened);
+}
+
+fn close_flyout(ctx: &mut Context) {
+    if let Some(window) = ctx.flyout.take() {
+        flyout::close(window);
+    }
+}
+
+/// Contenu du mini-menu après un événement (état d'un dossier, pause, profil).
+fn refresh_flyout(ctx: &mut Context) {
+    let Some(window) = ctx.flyout else {
+        return;
+    };
+    if !flyout::is_open(window) {
+        ctx.flyout = None;
+        return;
+    }
+    match ctx.handler.flyout() {
+        Some(view) => flyout::update(window, view),
+        None => close_flyout(ctx),
+    }
 }
 
 /// Pipe indisponible (nom pris par un autre compte, échec) : nouvelle tentative au réveil
@@ -318,7 +377,16 @@ fn revive_pipe(ctx: &mut Context) {
 fn route(hwnd: HWND, ctx: &mut Context, msg: u32, wparam: WPARAM, lparam: LPARAM) {
     let event = match msg {
         MSG_OPEN => Some(ShellEvent::Open),
-        MSG_TRAY => matches!(tray::click(lparam), Some(Click::Open)).then_some(ShellEvent::Open),
+        MSG_TRAY if matches!(tray::click(lparam), Some(Click::Open)) => {
+            close_flyout(ctx);
+            Some(ShellEvent::Open)
+        }
+        MSG_FLYOUT => {
+            for event in flyout::take_events() {
+                dispatch(hwnd, ctx, event);
+            }
+            None
+        }
         MSG_WAIT_DONE => ctx.monitor.on_wait_done(wparam.0, lparam.0 != 0),
         MSG_PIPE => {
             answer(hwnd, ctx);
@@ -338,16 +406,15 @@ fn route(hwnd: HWND, ctx: &mut Context, msg: u32, wparam: WPARAM, lparam: LPARAM
             revive_pipe(ctx);
             Some(ShellEvent::Reconcile { startup: false })
         }
-        // Thème, échelle ou définition changés : l'icône est redessinée (couleur, taille).
         WM_DISPLAYCHANGE | WM_DPICHANGED => {
-            ctx.tray.reload(hwnd, ctx.handler.status());
+            on_appearance_changed(hwnd, ctx);
             None
         }
         WM_SETTINGCHANGE
             if tray::is_theme_change(lparam)
                 || wparam.0 == SPI_SETLOGICALDPIOVERRIDE.0 as usize =>
         {
-            ctx.tray.reload(hwnd, ctx.handler.status());
+            on_appearance_changed(hwnd, ctx);
             None
         }
         WM_HOTKEY => super::environment::place_of(wparam.0, ctx.hotkeys).map(ShellEvent::Hotkey),
@@ -373,6 +440,13 @@ fn route(hwnd: HWND, ctx: &mut Context, msg: u32, wparam: WPARAM, lparam: LPARAM
     }
 }
 
+/// Thème, échelle ou définition changés : l'icône est redessinée (couleur, taille) et le
+/// mini-menu, dessiné pour l'ancien affichage, est fermé.
+fn on_appearance_changed(hwnd: HWND, ctx: &mut Context) {
+    close_flyout(ctx);
+    ctx.tray.reload(hwnd, ctx.handler.status());
+}
+
 fn dispatch(hwnd: HWND, ctx: &mut Context, event: ShellEvent) {
     let mut services = Services {
         hwnd,
@@ -383,7 +457,10 @@ fn dispatch(hwnd: HWND, ctx: &mut Context, event: ShellEvent) {
     match ctx.handler.on_event(event, &mut services) {
         // SAFETY: fin de la boucle de messages de ce thread.
         Flow::Exit => unsafe { PostQuitMessage(0) },
-        Flow::Continue => ctx.tray.refresh(hwnd, ctx.handler.status()),
+        Flow::Continue => {
+            ctx.tray.refresh(hwnd, ctx.handler.status());
+            refresh_flyout(ctx);
+        }
     }
 }
 
@@ -404,6 +481,7 @@ fn answer(hwnd: HWND, ctx: &mut Context) {
     let (response, flow) = ctx.handler.on_request(&request, &mut services);
     pipe.reply(&response);
     ctx.tray.refresh(hwnd, ctx.handler.status());
+    refresh_flyout(ctx);
     if flow == Flow::Exit {
         log::info!("arrêt demandé par un client du pipe");
         // SAFETY: appel sans paramètre pointeur, sur le thread de la boucle.

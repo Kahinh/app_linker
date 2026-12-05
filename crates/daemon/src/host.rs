@@ -4,8 +4,7 @@
 //! « Ouvrir » lance `applinker-ui.exe` (à côté du résident), créée à la demande et détruite
 //! à sa fermeture ; à défaut, le dossier de configuration s'ouvre dans l'Explorateur.
 
-use std::path::PathBuf;
-use std::process::Command;
+use std::path::{Path, PathBuf};
 
 use applinker_config::ConfigStore;
 use applinker_core::{Config, FolderId, ProfileId};
@@ -126,7 +125,7 @@ impl DesktopHost {
         if !ui.is_file() {
             return Ok(false);
         }
-        Command::new(ui).args(args).spawn()?;
+        start(&ui, args)?;
         Ok(true)
     }
 
@@ -139,9 +138,18 @@ impl DesktopHost {
             return Ok(());
         };
         std::fs::create_dir_all(dir)?;
-        Command::new(applinker_platform::explorer())
-            .arg(dir)
-            .spawn()
-            .map(drop)
+        start(&applinker_platform::explorer(), &[&dir.to_string_lossy()])
     }
+}
+
+/// Lance un programme sans le suivre.
+#[cfg(windows)]
+fn start(exe: &Path, args: &[&str]) -> std::io::Result<()> {
+    let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+    applinker_platform::spawn(&exe.to_string_lossy(), &args).map_err(std::io::Error::other)
+}
+
+#[cfg(not(windows))]
+fn start(exe: &Path, args: &[&str]) -> std::io::Result<()> {
+    std::process::Command::new(exe).args(args).spawn().map(drop)
 }

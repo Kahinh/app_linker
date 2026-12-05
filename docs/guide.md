@@ -78,7 +78,11 @@ Le crayon d'une app ouvre ses options :
 « Fichier introuvable » signale une app désinstallée ou déplacée : modifiez son fichier ou retirez-la.
 
 ## Zone de notification
-L'icône d'App Linker reste dans la zone de notification (au besoin, derrière la flèche des icônes cachées). Son menu suffit au quotidien, sans ouvrir la fenêtre :
+L'icône d'App Linker reste dans la zone de notification (au besoin, derrière la flèche des icônes cachées).
+
+**Un clic** sur l'icône ouvre le mini-menu, aussitôt : l'état d'App Linker, vos dossiers activés avec leurs apps, leur état (« 2 / 2 en cours ») et un bouton **Ouvrir** ou **Fermer** chacun, le profil actif, **Suspendre** / **Reprendre** et **Ouvrir App Linker**. Il se ferme dès que vous cliquez ailleurs ou appuyez sur Échap ; au clavier, Tab passe d'un bouton à l'autre et Entrée agit. Les dossiers en ouverture manuelle seulement portent la mention *manuel*.
+
+**Un clic droit** ouvre le menu classique, qui fait de même en texte :
 - **Ouvrir App Linker** (ou un double-clic sur l'icône) ;
 - une action par dossier activé, d'après ce qui est **réellement ouvert** en ce moment, que vous ayez ouvert les apps vous-même ou depuis le menu :
 
