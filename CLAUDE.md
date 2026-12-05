@@ -62,7 +62,7 @@ cargo deny --locked check                                 # licences, doublons, 
 npx -y jscpd@5.4.3 --config .jscpd.json                   # duplication (≤ 2 %)
 python3 tools/codegraph.py [--check]                      # graphe réel des crates → docs/codegraph.md
 node tools/render-tray-icons.js                           # icônes tray PNG depuis docs/design/icons
-node tools/render-app-icon.js                             # icône de l'interface (ICO/PNG)
+node tools/render-app-icon.js                             # icône de l'app (interface, installateur, applinker.exe)
 node tools/screenshots.js                                 # captures de la doc (docs/images), après le build de ui
 node tools/tokens.js [--check]                            # ui/src/lib/tokens.css depuis docs/design/tokens.json
 (cd ui && npm ci && npm run check && npm test && npm run build)   # interface : types, tests, build

@@ -1,7 +1,9 @@
-// Rend l'icône de l'app (docs/design/icons/app-icon.svg) pour l'interface Tauri :
-// ui/src-tauri/icons/icon.png (256 px) et icon.ico (16 à 256 px, images PNG).
+// Rend l'icône de l'app (docs/design/icons/app-icon.svg) : ui/src-tauri/icons/icon.png (256 px)
+// et icon.ico (16 à 256 px, images PNG) pour l'interface, et la même icône pour le résident
+// (crates/daemon/assets/applinker.ico, intégrée à applinker.exe par son build.rs).
 // Usage : node tools/render-app-icon.js   (Playwright + Chromium requis)
 const { chromium } = require('playwright');
+const { pack } = require('./png-pack');
 const fs = require('fs');
 const path = require('path');
 
@@ -9,6 +11,9 @@ const ROOT = path.join(__dirname, '..');
 const SVG = fs.readFileSync(path.join(ROOT, 'docs', 'design', 'icons', 'app-icon.svg'), 'utf8');
 const OUT = path.join(ROOT, 'ui', 'src-tauri', 'icons');
 const SIZES = [16, 20, 24, 32, 40, 48, 64, 256];
+// Le résident a un budget de taille (perf-budget) : pas de 256 px, Windows agrandit le 64 px
+// là où il en faudrait (grandes icônes de l'Explorateur seulement).
+const RESIDENT_MAX = 64;
 
 /** Fichier ICO dont chaque image est un PNG (format accepté depuis Windows Vista). */
 function ico(images) {
@@ -39,10 +44,13 @@ function ico(images) {
     await page.setContent(
       `<style>html,body{margin:0;background:transparent}svg{display:block;width:${size}px;height:${size}px}</style>${SVG}`,
     );
-    images.push({ size, png: await page.screenshot({ omitBackground: true }) });
+    images.push({ size, png: pack(await page.screenshot({ omitBackground: true })) });
   }
   await browser.close();
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(path.join(OUT, 'icon.ico'), ico(images));
+  const resident = path.join(ROOT, 'crates', 'daemon', 'assets');
+  fs.mkdirSync(resident, { recursive: true });
+  fs.writeFileSync(path.join(resident, 'applinker.ico'), ico(images.filter((i) => i.size <= RESIDENT_MAX)));
   fs.writeFileSync(path.join(OUT, 'icon.png'), images[images.length - 1].png);
 })();
