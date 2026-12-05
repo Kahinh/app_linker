@@ -8,6 +8,7 @@ use applinker_core::engine::{
 use applinker_core::placement::PlacementTarget;
 use applinker_core::trigger::Hotkey;
 use applinker_core::{AppId, Config, FolderId, LaunchTarget, LinksWindow, ProfileId};
+use applinker_platform::flyout::FlyoutView;
 use applinker_platform::links::Request;
 use applinker_platform::placement::Request as PlaceRequest;
 use applinker_platform::shell::{
@@ -18,6 +19,7 @@ use applinker_platform::shell::{
 use applinker_ipc::ActivityKind;
 
 use crate::activity::Journal;
+use crate::flyout;
 use crate::launched;
 use crate::menu;
 use crate::strings::Strings;
@@ -581,6 +583,15 @@ impl<H: Host> ShellHandler for Resident<H> {
             profiles_label: s.profiles.to_owned(),
             profiles: menu::profiles(&self.engine),
         }
+    }
+
+    fn flyout(&self) -> Option<FlyoutView> {
+        Some(flyout::view(
+            &self.engine,
+            self.strings,
+            self.state(),
+            self.open_count(),
+        ))
     }
 
     fn on_request(&mut self, request: &[u8], system: &mut dyn System) -> (Vec<u8>, Flow) {

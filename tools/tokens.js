@@ -1,4 +1,5 @@
-// Génère ui/src/lib/tokens.css depuis docs/design/tokens.json (source unique des valeurs).
+// Génère ui/src/lib/tokens.css et crates/platform/src/palette.rs (couleurs du mini-menu natif)
+// depuis docs/design/tokens.json (source unique des valeurs).
 // Usage : node tools/tokens.js [--check]   (--check : échoue si le fichier n'est pas à jour)
 const fs = require('fs');
 const path = require('path');
@@ -6,6 +7,7 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const SRC = path.join(ROOT, 'docs', 'design', 'tokens.json');
 const OUT = path.join(ROOT, 'ui', 'src', 'lib', 'tokens.css');
+const RUST = path.join(ROOT, 'crates', 'platform', 'src', 'palette.rs');
 
 const tokens = JSON.parse(fs.readFileSync(SRC, 'utf8'));
 
@@ -72,14 +74,67 @@ ${dark.join('\n')}
 }
 `;
 
+/** `#RRGGBB[AA]` → [r, g, b, a]. */
+function rgba(hex) {
+  const n = hex.slice(1);
+  const byte = (i) => parseInt(n.slice(i, i + 2), 16);
+  return [byte(0), byte(2), byte(4), n.length === 8 ? byte(6) / 255 : 1];
+}
+
+/**
+ * Couleurs opaques `0xRRGGBB` pour le dessin GDI, qui ignore la transparence : une couleur
+ * translucide est mélangée à l'avance au fond du mini-menu (`bg-layer`).
+ */
+function palette(theme) {
+  const group = tokens.color[theme];
+  const [br, bg, bb] = rgba(group['bg-layer'].$value);
+  return Object.entries(group)
+    .filter(([name]) => !name.startsWith('$'))
+    .map(([name, token]) => {
+      const [r, g, b, a] = rgba(token.$value);
+      const mix = (c, under) => Math.round(c * a + under * (1 - a));
+      const hex = [mix(r, br), mix(g, bg), mix(b, bb)].map((c) => c.toString(16).padStart(2, '0')).join('');
+      return `    ${name.replace(/-/g, '_')}: 0x${hex.toUpperCase()},`;
+    });
+}
+
+const fields = Object.keys(tokens.color.light)
+  .filter((name) => !name.startsWith('$'))
+  .map((name) => `    pub ${name.replace(/-/g, '_')}: u32,`);
+const rust = `// Généré par tools/tokens.js depuis docs/design/tokens.json : ne pas modifier à la main.
+//! Couleurs du design system pour le dessin natif (mini-menu, #174), en \`0xRRGGBB\` opaque :
+//! les couleurs translucides sont déjà mélangées au fond \`bg_layer\`.
+
+/// Une couleur par token \`color.*\`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Palette {
+${fields.join('\n')}
+}
+
+pub const LIGHT: Palette = Palette {
+${palette('light').join('\n')}
+};
+
+pub const DARK: Palette = Palette {
+${palette('dark').join('\n')}
+};
+`;
+
+const outputs = [
+  [OUT, css],
+  [RUST, rust],
+];
+
 if (process.argv.includes('--check')) {
-  const current = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : '';
-  if (current !== css) {
-    console.error('ui/src/lib/tokens.css n\'est pas à jour : lancer node tools/tokens.js');
+  const stale = outputs.filter(([file, text]) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '') !== text);
+  if (stale.length) {
+    console.error(`${stale.map(([f]) => path.relative(ROOT, f)).join(', ')} pas à jour : lancer node tools/tokens.js`);
     process.exit(1);
   }
 } else {
-  fs.mkdirSync(path.dirname(OUT), { recursive: true });
-  fs.writeFileSync(OUT, css);
-  console.log(`écrit : ${path.relative(ROOT, OUT)}`);
+  for (const [file, text] of outputs) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+    console.log(`écrit : ${path.relative(ROOT, file)}`);
+  }
 }

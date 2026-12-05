@@ -37,12 +37,18 @@ const CMD_FOLDER: usize = 0x100;
 /// Ce que demande un clic sur l'icône (NOTIFYICON_VERSION_4 : événement dans le mot bas de `lparam`).
 pub(super) enum Click {
     Open,
+    /// Mini-menu (#174) ; `keyboard` : ouvert au clavier, le focus va au premier bouton.
+    Flyout {
+        keyboard: bool,
+    },
     Menu,
 }
 
 pub(super) fn click(lparam: LPARAM) -> Option<Click> {
     match (lparam.0 & 0xFFFF) as u32 {
-        WM_LBUTTONDBLCLK | NIN_KEYSELECT | NIN_BALLOONUSERCLICK => Some(Click::Open),
+        WM_LBUTTONDBLCLK | NIN_BALLOONUSERCLICK => Some(Click::Open),
+        NIN_SELECT => Some(Click::Flyout { keyboard: false }),
+        NIN_KEYSELECT => Some(Click::Flyout { keyboard: true }),
         WM_CONTEXTMENU => Some(Click::Menu),
         _ => None,
     }

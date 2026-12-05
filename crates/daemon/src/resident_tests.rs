@@ -1136,3 +1136,65 @@ fn windows_are_arranged_except_the_triggers_and_the_links_window_follows_its_bro
         "Dofus, ouvert par l'utilisateur, ne bouge pas mais passe au premier plan"
     );
 }
+
+#[test]
+fn flyout_shows_each_enabled_folder_with_its_state_and_action() {
+    use applinker_platform::flyout::{RowAction, Tone};
+    let mut cfg = config();
+    let mut off = cfg.folders[0].clone();
+    off.id = FolderId("off".into());
+    off.enabled = false;
+    cfg.folders.push(off);
+    cfg.folders[0].auto_launch = false;
+    cfg.folders[0].hotkey = Some("Ctrl+Alt+D".into());
+    let mut r = resident(cfg);
+    let mut sys = Fake::default();
+    let closed = r.flyout().unwrap_or_else(|| unreachable!());
+    assert_eq!(closed.status, "Actif · aucun dossier ouvert");
+    assert_eq!(
+        closed.rows.len(),
+        1,
+        "le dossier désactivé n'a pas de ligne"
+    );
+    assert_eq!(closed.note, "1 dossier désactivé");
+    let row = &closed.rows[0];
+    assert_eq!((row.state.as_str(), row.tone), ("2 apps", Tone::Neutral));
+    assert_eq!(
+        (row.action, row.action_label.as_str()),
+        (Some(RowAction::Open), "Ouvrir")
+    );
+    assert_eq!(row.badge.as_deref(), Some("manuel"));
+    assert_eq!(row.hotkey, "Ctrl+Alt+D");
+    assert_eq!(row.apps[0].exe.as_deref(), Some(DOFUS));
+
+    r.on_event(
+        ShellEvent::Folder {
+            folder: FolderId("f".into()),
+            order: FolderOrder::Open,
+        },
+        &mut sys,
+    );
+    // Le système simulé lance aussitôt : le dossier est ouvert.
+    let open = r.flyout().unwrap_or_else(|| unreachable!());
+    assert_eq!(open.status, "Actif · 1 dossier ouvert");
+    let row = &open.rows[0];
+    assert_eq!(
+        (row.state.as_str(), row.tone),
+        ("2 / 2 en cours", Tone::Running)
+    );
+    assert_eq!(
+        (row.action, row.action_label.as_str()),
+        (Some(RowAction::Close), "Fermer")
+    );
+}
+
+#[test]
+fn paused_flyout_explains_and_greys_actions() {
+    let mut r = resident(config());
+    let mut sys = Fake::default();
+    r.on_event(ShellEvent::TogglePause, &mut sys);
+    let view = r.flyout().unwrap_or_else(|| unreachable!());
+    assert!(view.paused && view.banner.is_some());
+    assert_eq!(view.pause_label, "Reprendre");
+    assert!(!view.rows[0].enabled);
+}

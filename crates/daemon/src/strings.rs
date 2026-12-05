@@ -1,5 +1,7 @@
 //! Textes du menu de notification (glossaire : `docs/design/glossaire.md`).
 
+use crate::flyout::{self, FlyoutStrings};
+
 /// Textes dans une langue.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Strings {
@@ -41,6 +43,8 @@ pub struct Strings {
     /// Raccourci global refusé par Windows (`{}` = raccourcis).
     pub hotkey_taken: &'static str,
     pub hotkey_taken_body: &'static str,
+    /// Mini-menu de la zone de notification (#174).
+    pub flyout: &'static FlyoutStrings,
 }
 
 impl Strings {
@@ -84,6 +88,7 @@ pub const FR: Strings = Strings {
     links_fallback_body: "Navigateur introuvable : {}. Choisissez-en un autre dans App Linker.",
     hotkey_taken: "Raccourci indisponible",
     hotkey_taken_body: "{} est déjà utilisé par une autre app. Choisissez-en un autre dans App Linker.",
+    flyout: &flyout::FR,
 };
 
 pub const EN: Strings = Strings {
@@ -115,6 +120,7 @@ pub const EN: Strings = Strings {
     links_fallback_body: "Browser not found: {}. Choose another one in App Linker.",
     hotkey_taken: "Shortcut unavailable",
     hotkey_taken_body: "{} is already used by another app. Choose another one in App Linker.",
+    flyout: &flyout::EN,
 };
 
 /// Choisit la langue : réglage explicite (`fr`, `en`) ou langue du système.

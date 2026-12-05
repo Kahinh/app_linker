@@ -7,6 +7,7 @@ mod catalog;
 mod discover;
 mod environment;
 mod event_loop;
+mod flyout;
 mod instance;
 mod launch;
 mod monitor;
