@@ -2,6 +2,16 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
+## [1.0.0] — 2026-12-06
+
+Première version stable : tout ce qu'apportent les versions candidates 1.0.0-rc.1 à rc.3, plus la recherche de mise à jour à la demande.
+
+### Ajouté
+- **Rechercher une mise à jour** dans Paramètres › À propos : App Linker indique s'il est à jour ou quelle version est disponible, puis **Installer et redémarrer** l'installe et rouvre l'interface. Refusé tant qu'un dossier se ferme.
+
+### Corrigé
+- **Mise à jour automatique** : les versions 1.0.0-rc.x ne se mettaient jamais à jour, car elles étaient publiées en préversion et le flux de mise à jour ne lit que la dernière version stable. Elles passent à la 1.0.0 au prochain démarrage.
+
 ## [1.0.0-rc.3] — 2026-12-05
 
 Troisième version candidate à la V1.0 : un vrai mini-menu dans la zone de notification et un logo.
