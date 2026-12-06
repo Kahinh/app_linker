@@ -47,7 +47,7 @@ Une App possède deux facettes (voir skill `app-compat` et l'inventaire [`compat
 | `cascade` | booléen (#66) | `false` |
 | `conditions` | `hours {from,to}` (minutes, fin exclue, peut passer minuit), `days` (1 = lundi … 7), `onAcPower`, `externalDisplay` (#66) | aucune |
 | `hotkey` | `Ctrl+Alt+D` : Ctrl, Alt ou Win obligatoire, touche A–Z, 0–9 ou F1–F24 (#66) | aucun |
-| `placements` | par fenêtre (`target` : `{app}` ou `links`) : `display` (identifiant stable), `zone` (`full`, moitiés, quarts, tiers ou `{custom:{x,y,w,h}}` en millièmes de la zone de travail), `state` (`normal`, `maximized`, `minimized`) (#69) | aucun |
+| `placements` | par fenêtre (`target` : `{app}` ou `links`) : `display` (identifiant stable), `zone` (`full`, moitiés, quarts, tiers ou `{custom:{x,y,w,h}}` en millièmes de la zone de travail), `state` (`normal`, `maximized`, `minimized`, `hidden` : fenêtre masquée, l'app reste joignable par son icône de notification) (#69) | aucun |
 | `foreground` | id d'App du dossier, mise au premier plan une fois tout ouvert (#160) | aucune |
 
 Racine : `profiles` (liste `{id, name, apps?, links?, folders?}`) et `activeProfile` (#159), absents avec un seul profil.
