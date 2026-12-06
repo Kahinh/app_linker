@@ -13,16 +13,16 @@ use windows::Win32::Graphics::Gdi::{
     MONITOR_DEFAULTTONEAREST, MONITORINFO, MONITORINFOEXW, MonitorFromWindow,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EDD_GET_DEVICE_INTERFACE_NAME, EnumWindows, GW_OWNER, GWL_EXSTYLE, GetWindow, GetWindowLongW,
-    GetWindowPlacement, GetWindowRect, GetWindowThreadProcessId, HWND_TOP, IsIconic,
-    IsWindowVisible, IsZoomed, KillTimer, MONITORINFOF_PRIMARY, SW_HIDE, SW_SHOWMAXIMIZED,
-    SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    SetForegroundWindow, SetTimer, SetWindowPlacement, SetWindowPos, ShowWindow, WINDOWPLACEMENT,
-    WS_EX_TOOLWINDOW,
+    EDD_GET_DEVICE_INTERFACE_NAME, EnumWindows, GWL_EXSTYLE, GetWindowLongW, GetWindowPlacement,
+    GetWindowRect, GetWindowThreadProcessId, HWND_TOP, IsIconic, IsZoomed, KillTimer,
+    MONITORINFOF_PRIMARY, SW_HIDE, SW_SHOWMAXIMIZED, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetTimer,
+    SetWindowPlacement, SetWindowPos, ShowWindow, WINDOWPLACEMENT, WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, PCWSTR};
 
 use super::process::Process;
+use super::window::is_app_window;
 use crate::placement::{Display, Request, file_name, resolve};
 
 /// Fin de l'attente des fenêtres d'un placement.
@@ -99,7 +99,7 @@ impl Placer {
 
     /// Nouvelle fenêtre de premier niveau (shell hook) : est-ce l'une de celles attendues ?
     pub fn on_window_created(&mut self, hwnd: HWND, window: HWND) {
-        if self.pending.is_empty() || !is_main_window(window) {
+        if self.pending.is_empty() || !is_app_window(window) {
             return;
         }
         let Some(name) = image_name(window) else {
@@ -358,7 +358,7 @@ pub fn window_layout(names: &[String]) -> Option<(Display, Rect, WindowState)> {
     Some((display, rect, state))
 }
 
-/// Fenêtres principales des processus portant l'un de ces noms d'image.
+/// Fenêtres d'app des processus portant l'un de ces noms d'image.
 fn windows_of(names: &[String]) -> Vec<HWND> {
     struct Search<'a> {
         names: &'a [String],
@@ -367,7 +367,7 @@ fn windows_of(names: &[String]) -> Vec<HWND> {
     extern "system" fn visit(window: HWND, lparam: LPARAM) -> BOOL {
         // SAFETY: `lparam` pointe la `Search` de l'appelant, vivante pendant l'énumération.
         let search = unsafe { &mut *(lparam.0 as *mut Search) };
-        if is_main_window(window) && image_name(window).is_some_and(|n| search.names.contains(&n)) {
+        if is_app_window(window) && image_name(window).is_some_and(|n| search.names.contains(&n)) {
             search.found.push(window);
         }
         BOOL(1)
@@ -379,12 +379,6 @@ fn windows_of(names: &[String]) -> Vec<HWND> {
     // SAFETY: rappel synchrone ; `search` survit à l'appel.
     let _ = unsafe { EnumWindows(Some(visit), LPARAM((&raw mut search) as isize)) };
     search.found
-}
-
-/// Fenêtre de premier niveau visible et sans propriétaire.
-fn is_main_window(window: HWND) -> bool {
-    // SAFETY: lectures sur une fenêtre fournie par Windows.
-    unsafe { IsWindowVisible(window).as_bool() && GetWindow(window, GW_OWNER).is_err() }
 }
 
 fn image_name(window: HWND) -> Option<String> {
