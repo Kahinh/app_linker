@@ -261,6 +261,13 @@ impl<H: Host> Resident<H> {
                 }
             }
             Command::OpenLinks(folder) => self.open_links(&folder, system),
+            Command::CloseLinks(folder) => {
+                // Fenêtre déjà fermée par l'utilisateur, ou jamais ouverte : rien à faire.
+                let closed = system.close_links_window(&folder);
+                if closed > 0 {
+                    log::info!("fermeture des liens de « {} »", folder.0);
+                }
+            }
             Command::Arrange { folder, trigger } => self.arrange(&folder, trigger.as_ref(), system),
             Command::Notify(_) => {} // regroupées par `run`
         }
@@ -344,6 +351,9 @@ impl<H: Host> Resident<H> {
             .iter()
             .map(|exe| applinker_platform::placement::file_name(exe))
             .collect();
+        if folder.links_window == LinksWindow::Dedicated && !self.link_browsers.is_empty() {
+            system.expect_links_window(&folder.id, &self.link_browsers, LINKS_WAIT_MS);
+        }
         let s = self.strings;
         let notice = if let Some(failure) = &outcome.failure {
             log::warn!("liens de « {} » non ouverts : {failure}", folder.name);

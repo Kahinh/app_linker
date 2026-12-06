@@ -10,6 +10,7 @@ mod event_loop;
 mod flyout;
 mod instance;
 mod launch;
+mod link_windows;
 mod monitor;
 mod pipe;
 mod placement;

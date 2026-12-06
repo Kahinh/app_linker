@@ -349,12 +349,12 @@ fn main_app_drives_linked_app_end_to_end() {
         "Principale",
         pinger("drive", "al-drive-main.exe", "3"),
     );
-    let mut linked = App::new(
+    // Sans fenêtre : arrêtée d'office, ce qu'App Linker fait par défaut pour ce qu'il a ouvert.
+    let linked = App::new(
         "linked",
         "Liée",
         pinger("drive", "al-drive-linked.exe", "60"),
     );
-    linked.force_kill = true; // sans fenêtre : seule la fermeture forcée est possible
     let seen = Scenario {
         name: "drive",
         config: folder_of(main, linked),
@@ -406,17 +406,18 @@ fn app_with_a_window_closes_cleanly() {
 }
 
 #[test]
-fn app_refusing_to_close_is_left_open_without_force_kill() {
+fn app_refusing_to_close_is_left_open_when_its_force_kill_is_off() {
     let main = App::new(
         "main",
         "Principale",
         fakeapp("refuse", "al-refuse-main.exe", &["--exit-after", "2500"]),
     );
-    let linked = App::new(
+    let mut linked = App::new(
         "linked",
         "Liée",
         fakeapp("refuse", "al-refuse-linked.exe", &["--refuse-close"]),
     );
+    linked.force_kill = false;
     let seen = Scenario {
         name: "refuse",
         config: folder_of(main, linked),
@@ -427,23 +428,22 @@ fn app_refusing_to_close_is_left_open_without_force_kill() {
     .run();
     assert!(
         seen.survives("al-refuse-linked.exe"),
-        "l'app qui refuse reste ouverte : on ne force jamais sans l'accord de l'utilisateur"
+        "l'app qui refuse reste ouverte : l'utilisateur a désactivé son arrêt"
     );
 }
 
 #[test]
-fn app_refusing_to_close_is_stopped_with_force_kill() {
+fn app_refusing_to_close_is_stopped_by_default() {
     let main = App::new(
         "main",
         "Principale",
         fakeapp("force", "al-force-main.exe", &["--exit-after", "2500"]),
     );
-    let mut linked = App::new(
+    let linked = App::new(
         "linked",
         "Liée",
         fakeapp("force", "al-force-linked.exe", &["--refuse-close"]),
     );
-    linked.force_kill = true;
     let seen = Scenario {
         name: "force",
         config: folder_of(main, linked),

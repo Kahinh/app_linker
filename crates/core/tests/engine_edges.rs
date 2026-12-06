@@ -37,7 +37,7 @@ fn an_app_appearing_after_its_folder_closed_is_closed_at_once() {
         vec![b],
         "sans dossier pour le fermer plus tard, il est refermé aussitôt"
     );
-    assert!(matches!(out[..], [Command::Close { force: false, .. }]));
+    assert!(matches!(out[..], [Command::Close { force: true, .. }]));
 }
 
 #[test]

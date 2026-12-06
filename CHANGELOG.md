@@ -4,6 +4,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [Se
 
 ## [1.0.1] — 2026-12-06
 
+### Modifié
+- **Fermer un dossier ferme vraiment ses apps** : une app ouverte par App Linker qui ne se ferme pas d'elle-même est arrêtée 10 s après la demande de fermeture, ou tout de suite si elle n'a plus de fenêtre (réduite dans la zone de notification, « Masquée »). Jamais pendant qu'elle vous pose une question (« Enregistrer ? »), et jamais une app que vous avez ouverte vous-même. Désactivable par app : « Arrêter l'app si elle ne se ferme pas » (#182).
+- **La fenêtre des liens se ferme avec le dossier** quand ils s'ouvrent dans une nouvelle fenêtre. Déjà fermée par vous : rien n'est fait. Des onglets ajoutés à une fenêtre existante ne sont jamais fermés (#182).
+
 ### Corrigé
 - **Fermeture des apps Tauri** (MapTraveller…) : fermée par son dossier, une telle app restait ouverte, sans fenêtre, impossible à rouvrir ou à fermer. App Linker demandait aussi la fermeture de ses fenêtres techniques invisibles à l'œil. Il ne vise désormais que les fenêtres d'app, comme la croix de la fenêtre. Le placement des fenêtres suit la même règle (#180).
 

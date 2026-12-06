@@ -43,6 +43,7 @@ description: Source de vérité de la sémantique métier d'App Linker - apps, d
 - `all` : aussi les apps du dossier que l'utilisateur avait ouvertes lui-même.
 - Défauts : `all` pour `anyApp` (« fermer tout le groupe » n'a de sens qu'ainsi), `openedByAppLinker` pour `withMain` et `lastTrigger`.
 - Les apps ouvertes par l'utilisateur sont **toujours** fermées proprement (`WM_CLOSE`, l'app peut demander d'enregistrer), jamais tuées, même si `forceKill` est actif.
+- Les apps ouvertes par App Linker sont **arrêtées** si elles ne se ferment pas (`forceKill`, actif par défaut, désactivable par app, #182) : 10 s après `WM_CLOSE`, tout de suite sans fenêtre (réduite dans la zone de notification, masquée) ; jamais pendant qu'elles posent une question (fenêtre principale désactivée par une fenêtre modale). Fermer le dossier ferme ses apps.
 
 Règles de fermeture :
 - **Pas de réaction en chaîne** : pendant qu'un dossier se ferme (état `Closing`), les sorties des apps qu'il ferme ne redéclenchent rien.
@@ -57,7 +58,7 @@ Règles de fermeture :
 - Les liens d'un dossier s'ouvrent **ensemble, une fenêtre par navigateur, un onglet par lien** — jamais une fenêtre par lien.
 - Navigateur choisi désinstallé → repli sur le navigateur par défaut + notification (si les notifications d'erreur sont actives) et journal.
 - `linksWindow` : `dedicated` (nouvelle fenêtre réservée au dossier, défaut) ou `existing` (onglets ajoutés à la fenêtre courante du navigateur).
-- Les liens ne sont jamais fermés. *Non implémenté* : fermer la fenêtre `dedicated` avec le dossier (option expérimentale envisagée : elle fermerait aussi les onglets ajoutés par l'utilisateur), délai par lien, favicons.
+- La fenêtre `dedicated` est reconnue à son apparition (prochaine fenêtre du navigateur dans les 15 s) et fermée avec le dossier (`Command::CloseLinks`, #182), onglets ajoutés par l'utilisateur compris ; déjà fermée, rien n'est fait. Les onglets ajoutés à une fenêtre `existing` ne sont jamais fermés. *Non implémenté* : délai par lien, favicons.
 - Un lien ne déclenche jamais un dossier.
 
 ## Placement des fenêtres (#69) et premier plan (#160)

@@ -30,8 +30,8 @@ description: Patterns Windows sûrs et sobres pour App Linker - détection des p
 ## Fermeture
 1. `EnumWindows` → fenêtres top-level visibles du PID → `PostMessageW(WM_CLOSE)`.
 2. Attendre la fin sur le handle jusqu'à `closeDelay`.
-3. `TerminateProcess` **uniquement** si `forceKill` est activé pour ce dossier.
-4. Processus sans fenêtre : pas de fermeture propre possible → ne rien faire sauf `forceKill`.
+3. `TerminateProcess` **uniquement** si `forceKill` est activé pour l'app (défaut) et l'instance ouverte par App Linker, jamais pendant qu'elle attend une réponse de l'utilisateur (`is_asking_user`).
+4. Processus sans fenêtre : pas de fermeture propre possible → arrêt immédiat si `forceKill`, sinon rien.
 
 ## Tray et instance unique
 - `Shell_NotifyIconW` (ou plugin tray de la stack), recréer l'icône sur le message `TaskbarCreated` (redémarrage d'Explorer).

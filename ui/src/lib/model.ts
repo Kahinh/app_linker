@@ -18,6 +18,7 @@ export interface App {
   launch: LaunchTarget;
   detect?: string[];
   startMinimized?: boolean;
+  /** Arrêter l'app ouverte par App Linker si elle ne se ferme pas ; absent = oui (#182). */
   forceKill?: boolean;
   [field: string]: unknown;
 }

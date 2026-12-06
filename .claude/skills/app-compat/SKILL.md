@@ -17,7 +17,7 @@ Une App a deux facettes distinctes (cf. `domain-model`) :
 | Cas | Exemples typiques | Problème | Stratégie |
 |---|---|---|---|
 | **Launcher** | launchers d'éditeurs de jeux, `Update.exe --processStart` (Squirrel) | L'exe lancé quitte vite, le vrai processus a un autre nom | Signature de détection distincte ; fenêtre de grâce après lancement ; « Détecter le bon processus » (#117, livré) : l'interface relance l'app et observe 30 s au plus les nouveaux processus, fenêtrés d'abord, même éditeur ensuite |
-| **Réduit dans le tray** | messageries, clients de jeux | `WM_CLOSE` masque la fenêtre, le processus reste | Fermeture propre impossible → signaler « ne se ferme pas proprement » ; `forceKill` opt-in par app avec avertissement |
+| **Réduit dans le tray** | messageries, clients de jeux | `WM_CLOSE` masque la fenêtre, le processus reste | Fermeture propre impossible → arrêt (`forceKill`, actif par défaut pour ce qu'App Linker a ouvert, désactivable par app, #182) : tout de suite sans fenêtre visible |
 | **Instance unique / hand-off** | navigateurs, éditeurs | Le processus lancé transmet à l'instance existante et quitte | Avant lancement : vérifier la signature ; ne pas considérer la sortie rapide comme un crash |
 | **Store / UWP / MSIX** | apps du Microsoft Store | Pas d'exe lançable directement, chemin dans `WindowsApps` protégé | Lancer par AUMID (`IApplicationActivationManager` ou `explorer shell:AppsFolder\…`), détecter par nom d'image |
 | **Protocole** | `steam://`, `discord://` | Le lanceur est un autre programme | Lancement via `ShellExecute`, signature de détection obligatoire |
