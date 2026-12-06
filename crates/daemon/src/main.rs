@@ -42,7 +42,9 @@ fn run() -> Result<(), applinker_platform::Error> {
     // `--background` : lancement automatique à l'ouverture de session, sans rien afficher.
     let background = args.iter().any(|a| a == "--background");
     // Premier lancement juste après l'installation : l'interface accueille l'utilisateur.
-    let first_run = std::env::var_os("VELOPACK_FIRSTRUN").is_some();
+    // `--open` : relance après une mise à jour demandée depuis l'interface, qui se rouvre.
+    let open_ui =
+        std::env::var_os("VELOPACK_FIRSTRUN").is_some() || args.iter().any(|a| a == "--open");
     let Some(_instance) = platform::SingleInstance::acquire()? else {
         if !background {
             platform::notify_running_instance()?;
@@ -69,7 +71,7 @@ fn run() -> Result<(), applinker_platform::Error> {
     }
     let strings = strings::select(&config.settings.language, platform::prefers_french());
     let mut host = host::DesktopHost { config_dir };
-    if first_run {
+    if open_ui {
         resident::Host::open(&mut host);
     }
     let launched = host.load_launched();

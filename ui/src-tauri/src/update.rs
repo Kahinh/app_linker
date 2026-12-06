@@ -4,6 +4,7 @@
 //! Le résident lance `applinker-ui.exe --update` une fois à son démarrage : ce processus,
 //! sans fenêtre ni WebView, cherche une version plus récente, la télécharge et la fait
 //! appliquer par `Update.exe` (Velopack) une fois sorti, puis App Linker redémarre.
+//! Les Paramètres proposent aussi de chercher et d'installer à la demande.
 //! Confiance : le manifeste `releases.win.json` est refusé si sa signature minisign ne
 //! correspond pas à la clé publique embarquée ; il porte le SHA-256 de chaque paquet, contrôlé
 //! par Velopack avant toute installation.
@@ -14,10 +15,11 @@ use std::time::Duration;
 
 use applinker_ipc::{Phase, Request, Response};
 use base64::Engine as _;
+use serde::Serialize;
 use velopack::bundle::Manifest;
 use velopack::sources::{HttpSource, UpdateSource};
 use velopack::{
-    Error, UpdateCheck, UpdateManager, UpdateOptions, VelopackAsset, VelopackAssetFeed,
+    Error, UpdateCheck, UpdateInfo, UpdateManager, UpdateOptions, VelopackAsset, VelopackAssetFeed,
 };
 
 /// Clé publique de signature des releases (minisign). Rotation : `docs/security.md`.
@@ -38,6 +40,8 @@ const FEED_URL: &str = "http://127.0.0.1:8765/";
 const PACKAGE_ID: &str = "AppLinker.App";
 /// Argument du résident après une mise à jour lancée sans fenêtre : il repart en silence.
 const RESTART_ARGS: [&str; 1] = ["--background"];
+/// Argument du résident après une mise à jour demandée depuis l'interface : il la rouvre.
+const REOPEN_ARGS: [&str; 1] = ["--open"];
 /// Attente d'un dossier en cours de fermeture avant d'appliquer, puis abandon jusqu'au
 /// prochain démarrage : jamais de redémarrage pendant une transition.
 const BUSY_RETRIES: u32 = 10;
@@ -160,6 +164,23 @@ pub fn run_once() {
 }
 
 fn check_and_apply() -> Result<Option<String>, Error> {
+    let manager = manager()?;
+    let Some(update) = find(&manager)? else {
+        return Ok(None);
+    };
+    manager.download_updates(&update, None)?;
+    if !wait_until_idle(BUSY_RETRIES) {
+        log::info!(
+            "mise à jour téléchargée, appliquée au prochain démarrage : dossier en fermeture"
+        );
+        return Ok(None);
+    }
+    let target = &update.TargetFullRelease;
+    manager.wait_exit_then_apply_updates(target, true, true, RESTART_ARGS)?;
+    Ok(Some(target.Version.clone()))
+}
+
+fn manager() -> Result<UpdateManager, Error> {
     let options = UpdateOptions {
         AllowVersionDowngrade: false,
         ExplicitChannel: None,
@@ -168,24 +189,101 @@ fn check_and_apply() -> Result<Option<String>, Error> {
     let source = SignedSource {
         http: HttpSource::new(FEED_URL),
     };
-    let manager = UpdateManager::new(source, Some(options), None)?;
+    UpdateManager::new(source, Some(options), None)
+}
+
+/// Mise à jour proposée par le manifeste signé, si elle est strictement plus récente.
+fn find(manager: &UpdateManager) -> Result<Option<Box<UpdateInfo>>, Error> {
     let UpdateCheck::UpdateAvailable(update) = manager.check_for_updates()? else {
         return Ok(None);
     };
-    let target = update.TargetFullRelease.clone();
+    let target = &update.TargetFullRelease;
     // Anti-rétrogradation (R-U3) : Velopack ne propose déjà qu'une version supérieure.
     if update.IsDowngrade || !is_newer(&target.Version, &manager.get_current_version_as_string()) {
         return Err(Error::Other(format!("version {} refusée", target.Version)));
     }
-    manager.download_updates(&update, None)?;
-    if !wait_until_idle() {
-        log::info!(
-            "mise à jour téléchargée, appliquée au prochain démarrage : dossier en fermeture"
-        );
-        return Ok(None);
+    Ok(Some(update))
+}
+
+/// Résultat de « Rechercher une mise à jour », affiché dans les Paramètres.
+#[derive(Debug, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum Status {
+    UpToDate,
+    Available {
+        version: String,
+    },
+    /// Hors installation (développement, copie portable) : rien à mettre à jour.
+    NotInstalled,
+    /// Réseau, manifeste ou signature : le détail est dans le journal.
+    Failed,
+}
+
+/// Bouton « Rechercher une mise à jour » : même source signée que la recherche au démarrage.
+#[tauri::command]
+pub async fn check_update() -> Status {
+    let found = tauri::async_runtime::spawn_blocking(|| manager().and_then(|m| find(&m)))
+        .await
+        .map_err(|e| Error::Other(e.to_string()));
+    match found.and_then(|found| found) {
+        Ok(Some(update)) => Status::Available {
+            version: update.TargetFullRelease.Version,
+        },
+        Ok(None) => Status::UpToDate,
+        Err(Error::NotInstalled(_)) => Status::NotInstalled,
+        Err(e) => {
+            log::warn!("recherche de mise à jour : {e}");
+            Status::Failed
+        }
     }
-    manager.wait_exit_then_apply_updates(&target, true, true, RESTART_ARGS)?;
-    Ok(Some(target.Version))
+}
+
+/// Échec de « Installer et redémarrer », traduit par l'interface.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum InstallError {
+    /// Un dossier se ferme : redémarrer maintenant lui ferait oublier ce qu'il reste à fermer.
+    Busy,
+    /// Plus rien à installer (déjà appliquée, ou retirée entre-temps).
+    UpToDate,
+    Failed,
+}
+
+/// « Installer et redémarrer » : télécharge, puis quitte l'interface pour qu'`Update.exe`
+/// applique la mise à jour et relance App Linker, interface ouverte.
+#[tauri::command]
+pub async fn install_update(app: tauri::AppHandle) -> Result<(), InstallError> {
+    tauri::async_runtime::spawn_blocking(install)
+        .await
+        .map_err(|e| failed(Error::Other(e.to_string())))??;
+    app.exit(0);
+    Ok(())
+}
+
+fn install() -> Result<(), InstallError> {
+    let manager = manager().map_err(failed)?;
+    let update = find(&manager)
+        .map_err(failed)?
+        .ok_or(InstallError::UpToDate)?;
+    manager.download_updates(&update, None).map_err(failed)?;
+    // L'utilisateur attend devant la fenêtre : pas de longue attente, il réessaiera.
+    if !wait_until_idle(0) {
+        return Err(InstallError::Busy);
+    }
+    let target = &update.TargetFullRelease;
+    manager
+        .wait_exit_then_apply_updates(target, false, true, REOPEN_ARGS)
+        .map_err(failed)?;
+    log::info!(
+        "mise à jour vers {} : application à la sortie",
+        target.Version
+    );
+    Ok(())
+}
+
+fn failed(e: Error) -> InstallError {
+    log::warn!("installation de la mise à jour : {e}");
+    InstallError::Failed
 }
 
 /// `candidate` est strictement plus récente que `current` (SemVer).
@@ -199,9 +297,10 @@ pub fn is_newer(candidate: &str, current: &str) -> bool {
     }
 }
 
-/// Attend qu'aucun dossier ne soit en fermeture. Un résident injoignable ne gêne pas.
-fn wait_until_idle() -> bool {
-    for attempt in 0..=BUSY_RETRIES {
+/// Attend qu'aucun dossier ne soit en fermeture, en réessayant `retries` fois.
+/// Un résident injoignable ne gêne pas.
+fn wait_until_idle(retries: u32) -> bool {
+    for attempt in 0..=retries {
         let busy = matches!(
             crate::resident::request(&Request::State),
             Ok(Response::State(state)) if is_busy(&state)
@@ -209,7 +308,7 @@ fn wait_until_idle() -> bool {
         if !busy {
             return true;
         }
-        if attempt < BUSY_RETRIES {
+        if attempt < retries {
             std::thread::sleep(BUSY_WAIT);
         }
     }
