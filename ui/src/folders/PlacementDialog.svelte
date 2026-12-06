@@ -104,7 +104,7 @@
         aria-checked={zone === preset}
         aria-label={t.windows.zones[preset]}
         title={t.windows.zones[preset]}
-        disabled={windowState === 'maximized'}
+        disabled={windowState === 'maximized' || windowState === 'hidden'}
         onclick={() => (zone = preset)}
       >
         <span class="area" style:left={pct(x)} style:top={pct(y)} style:width={pct(w)} style:height={pct(h)}></span>
@@ -116,8 +116,9 @@
   <SegmentedControl
     label={t.windows.state}
     bind:value={windowState}
-    options={(['normal', 'maximized', 'minimized'] as const).map((s) => ({ value: s, label: t.windows.states[s] }))}
+    options={(['normal', 'maximized', 'minimized', 'hidden'] as const).map((s) => ({ value: s, label: t.windows.states[s] }))}
   />
+  {#if windowState === 'hidden'}<p class="type-caption secondary">{t.windows.hiddenHint}</p>{/if}
   <p class="type-caption secondary">{t.windows.notGuaranteed}</p>
 
   {#snippet footer()}

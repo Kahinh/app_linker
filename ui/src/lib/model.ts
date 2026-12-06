@@ -64,7 +64,7 @@ export type ZoneName =
   | 'rightThird';
 /** Zone nommée, ou personnalisée en millièmes de l'écran (capture). */
 export type Zone = ZoneName | { custom: { x: number; y: number; w: number; h: number } };
-export type WindowState = 'normal' | 'maximized' | 'minimized';
+export type WindowState = 'normal' | 'maximized' | 'minimized' | 'hidden';
 /** Fenêtre d'une app du dossier, ou fenêtre de liens. */
 export type PlacementTarget = { app: string } | 'links';
 
@@ -114,9 +114,9 @@ export function zoneFractions(zone: Zone): [number, number, number, number] {
   return table[zone];
 }
 
-/** Part de l'écran occupée selon l'état : tout l'écran si agrandie, rien si réduite. */
+/** Part de l'écran occupée selon l'état : tout l'écran si agrandie, rien si réduite ou masquée. */
 export function windowArea(zone: Zone, state: WindowState = 'normal'): [number, number, number, number] | null {
-  if (state === 'minimized') return null;
+  if (state === 'minimized' || state === 'hidden') return null;
   return state === 'maximized' ? [0, 0, 1000, 1000] : zoneFractions(zone);
 }
 
