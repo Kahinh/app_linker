@@ -43,7 +43,7 @@ description: Source de vérité de la sémantique métier d'App Linker - apps, d
 - `all` : aussi les apps du dossier que l'utilisateur avait ouvertes lui-même.
 - Défauts : `all` pour `anyApp` (« fermer tout le groupe » n'a de sens qu'ainsi), `openedByAppLinker` pour `withMain` et `lastTrigger`.
 - Les apps ouvertes par l'utilisateur sont **toujours** fermées proprement (`WM_CLOSE`, l'app peut demander d'enregistrer), jamais tuées, même si `forceKill` est actif.
-- Les apps ouvertes par App Linker sont **arrêtées** si elles ne se ferment pas (`forceKill`, actif par défaut, désactivable par app, #182) : 10 s après `WM_CLOSE`, tout de suite sans fenêtre (réduite dans la zone de notification, masquée) ; jamais pendant qu'elles posent une question (dialogue visible, fenêtre désactivée). Fermer le dossier ferme ses apps.
+- Les apps ouvertes par App Linker sont **arrêtées** si elles ne se ferment pas (`forceKill`, actif par défaut, désactivable par app, #182) : 10 s après `WM_CLOSE`, tout de suite sans fenêtre (réduite dans la zone de notification, masquée) ; jamais pendant qu'elles posent une question (fenêtre principale désactivée par une fenêtre modale). Fermer le dossier ferme ses apps.
 
 Règles de fermeture :
 - **Pas de réaction en chaîne** : pendant qu'un dossier se ferme (état `Closing`), les sorties des apps qu'il ferme ne redéclenchent rien.

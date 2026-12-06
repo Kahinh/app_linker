@@ -12,8 +12,7 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GetWindow, GetWindowThreadProcessId, IsWindowVisible, PostMessageW,
-    WM_CLOSE,
+    EnumWindows, GetWindowThreadProcessId, PostMessageW, WM_CLOSE,
 };
 use windows::core::{BOOL, PWSTR};
 
@@ -195,9 +194,9 @@ fn window_pid(window: HWND) -> Option<u32> {
     (thread != 0 && pid != 0).then_some(pid)
 }
 
-/// L'app attend une réponse de l'utilisateur : boîte de dialogue visible (« Enregistrer les
-/// modifications ? ») ou fenêtre principale désactivée par une fenêtre modale. On ne l'arrête
-/// pas : ce serait perdre ce qu'elle propose d'enregistrer.
+/// L'app attend une réponse de l'utilisateur : une fenêtre modale (« Enregistrer les
+/// modifications ? ») désactive sa fenêtre principale. On ne l'arrête pas : ce serait perdre ce
+/// qu'elle propose d'enregistrer. Une simple fenêtre annexe (palette, IME) ne compte pas.
 pub(super) fn is_asking_user(pid: u32) -> bool {
     struct Search {
         pid: u32,
@@ -206,18 +205,10 @@ pub(super) fn is_asking_user(pid: u32) -> bool {
     extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> BOOL {
         // SAFETY: `lparam` pointe la `Search` de l'appelant, vivante pendant EnumWindows.
         let search = unsafe { &mut *(lparam.0 as *mut Search) };
-        if window_pid(hwnd) != Some(search.pid) {
-            return BOOL(1);
-        }
-        // SAFETY: lectures sur une fenêtre fournie par EnumWindows.
-        let (dialog, blocked) = unsafe {
-            let visible = IsWindowVisible(hwnd).as_bool();
-            (
-                visible && GetWindow(hwnd, GW_OWNER).is_ok(),
-                is_app_window(hwnd) && !IsWindowEnabled(hwnd).as_bool(),
-            )
-        };
-        search.asking = dialog || blocked;
+        // SAFETY: lecture sur une fenêtre fournie par EnumWindows.
+        search.asking = window_pid(hwnd) == Some(search.pid)
+            && is_app_window(hwnd)
+            && !unsafe { IsWindowEnabled(hwnd) }.as_bool();
         BOOL::from(!search.asking)
     }
     let mut search = Search { pid, asking: false };
