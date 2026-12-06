@@ -16,6 +16,8 @@ pub struct Browser {
 #[derive(Debug, Deserialize)]
 pub struct LinkRequest {
     url: String,
+    // Lu seulement par l'ouverture réelle des liens, propre à Windows.
+    #[cfg_attr(not(windows), allow(dead_code))]
     browser: Option<String>,
 }
 

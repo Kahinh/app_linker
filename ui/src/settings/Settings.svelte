@@ -1,6 +1,6 @@
 <script lang="ts">
   // Paramètres (#28) : enregistrés aussitôt, comme le reste de l'interface.
-  import { about, exportDiagnostic, openLogs } from '../lib/backend';
+  import { about, checkUpdate, exportDiagnostic, installUpdate, openLogs, type UpdateStatus } from '../lib/backend';
   import Button from '../lib/components/Button.svelte';
   import SegmentedControl from '../lib/components/SegmentedControl.svelte';
   import Switch from '../lib/components/Switch.svelte';
@@ -40,6 +40,35 @@
       exported = t.settings.diagnosticFailed(String(e));
     } finally {
       exporting = false;
+    }
+  }
+
+  // Recherche à la demande : rien n'est cherché tant que l'utilisateur ne le demande pas.
+  let updateStatus = $state<UpdateStatus | null>(null);
+  let updateBusy = $state(false);
+  let updateMessage = $state('');
+
+  async function checkNow() {
+    updateBusy = true;
+    updateMessage = t.settings.checking;
+    updateStatus = await checkUpdate();
+    updateMessage = {
+      upToDate: t.settings.upToDate,
+      notInstalled: t.settings.notInstalled,
+      failed: t.settings.updateFailed,
+      available: updateStatus.state === 'available' ? t.settings.updateAvailable(updateStatus.version) : '',
+    }[updateStatus.state];
+    updateBusy = false;
+  }
+
+  async function installNow() {
+    updateBusy = true;
+    updateMessage = t.settings.installing;
+    try {
+      await installUpdate();
+    } catch (e) {
+      updateMessage = e === 'busy' ? t.settings.updateBusy : e === 'upToDate' ? t.settings.upToDate : t.settings.installFailed;
+      updateBusy = false;
     }
   }
 
@@ -112,6 +141,15 @@
           onchange={(on) => update({ checkForUpdates: on })}
         />
         <p class="secondary type-caption">{t.settings.updatesHint}</p>
+        <div class="actions">
+          <Button icon="search" disabled={updateBusy} onclick={() => void checkNow()}>{t.settings.checkUpdate}</Button>
+          {#if updateStatus?.state === 'available'}
+            <Button variant="accent" icon="arrowDownload" disabled={updateBusy} onclick={() => void installNow()}>
+              {t.settings.installUpdate}
+            </Button>
+          {/if}
+        </div>
+        <p class="secondary type-caption" role="status">{updateMessage}</p>
       </div>
       <div class="row">
         <div><Button icon="folderOpen" onclick={() => void openLogs()}>{t.settings.logs}</Button></div>
@@ -146,6 +184,11 @@
   }
   h2 {
     margin-block-end: var(--space-1);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
   }
   .row {
     display: flex;

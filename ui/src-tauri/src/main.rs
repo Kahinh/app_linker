@@ -67,6 +67,8 @@ fn main() {
             layout::displays,
             layout::capture_layout,
             discover::discover_process,
+            update::check_update,
+            update::install_update,
             page_error,
             page_ready,
         ])

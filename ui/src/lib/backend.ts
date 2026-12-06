@@ -90,6 +90,20 @@ export async function about(): Promise<{ version: string }> {
   return inTauri ? invoke('about') : { version: '0.0.0-dev' };
 }
 
+/** Résultat de « Rechercher une mise à jour » (`update.rs`). */
+export type UpdateStatus =
+  | { state: 'upToDate' | 'notInstalled' | 'failed' }
+  | { state: 'available'; version: string };
+
+export async function checkUpdate(): Promise<UpdateStatus> {
+  return inTauri ? invoke('check_update') : { state: 'notInstalled' };
+}
+
+/** Télécharge puis quitte l'interface : App Linker redémarre sur la nouvelle version. */
+export async function installUpdate(): Promise<void> {
+  if (inTauri) await invoke('install_update');
+}
+
 export async function openLogs(): Promise<void> {
   if (inTauri) await invoke('open_logs');
 }
