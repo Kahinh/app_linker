@@ -2,6 +2,11 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
+## [1.0.1] — 2026-12-06
+
+### Corrigé
+- **Fermeture des apps Tauri** (MapTraveller…) : fermée par son dossier, une telle app restait ouverte, sans fenêtre, impossible à rouvrir ou à fermer. App Linker demandait aussi la fermeture de ses fenêtres techniques invisibles à l'œil. Il ne vise désormais que les fenêtres d'app, comme la croix de la fenêtre. Le placement des fenêtres suit la même règle (#180).
+
 ## [1.0.0] — 2026-12-06
 
 Première version stable : tout ce qu'apportent les versions candidates 1.0.0-rc.1 à rc.3, plus la recherche de mise à jour à la demande.

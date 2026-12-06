@@ -31,13 +31,13 @@ use windows::Win32::UI::Shell::{
     SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GWL_EXSTYLE, GetWindow, GetWindowLongW, GetWindowTextLengthW,
-    GetWindowThreadProcessId, IsWindowVisible, WS_EX_TOOLWINDOW,
+    EnumWindows, GetWindowTextLengthW, GetWindowThreadProcessId,
 };
 use windows::core::{BOOL, GUID, HSTRING, Interface, PCWSTR, PWSTR, w};
 
 use super::Error;
 use super::process::Process;
+use super::window::is_app_window;
 use crate::catalog::{self, Entry, Source};
 use crate::{cmdline, png};
 
@@ -314,19 +314,14 @@ pub fn running_apps() -> Vec<Entry> {
         .collect()
 }
 
-/// Processus qui ont une fenêtre d'app : visible, sans propriétaire, titrée, pas une palette.
+/// Processus qui ont une fenêtre d'app ([`is_app_window`]) titrée.
 pub(super) fn app_window_pids() -> BTreeSet<u32> {
     let mut pids = BTreeSet::new();
     extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> BOOL {
         // SAFETY: `lparam` pointe l'ensemble de l'appelant, vivant pendant EnumWindows.
         let pids = unsafe { &mut *(lparam.0 as *mut BTreeSet<u32>) };
-        // SAFETY: lectures sur une fenêtre fournie par EnumWindows.
-        let app_window = unsafe {
-            IsWindowVisible(hwnd).as_bool()
-                && GetWindow(hwnd, GW_OWNER).is_err()
-                && GetWindowTextLengthW(hwnd) > 0
-                && GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 == 0
-        };
+        // SAFETY: lecture sur une fenêtre fournie par EnumWindows.
+        let app_window = is_app_window(hwnd) && unsafe { GetWindowTextLengthW(hwnd) > 0 };
         if app_window {
             let mut pid = 0u32;
             // SAFETY: fenêtre fournie par EnumWindows ; `pid` est un tampon valide.

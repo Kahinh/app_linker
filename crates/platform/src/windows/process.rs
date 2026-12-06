@@ -11,12 +11,12 @@ use windows::Win32::System::Threading::{
     TerminateProcess,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GetWindow, GetWindowThreadProcessId, IsWindowVisible, PostMessageW,
-    WM_CLOSE,
+    EnumWindows, GetWindowThreadProcessId, PostMessageW, WM_CLOSE,
 };
 use windows::core::{BOOL, PWSTR};
 
 use super::Error;
+use super::window::is_app_window;
 use crate::tree;
 
 /// Handle de processus possédé, fermé à la destruction.
@@ -137,7 +137,8 @@ pub enum CloseRequest {
     Gone,
 }
 
-/// Demande poliment la fermeture : `WM_CLOSE` aux fenêtres principales visibles du processus.
+/// Demande poliment la fermeture : `WM_CLOSE` aux fenêtres d'app du processus, comme un clic
+/// sur leur croix. Ses fenêtres techniques n'en reçoivent jamais (#180).
 ///
 /// # Errors
 /// Processus présent mais inaccessible.
@@ -175,7 +176,7 @@ pub fn terminate(expected: &ProcessInfo) -> Result<bool, Error> {
     Ok(true)
 }
 
-/// Fenêtres de premier niveau visibles et sans propriétaire d'un processus.
+/// Fenêtres d'app d'un processus ([`is_app_window`]).
 fn main_windows(pid: u32) -> Vec<HWND> {
     struct Search {
         pid: u32,
@@ -187,9 +188,7 @@ fn main_windows(pid: u32) -> Vec<HWND> {
         let mut pid = 0u32;
         // SAFETY: fenêtre fournie par EnumWindows ; `pid` est un tampon valide.
         unsafe { GetWindowThreadProcessId(hwnd, Some(&raw mut pid)) };
-        // SAFETY: fonctions de lecture sur une fenêtre fournie par EnumWindows.
-        let main = unsafe { IsWindowVisible(hwnd).as_bool() && GetWindow(hwnd, GW_OWNER).is_err() };
-        if pid == search.pid && main {
+        if pid == search.pid && is_app_window(hwnd) {
             search.found.push(hwnd);
         }
         BOOL(1)

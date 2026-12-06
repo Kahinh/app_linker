@@ -18,6 +18,7 @@ mod system;
 mod tray;
 mod user;
 mod waits;
+mod window;
 
 pub use appearance::{supports_mica, system_accent};
 pub use autostart::{remove_autostart, sync_autostart};
