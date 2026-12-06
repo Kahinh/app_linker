@@ -145,7 +145,8 @@ const fr = {
     primary: 'Écran principal',
     zone: 'Zone',
     state: 'État',
-    states: { normal: 'Normale', maximized: 'Agrandie', minimized: 'Réduite' },
+    states: { normal: 'Normale', maximized: 'Agrandie', minimized: 'Réduite', hidden: 'Masquée' },
+    hiddenHint: 'Aucune fenêtre : l’app reste accessible par son icône dans la zone de notification. Sans icône, elle reste invisible jusqu’à sa fermeture.',
     zones: {
       full: 'Plein écran',
       left: 'Moitié gauche',
@@ -458,7 +459,8 @@ const en: Strings = {
     primary: 'Main display',
     zone: 'Zone',
     state: 'State',
-    states: { normal: 'Normal', maximized: 'Maximized', minimized: 'Minimized' },
+    states: { normal: 'Normal', maximized: 'Maximized', minimized: 'Minimized', hidden: 'Hidden' },
+    hiddenHint: 'No window: the app stays available from its icon in the notification area. Without one, it stays invisible until it closes.',
     zones: {
       full: 'Full screen',
       left: 'Left half',

@@ -262,6 +262,7 @@ test('placement des fenêtres (#69) et premier plan (#160)', () => {
   assert.deepEqual(zoneFractions('rightThird'), [667, 0, 333, 1000]);
   assert.deepEqual(windowArea('left', 'maximized'), [0, 0, 1000, 1000], 'agrandie : tout l’écran');
   assert.equal(windowArea('left', 'minimized'), null, 'réduite : hors de la carte');
+  assert.equal(windowArea('left', 'hidden'), null, 'masquée : hors de la carte');
   assert.deepEqual(windowArea('left'), [0, 0, 500, 1000]);
   assert.deepEqual(zoneFractions({ custom: { x: 1, y: 2, w: 300, h: 400 } }), [1, 2, 300, 400]);
 });

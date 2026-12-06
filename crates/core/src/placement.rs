@@ -61,6 +61,8 @@ pub enum WindowState {
     Normal,
     Maximized,
     Minimized,
+    /// Fenêtre masquée : l'app reste joignable par son icône de la zone de notification.
+    Hidden,
 }
 
 /// Rectangle en pixels physiques (bords gauche et haut inclus).

@@ -15,9 +15,9 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::UI::WindowsAndMessaging::{
     EDD_GET_DEVICE_INTERFACE_NAME, EnumWindows, GW_OWNER, GWL_EXSTYLE, GetWindow, GetWindowLongW,
     GetWindowPlacement, GetWindowRect, GetWindowThreadProcessId, HWND_TOP, IsIconic,
-    IsWindowVisible, IsZoomed, KillTimer, MONITORINFOF_PRIMARY, SW_SHOWMAXIMIZED,
+    IsWindowVisible, IsZoomed, KillTimer, MONITORINFOF_PRIMARY, SW_HIDE, SW_SHOWMAXIMIZED,
     SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    SetForegroundWindow, SetTimer, SetWindowPlacement, SetWindowPos, WINDOWPLACEMENT,
+    SetForegroundWindow, SetTimer, SetWindowPlacement, SetWindowPos, ShowWindow, WINDOWPLACEMENT,
     WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, PCWSTR};
@@ -174,6 +174,12 @@ impl Placer {
 /// Place une fenêtre : état, puis bordures invisibles compensées pour que le cadre visible
 /// occupe exactement la zone. Échoue sans bruit pour une app élevée (UIPI).
 fn place(window: HWND, rect: Rect, state: WindowState, displays: &[Display]) {
+    if state == WindowState::Hidden {
+        // Ni zone ni écran : l'app la réaffiche elle-même depuis son icône de notification.
+        // SAFETY: fenêtre d'un autre processus, seulement masquée.
+        let _ = unsafe { ShowWindow(window, SW_HIDE) };
+        return;
+    }
     let mut placement = WINDOWPLACEMENT {
         length: u32::try_from(size_of::<WINDOWPLACEMENT>()).unwrap_or(0),
         ..WINDOWPLACEMENT::default()
@@ -193,6 +199,7 @@ fn place(window: HWND, rect: Rect, state: WindowState, displays: &[Display]) {
         WindowState::Normal => SW_SHOWNOACTIVATE,
         WindowState::Maximized => SW_SHOWMAXIMIZED,
         WindowState::Minimized => SW_SHOWMINNOACTIVE,
+        WindowState::Hidden => SW_HIDE,
     }
     .0 as u32;
     // SAFETY: structure initialisée par GetWindowPlacement puis modifiée.
