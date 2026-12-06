@@ -1,5 +1,10 @@
 """Tests de tools/changelog.py : python3 -m unittest discover -s tools -p 'test_*.py'"""
+import os
+import pathlib
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
 
 import changelog as cl
@@ -77,6 +82,17 @@ class Changelog(unittest.TestCase):
             self.assertTrue(cl.SEMVER.match(ok), ok)
         for bad in ["nightly", "0.5", "01.2.3", "v0.5.0"]:
             self.assertFalse(cl.SEMVER.match(bad), bad)
+
+    def test_notes_file_is_utf8_whatever_the_locale(self):
+        # Le runner Windows sort en cp1252 : les notes de la 1.0.0 affichaient � à chaque accent.
+        version = "1.0.0"
+        expected = cl.extract_section(cl.CHANGELOG.read_text(encoding="utf-8"), version)
+        self.assertRegex(expected, "[éèàô]")
+        env = {**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0", "LC_ALL": "C"}
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp, "notes.md")
+            subprocess.run([sys.executable, cl.__file__, "notes", version, str(out)], check=True, env=env)
+            self.assertEqual(out.read_bytes().decode("utf-8"), expected)
 
 
 if __name__ == "__main__":
