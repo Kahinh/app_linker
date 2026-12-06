@@ -90,7 +90,10 @@ pub struct App {
     pub launch_delay_ms: u32,
     #[serde(default = "default_grace_ms")]
     pub grace_ms: u32,
-    #[serde(default, skip_serializing_if = "is_false")]
+    /// Une instance ouverte par App Linker qui ne se ferme pas d'elle-même est arrêtée (après le
+    /// délai si elle a une fenêtre, tout de suite sinon) : fermer le dossier ferme l'app (#182).
+    /// Désactivable par app ; une app ouverte par l'utilisateur n'est jamais arrêtée.
+    #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub force_kill: bool,
     /// Correspondance sur le seul nom d'image (apps à dossier versionné).
     #[serde(default, skip_serializing_if = "is_false")]
@@ -101,7 +104,7 @@ pub struct App {
 }
 
 impl App {
-    /// App avec les options par défaut (fenêtre de grâce de 30 s, aucune option activée).
+    /// App avec les options par défaut (fenêtre de grâce de 30 s, arrêt si elle ne se ferme pas).
     #[must_use]
     pub fn new(id: &str, name: &str, launch: LaunchTarget) -> Self {
         Self {
@@ -112,7 +115,7 @@ impl App {
             start_minimized: false,
             launch_delay_ms: 0,
             grace_ms: default_grace_ms(),
-            force_kill: false,
+            force_kill: true,
             match_by_name: false,
             starts_without_window: false,
         }

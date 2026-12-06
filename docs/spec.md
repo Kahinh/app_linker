@@ -101,7 +101,7 @@ Un **Lien** (`config.links` : `id`, `url`, `name?`, `browser?`) est une cible se
 
 ### 4.3 Fermeture
 - Périmètre : `closeScope` ; une App requise par un autre dossier **actif et activé** n'est jamais fermée.
-- Procédé : `WM_CLOSE` aux fenêtres principales → attente → `TerminateProcess` seulement si `forceKill` **et** origine `AppLinker`.
+- Procédé : `WM_CLOSE` aux fenêtres principales → attente → `TerminateProcess` seulement si `forceKill` (défaut, #182) **et** origine `AppLinker` **et** aucune question en attente.
 - Pendant la fermeture, le dossier est en état `Closing` : les terminaisons qui en résultent ne redéclenchent rien.
 
 ### 4.4 Machine à états d'un dossier

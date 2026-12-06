@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use super::{
     CLOSING_TIMEOUT_MS, Command, Engine, FolderPhase, Millis, Origin, ProcessInfo, ProcessKey,
 };
-use crate::model::{AppId, ClosePolicy, CloseScope, Folder, FolderId, Mode};
+use crate::model::{AppId, ClosePolicy, CloseScope, Folder, FolderId, LinksWindow, Mode};
 
 /// Phase d'un dossier non inactif (un dossier inactif est absent de la table).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -285,6 +285,12 @@ impl Engine {
     ) {
         // Le dossier ne requiert plus ses apps : il ne doit pas se protéger lui-même.
         self.phases.remove(id);
+        if self
+            .folder(id)
+            .is_some_and(|f| !f.links.is_empty() && f.links_window == LinksWindow::Dedicated)
+        {
+            out.push(Command::CloseLinks(id.clone()));
+        }
         let targets = self.close_targets(id, manual);
         if !targets.is_empty() {
             let remaining = targets.iter().map(|c| c.0.key).collect();

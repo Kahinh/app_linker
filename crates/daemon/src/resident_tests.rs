@@ -89,6 +89,9 @@ struct Fake {
     environment_reads: std::cell::Cell<u32>,
     /// Placements demandés : (noms et zone par fenêtre, premier plan).
     arranged: Vec<Arranged>,
+    /// Fenêtres de liens attendues (dossier, navigateurs) ; fermetures demandées par dossier.
+    links_expected: Vec<(FolderId, Vec<String>)>,
+    links_closed: Vec<FolderId>,
 }
 
 impl System for Fake {
@@ -161,6 +164,15 @@ impl System for Fake {
             failure: None,
             browsers: vec![r"C:\Program Files\Mozilla Firefox\firefox.exe".into()],
         }
+    }
+    fn expect_links_window(&mut self, folder: &FolderId, browsers: &[String], _wait_ms: u32) {
+        self.links_expected
+            .push((folder.clone(), browsers.to_vec()));
+    }
+    fn close_links_window(&mut self, folder: &FolderId) -> usize {
+        self.links_closed.push(folder.clone());
+        // Comme en vrai : rien à fermer si aucune fenêtre n'était attendue (ou déjà fermée).
+        usize::from(self.links_expected.iter().any(|(f, _)| f == folder))
     }
     fn arrange(&mut self, requests: &[PlaceRequest], front: Option<Vec<String>>) -> Vec<String> {
         let windows = requests
@@ -280,8 +292,36 @@ fn main_app_launches_then_closes_linked_app() {
     let map = sys.running.iter().find(|p| p.image == MAP).map(|p| p.key);
     assert_eq!(
         sys.closed,
-        vec![(map.unwrap_or(ProcessKey { pid: 0, created: 0 }), None)]
+        vec![(
+            map.unwrap_or(ProcessKey { pid: 0, created: 0 }),
+            Some(FORCE_AFTER_MS)
+        )],
+        "ouverte par App Linker : arrêtée si elle ne se ferme pas (#182)"
     );
+}
+
+#[test]
+fn the_dedicated_links_window_closes_with_the_folder() {
+    let mut config = config();
+    config.links = vec![Link {
+        id: LinkId("map".into()),
+        url: "https://dofus.example/map".into(),
+        name: None,
+        browser: None,
+    }];
+    config.folders[0].links = vec![LinkId("map".into())];
+    let mut r = resident(config);
+    let mut sys = Fake::default();
+    let dofus = start(&mut r, &mut sys, DOFUS);
+    let folder = FolderId("f".into());
+    assert_eq!(
+        sys.links_expected,
+        vec![(folder.clone(), vec!["firefox.exe".to_owned()])],
+        "la nouvelle fenêtre de Firefox est celle des liens"
+    );
+    r.on_event(ShellEvent::ProcessExited(dofus), &mut sys);
+    deliver_deadline(&mut r, &mut sys);
+    assert_eq!(sys.links_closed, vec![folder]);
 }
 
 #[test]
@@ -533,7 +573,11 @@ fn shell_launched_app_is_found_before_grace_ends_and_closed() {
     assert_eq!(sys.deadline, None, "reconnu : plus d'attente");
     r.on_event(ShellEvent::ProcessExited(dofus), &mut sys);
     deliver_deadline(&mut r, &mut sys);
-    assert_eq!(sys.closed, vec![(map, None)], "origine App Linker : fermé");
+    assert_eq!(
+        sys.closed,
+        vec![(map, Some(FORCE_AFTER_MS))],
+        "origine App Linker : fermé"
+    );
 }
 
 #[test]

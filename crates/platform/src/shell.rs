@@ -210,6 +210,12 @@ pub trait System {
         links: &[crate::links::Request<'_>],
         dedicated: bool,
     ) -> crate::links::Outcome;
+    /// Retient la prochaine fenêtre de chacun de ces navigateurs (noms d'image en minuscules)
+    /// apparue dans les `wait_ms` : la fenêtre réservée aux liens de `folder` (#182).
+    fn expect_links_window(&mut self, folder: &FolderId, browsers: &[String], wait_ms: u32);
+    /// Ferme la fenêtre réservée aux liens de `folder` si elle est encore ouverte ; renvoie le
+    /// nombre de fenêtres auxquelles la fermeture a été demandée (0 si déjà fermées).
+    fn close_links_window(&mut self, folder: &FolderId) -> usize;
     /// Heure locale, secteur et écrans, relevés à l'instant (conditions d'activation, #66).
     fn environment(&self) -> applinker_core::trigger::Environment;
     /// Remplace les raccourcis globaux. Renvoie la place de ceux que Windows refuse (déjà pris).

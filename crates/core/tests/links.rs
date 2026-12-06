@@ -1,10 +1,11 @@
 //! Liens web (#46) : ouverts une fois par activation voulue par l'utilisateur, après les apps ;
-//! jamais déclencheurs, jamais fermés, jamais rouverts par une réconciliation.
+//! jamais déclencheurs, jamais rouverts par une réconciliation. Leur fenêtre réservée se ferme
+//! avec le dossier ; des onglets ajoutés à une fenêtre existante, jamais (#182).
 
 mod common;
 
 use applinker_core::engine::{Command, Event, FolderPhase, ProcessInfo};
-use applinker_core::{Config, FolderId, Link, LinkId, ValidationError};
+use applinker_core::{Config, FolderId, Link, LinkId, LinksWindow, ValidationError};
 use common::{Sim, app, closed_keys, group_folder, launch, main_folder};
 
 const A: &str = r"C:\Apps\A.exe";
@@ -21,6 +22,10 @@ fn link(id: &str, url: &str) -> Link {
 
 fn open_links(folder: &str) -> Command {
     Command::OpenLinks(FolderId(folder.into()))
+}
+
+fn close_links(folder: &str) -> Command {
+    Command::CloseLinks(FolderId(folder.into()))
 }
 
 /// `m` : A lance B, puis ouvre deux pages.
@@ -63,16 +68,41 @@ fn a_new_activation_opens_the_links_again() {
     let b = sim.complete_launch("b", B);
     sim.exit(a);
     let out = sim.advance(10_000);
-    assert_eq!(
-        closed_keys(&out),
-        vec![b],
-        "les liens ne sont jamais fermés"
-    );
+    assert_eq!(closed_keys(&out), vec![b]);
     sim.exit(b);
     assert_eq!(sim.phase("m"), FolderPhase::Idle);
 
     let (_, out) = sim.start(A);
     assert_eq!(out, vec![launch("b"), open_links("m")]);
+}
+
+#[test]
+fn the_dedicated_links_window_closes_with_the_folder() {
+    let mut sim = Sim::new(config());
+    let (a, _) = sim.start(A);
+    let b = sim.complete_launch("b", B);
+    sim.exit(a);
+    let out = sim.advance(10_000);
+    assert!(out.contains(&close_links("m")), "{out:?}");
+    sim.exit(b);
+
+    // « Fermer le dossier » aussi.
+    sim.start(A);
+    sim.complete_launch("b", B);
+    let out = sim.send(Event::CloseFolder(FolderId("m".into())));
+    assert!(out.contains(&close_links("m")), "{out:?}");
+}
+
+#[test]
+fn tabs_added_to_an_existing_window_are_never_closed() {
+    let mut config = config();
+    config.folders[0].links_window = LinksWindow::Existing;
+    let mut sim = Sim::new(config);
+    let (a, _) = sim.start(A);
+    sim.complete_launch("b", B);
+    sim.exit(a);
+    let out = sim.advance(10_000);
+    assert!(!out.contains(&close_links("m")), "{out:?}");
 }
 
 #[test]

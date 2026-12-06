@@ -24,7 +24,7 @@ App Linker s'exécute **dans la session de l'utilisateur, sans élévation**. Il
 
 ### Processus
 - **R-P1** Toute action sur un processus vérifie `(pid, creation_time, image_path)` juste avant l'action.
-- **R-P2** `TerminateProcess` uniquement si `forceKill` est activé pour l'app **et** l'instance est d'origine `AppLinker`.
+- **R-P2** `TerminateProcess` uniquement si `forceKill` est activé pour l'app (par défaut depuis 1.0.1, désactivable, #182) **et** l'instance est d'origine `AppLinker` **et** elle n'attend pas de réponse de l'utilisateur (boîte de dialogue visible ou fenêtre principale désactivée).
 - **R-P3** Jamais d'élévation, de `runas`, d'injection, de lecture mémoire, de hook global de clavier/souris.
 - **R-P4** `CreateProcessW` reçoit un `lpApplicationName` explicite et une ligne de commande construite par un échappement conforme aux règles de `CommandLineToArgvW` ; jamais de concaténation brute ni de passage par `cmd.exe`. Un script `.bat`/`.cmd` (que Windows confie à `cmd.exe`) n'accepte aucun argument (classe « BatBadBut », #141).
 - **R-P5** Après expansion des variables, l'exe et le dossier de départ doivent être enracinés (`C:\…`, `\\serveur\…`), sinon le lancement est refusé ; un AUMID se limite à `[A-Za-z0-9._!-]`, sans `..` (#141).

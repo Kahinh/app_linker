@@ -7,8 +7,8 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashSet, VecDeque};
 
-use applinker_core::LaunchTarget;
 use applinker_core::engine::{Millis, ProcessInfo};
+use applinker_core::{FolderId, LaunchTarget};
 use windows::Win32::Foundation::{ERROR_CLASS_ALREADY_EXISTS, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::RemoteDesktop::{
@@ -26,6 +26,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{PCWSTR, w};
 
 use super::flyout::{self, MSG_FLYOUT};
+use super::link_windows::LinkWindows;
 use super::monitor::Monitor;
 use super::pipe::{MSG_PIPE, PipeServer};
 use super::placement::Placer;
@@ -49,6 +50,8 @@ struct Context<'a> {
     hotkeys: usize,
     /// Fenêtres attendues pour être placées (#69) ; vide au repos.
     placer: Placer,
+    /// Fenêtres de liens attendues ou ouvertes, à fermer avec leur dossier (#182) ; vide au repos.
+    links: LinkWindows,
     /// Mini-menu affiché (#174) ; absent au repos.
     flyout: Option<HWND>,
 }
@@ -59,6 +62,7 @@ struct Services<'a> {
     monitor: &'a mut Monitor,
     hotkeys: &'a mut usize,
     placer: &'a mut Placer,
+    links: &'a mut LinkWindows,
 }
 
 impl System for Services<'_> {
@@ -122,6 +126,14 @@ impl System for Services<'_> {
         super::browsers::open_links(links, dedicated)
     }
 
+    fn expect_links_window(&mut self, folder: &FolderId, browsers: &[String], wait_ms: u32) {
+        self.links.expect(folder, browsers, wait_ms);
+    }
+
+    fn close_links_window(&mut self, folder: &FolderId) -> usize {
+        self.links.close(folder)
+    }
+
     fn environment(&self) -> applinker_core::trigger::Environment {
         super::environment::environment()
     }
@@ -169,6 +181,7 @@ pub fn run(handler: &mut dyn ShellHandler) -> Result<(), Error> {
         shell_hook,
         hotkeys: 0,
         placer: Placer::default(),
+        links: LinkWindows::default(),
         flyout: None,
     };
     let ptr: *mut Context = &raw mut ctx;
@@ -374,6 +387,15 @@ fn revive_pipe(ctx: &mut Context) {
 }
 
 /// Traduit un message en événement pour le résident, ou le traite sur place.
+/// Nouvelle fenêtre de premier niveau : à placer, fenêtre de liens, ou processus surveillé.
+fn on_window_created(hwnd: HWND, ctx: &mut Context, window: HWND) -> Option<ShellEvent> {
+    ctx.placer.on_window_created(hwnd, window);
+    ctx.links.on_window_created(window);
+    ctx.monitor
+        .on_window_created(window)
+        .map(ShellEvent::ProcessStarted)
+}
+
 fn route(hwnd: HWND, ctx: &mut Context, msg: u32, wparam: WPARAM, lparam: LPARAM) {
     let event = match msg {
         MSG_OPEN => Some(ShellEvent::Open),
@@ -419,11 +441,7 @@ fn route(hwnd: HWND, ctx: &mut Context, msg: u32, wparam: WPARAM, lparam: LPARAM
         }
         WM_HOTKEY => super::environment::place_of(wparam.0, ctx.hotkeys).map(ShellEvent::Hotkey),
         m if m == ctx.shell_hook && wparam.0 & 0x7FFF == HSHELL_WINDOWCREATED as usize => {
-            let window = HWND(lparam.0 as *mut _);
-            ctx.placer.on_window_created(hwnd, window);
-            ctx.monitor
-                .on_window_created(window)
-                .map(ShellEvent::ProcessStarted)
+            on_window_created(hwnd, ctx, HWND(lparam.0 as *mut _))
         }
         // Explorateur redémarré : icône et abonnements à refaire, et ce qui a démarré sans shell
         // hook entre-temps à retrouver (audit #128).
@@ -453,6 +471,7 @@ fn dispatch(hwnd: HWND, ctx: &mut Context, event: ShellEvent) {
         monitor: &mut ctx.monitor,
         hotkeys: &mut ctx.hotkeys,
         placer: &mut ctx.placer,
+        links: &mut ctx.links,
     };
     match ctx.handler.on_event(event, &mut services) {
         // SAFETY: fin de la boucle de messages de ce thread.
@@ -477,6 +496,7 @@ fn answer(hwnd: HWND, ctx: &mut Context) {
         monitor: &mut ctx.monitor,
         hotkeys: &mut ctx.hotkeys,
         placer: &mut ctx.placer,
+        links: &mut ctx.links,
     };
     let (response, flow) = ctx.handler.on_request(&request, &mut services);
     pipe.reply(&response);

@@ -451,8 +451,25 @@ fn elevation_is_never_requested_and_the_reason_is_reported() {
 }
 
 #[test]
-fn tray_app_without_force_kill_is_only_asked_to_close() {
+fn an_app_opened_by_app_linker_is_stopped_if_it_does_not_close_by_default() {
     let mut sim = Sim::new(dofus_config());
+    let (dofus, _) = sim.start(DOFUS);
+    sim.complete_launch("map", MAP);
+    sim.exit(dofus);
+    let out = sim.advance(5_000);
+    assert!(
+        matches!(&out[..], [Command::Close { force: true, .. }]),
+        "fermer le dossier ferme l'app, même réduite dans la zone de notification : {out:?}"
+    );
+}
+
+#[test]
+fn tray_app_without_force_kill_is_only_asked_to_close() {
+    let mut config = dofus_config();
+    for app in &mut config.apps {
+        app.force_kill = false;
+    }
+    let mut sim = Sim::new(config);
     let (dofus, _) = sim.start(DOFUS);
     sim.complete_launch("map", MAP);
     sim.exit(dofus);

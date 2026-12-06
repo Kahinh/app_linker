@@ -6,7 +6,7 @@
 1. **Aucun code spécifique à une app.** Chaque cas se règle avec les options génériques du modèle (`docs/spec.md` §2).
 2. **Lancer ≠ surveiller** : `launch` (exe/uri/aumid) et `detect` (noms d'image) sont distincts.
 3. **Fenêtre de grâce** (défaut 30 s) : la sortie de l'exe lancé n'est un échec que si aucune signature n'apparaît dans ce délai.
-4. **Fermeture propre impossible** → état explicite dans l'UI ; `forceKill` uniquement par app, opt-in, et jamais sur une instance d'origine `User`.
+4. **Fermeture propre impossible** → `forceKill` par app, actif par défaut depuis 1.0.1 (#182), désactivable, et jamais sur une instance d'origine `User` ni sur une app qui pose une question.
 5. **Assistant « Détecter automatiquement »** : lance l'app une fois, observe pendant 30 s les nouveaux processus *descendants ou créés juste après*, propose la signature la plus probable (fenêtre visible, durée de vie la plus longue).
 
 ## Inventaire
@@ -41,7 +41,7 @@ Sources croisées : `shell:AppsFolder` (référence), raccourcis `Programs` (uti
 | Cas | Comportement d'App Linker | Test |
 |---|---|---|
 | C1 launcher qui quitte vite | Sortie du launcher ignorée ; l'app détectée dans la grâce est attribuée à App Linker | `engine_main::s13_launcher_hands_off_within_grace_window` |
-| C2 réduit dans le tray | `WM_CLOSE` seulement ; sans fenêtre et sans `forceKill`, l'app reste ouverte et le journal le dit (« activer l'arrêt forcé ») | `engine_main::tray_app_without_force_kill_is_only_asked_to_close`, `CloseOutcome::NoWindow` |
+| C2 réduit dans le tray | Sans fenêtre visible : arrêtée tout de suite (`forceKill` par défaut, #182) ; arrêt désactivé : l'app reste ouverte et le journal le dit | `engine_main::an_app_opened_by_app_linker_is_stopped_if_it_does_not_close_by_default`, `engine_main::tray_app_without_force_kill_is_only_asked_to_close`, `CloseOutcome::NoWindow` |
 | C3 hand-off | Une app déjà ouverte n'est pas relancée ni fermée | `engine_main::s5_app_opened_by_user_is_left_alone` |
 | C4 multi-processus | L'instantané ne rend que la racine (parent d'un autre nom) | `platform::tree` |
 | C5 élevé | Jamais d'élévation ; raison remontée après les tentatives | `engine_main::elevation_is_never_requested_and_the_reason_is_reported` |

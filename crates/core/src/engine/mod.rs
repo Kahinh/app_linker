@@ -105,6 +105,10 @@ pub enum Command {
     Notify(Notice),
     /// Ouvrir les liens du dossier (#46) : une fois par activation, après ses apps.
     OpenLinks(FolderId),
+    /// Fermer la fenêtre réservée aux liens du dossier (`linksWindow = dedicated`), s'il en a
+    /// ouvert une : elle part avec ses apps (#182). Des onglets ajoutés à une fenêtre existante
+    /// ne sont jamais fermés.
+    CloseLinks(FolderId),
     /// Placer les fenêtres du dossier et mettre son app choisie au premier plan (#69, #160),
     /// une fois par activation, sans toucher à la fenêtre de l'app déclencheuse `trigger`.
     Arrange {

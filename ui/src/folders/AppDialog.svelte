@@ -16,7 +16,7 @@
   let args = $state('');
   let workingDir = $state('');
   let address = $state('');
-  let forceKill = $state(false);
+  let forceKill = $state(true);
   let detect = $state('');
   let tried = $state(false);
 
@@ -34,15 +34,16 @@
     args = 'exe' in launch ? joinArgs(launch.args ?? []) : '';
     workingDir = 'exe' in launch ? (launch.workingDir ?? '') : '';
     address = 'uri' in launch ? launch.uri : '';
-    forceKill = app.forceKill ?? false;
+    forceKill = app.forceKill ?? true;
     detect = (app.detect ?? []).join(', ');
     tried = false;
   });
 
   function edited(current: App): App {
     const next: App = { ...current, name: name.trim() };
-    if (forceKill) next.forceKill = true;
-    else delete next.forceKill;
+    // Actif par défaut (#182) : seul le refus est enregistré.
+    if (forceKill) delete next.forceKill;
+    else next.forceKill = false;
     const images = parseDetect(detect);
     if (images.length) next.detect = images;
     else delete next.detect;

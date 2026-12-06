@@ -10,8 +10,10 @@ use windows::Win32::System::Threading::{
     PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, QueryFullProcessImageNameW,
     TerminateProcess,
 };
+use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetWindowThreadProcessId, PostMessageW, WM_CLOSE,
+    EnumWindows, GW_OWNER, GetWindow, GetWindowThreadProcessId, IsWindowVisible, PostMessageW,
+    WM_CLOSE,
 };
 use windows::core::{BOOL, PWSTR};
 
@@ -160,6 +162,69 @@ pub fn request_close(expected: &ProcessInfo) -> Result<CloseRequest, Error> {
     } else {
         CloseRequest::Sent(windows.len())
     })
+}
+
+/// Processus propriétaire d'une fenêtre, avec son identité complète.
+pub(super) fn window_owner(window: HWND) -> Option<ProcessInfo> {
+    let pid = window_pid(window)?;
+    Process::open(pid, PROCESS_ACCESS_RIGHTS(0))
+        .and_then(|p| p.info(pid))
+        .ok()
+}
+
+/// `WM_CLOSE` à une fenêtre précise, seulement si elle existe encore et appartient toujours à
+/// `owner` (même PID, même date de création, même image) : une fenêtre déjà fermée par
+/// l'utilisateur, ou un handle réattribué, ne reçoit rien. Renvoie `true` si la demande est partie.
+pub(super) fn close_window(window: HWND, owner: &ProcessInfo) -> bool {
+    // Handle gardé jusqu'à l'envoi : le PID ne peut pas être réattribué entre-temps.
+    let Ok(Some(_held)) = verify(owner, PROCESS_ACCESS_RIGHTS(0)) else {
+        return false;
+    };
+    if window_pid(window) != Some(owner.key.pid) {
+        return false;
+    }
+    // SAFETY: message sans pointeur ; une fenêtre disparue fait seulement échouer l'envoi.
+    unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) }.is_ok()
+}
+
+/// PID du propriétaire d'une fenêtre ; `None` si elle n'existe plus.
+fn window_pid(window: HWND) -> Option<u32> {
+    let mut pid = 0u32;
+    // SAFETY: `pid` est un tampon valide ; une fenêtre détruite renvoie 0.
+    let thread = unsafe { GetWindowThreadProcessId(window, Some(&raw mut pid)) };
+    (thread != 0 && pid != 0).then_some(pid)
+}
+
+/// L'app attend une réponse de l'utilisateur : boîte de dialogue visible (« Enregistrer les
+/// modifications ? ») ou fenêtre principale désactivée par une fenêtre modale. On ne l'arrête
+/// pas : ce serait perdre ce qu'elle propose d'enregistrer.
+pub(super) fn is_asking_user(pid: u32) -> bool {
+    struct Search {
+        pid: u32,
+        asking: bool,
+    }
+    extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        // SAFETY: `lparam` pointe la `Search` de l'appelant, vivante pendant EnumWindows.
+        let search = unsafe { &mut *(lparam.0 as *mut Search) };
+        if window_pid(hwnd) != Some(search.pid) {
+            return BOOL(1);
+        }
+        // SAFETY: lectures sur une fenêtre fournie par EnumWindows.
+        let (dialog, blocked) = unsafe {
+            let visible = IsWindowVisible(hwnd).as_bool();
+            (
+                visible && GetWindow(hwnd, GW_OWNER).is_ok(),
+                is_app_window(hwnd) && !IsWindowEnabled(hwnd).as_bool(),
+            )
+        };
+        search.asking = dialog || blocked;
+        BOOL::from(!search.asking)
+    }
+    let mut search = Search { pid, asking: false };
+    // SAFETY: rappel synchrone ; `search` survit à l'appel. Interrompue dès la réponse trouvée,
+    // l'énumération « échoue » sans conséquence.
+    let _ = unsafe { EnumWindows(Some(visit), LPARAM((&raw mut search) as isize)) };
+    search.asking
 }
 
 /// Arrêt forcé, après vérification d'identité. L'appelant garantit R-P2

@@ -11,7 +11,8 @@ use windows::Win32::System::Threading::{INFINITE, PROCESS_SYNCHRONIZE};
 use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
 
 use super::process::{
-    CloseRequest, Process, is_child_process, request_close, snapshot, terminate, verify,
+    CloseRequest, Process, is_asking_user, is_child_process, request_close, snapshot, terminate,
+    verify,
 };
 use super::waits::Waits;
 use crate::shell::{CloseOutcome, ShellEvent};
@@ -124,7 +125,14 @@ impl Monitor {
             }
             Purpose::ForceClose(process) => {
                 if timed_out {
-                    force_now(&process);
+                    if is_asking_user(process.key.pid) {
+                        log::info!(
+                            "{} attend une réponse de l'utilisateur : pas d'arrêt forcé",
+                            process.image
+                        );
+                    } else {
+                        force_now(&process);
+                    }
                 }
                 None
             }
