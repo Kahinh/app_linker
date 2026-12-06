@@ -2,7 +2,7 @@
 """Versions et journal des modifications (#33), source unique pour la release.
 
     python3 tools/changelog.py prepare 0.5.0   # aligne les versions, ajoute la section au CHANGELOG
-    python3 tools/changelog.py notes 0.5.0     # notes de version (corps de la GitHub Release)
+    python3 tools/changelog.py notes 0.5.0 [fichier]   # notes de version (corps de la GitHub Release)
     python3 tools/changelog.py check 0.5.0     # CI de release : tag, versions et section cohérents
 
 La section est tirée des PR fusionnées depuis le dernier tag `vX.Y.Z` (titre = entrée), puis relue
@@ -153,8 +153,18 @@ def check(version):
     return not problems
 
 
+def write_notes(notes, path):
+    # Écrire le fichier nous-mêmes : sous Windows, une redirection de `print` sort en cp1252
+    # et `gh release create` affiche alors � à la place de chaque accent.
+    if path is None:
+        sys.stdout.reconfigure(encoding="utf-8")
+        print(notes, end="")
+    else:
+        pathlib.Path(path).write_text(notes, encoding="utf-8", newline="\n")
+
+
 def main(argv):
-    if len(argv) != 3 or argv[1] not in {"prepare", "notes", "check"}:
+    if len(argv) < 3 or argv[1] not in {"prepare", "notes", "check"} or len(argv) > (4 if argv[1] == "notes" else 3):
         raise SystemExit(__doc__)
     command, version = argv[1], argv[2].removeprefix("v")
     if command == "prepare":
@@ -163,7 +173,7 @@ def main(argv):
         notes = extract_section(CHANGELOG.read_text(encoding="utf-8"), version)
         if notes is None:
             raise SystemExit(f"CHANGELOG.md : aucune section [{version}]")
-        print(notes, end="")
+        write_notes(notes, argv[3] if len(argv) == 4 else None)
     elif not check(version):
         raise SystemExit(1)
 

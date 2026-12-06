@@ -113,7 +113,7 @@ jobs:
         run: ./tools/test-install.ps1 -Releases releases
       - name: Notes de version
         if: github.ref_type == 'tag'
-        run: python tools/changelog.py notes ${{ steps.version.outputs.version }} > releases/notes.md
+        run: python tools/changelog.py notes ${{ steps.version.outputs.version }} releases/notes.md
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ steps.version.outputs.version }}
